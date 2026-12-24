@@ -89,6 +89,7 @@ export class Arena {
     const side = p.score.side
     const index = this.team(side).indexOf(p)
     const old = p.body, b = fresh(old.id, ++this.serial, side, index, this.map)
+    b.spray.seed = Math.floor(Math.random() * 4294967296)
     const weapon = this.rules?.loadout
     if (weapon && weapon !== 'shop') {
       b.belt = { [WEAPONS[weapon].slot]: load(weapon) }

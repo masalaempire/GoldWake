@@ -13,7 +13,7 @@ export interface Peer {
 }
 type Connection = {
   id: number; token: string; seen: number; credit: number; updated: number
-  ping: number; nonce: number; revision: number; legacy?: boolean
+  ping: number; nonce: number; revision: number
 }
 export const GRACE_MS = 12000
 
@@ -62,10 +62,8 @@ export class ArenaHost {
     }
   }
   private join(ws: Peer, c: Connection, m: Extract<Order, { t: 'join' }>) {
-    // During a rolling release v1 browsers can still play the standard rules.
-    // They cannot predict custom movement or draw the alternate map.
-    c.legacy = m.v === 1
-    if (m.v !== FPS_VERSION && !(c.legacy && !this.game.rules && m.rules === undefined))
+    // Older clients send aim already adjusted by their own recoil model.
+    if (m.v !== FPS_VERSION)
       return this.refuse(ws, 'Refresh Goldwake to join this arena.', true)
     const now = Date.now()
     if (typeof m.resume === 'string' && m.resume) {
@@ -149,8 +147,6 @@ export class ArenaHost {
         break
       }
       case 'configure': {
-        if ([...this.peers.values()].some(p => p.id && p.legacy))
-          return this.refuse(ws, 'All players must refresh Goldwake before changing lobby settings.')
         const err = game.configure(id, m.rules)
         if (err) this.refuse(ws, err)
         break

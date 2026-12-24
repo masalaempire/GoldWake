@@ -3,6 +3,7 @@ import {
   type Phase, type Side, type Slot, type WeaponId,
 } from './catalog.ts'
 import { BREAKWATER, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
+import { automatic, clearSpray, recoil, settle, type Spray } from './recoil.ts'
 import type { Rules } from './rules.ts'
 
 export const AIM = 1, RUN = 2, DUCK = 4, JUMP = 8, FIRE = 16, RELOAD = 32, USE = 64, DROP = 128
@@ -20,6 +21,7 @@ export type Body = Pose & {
   hp: number; armor: number; helmet: boolean
   vx: number; vy: number; vz: number; grounded: boolean
   belt: Belt; reload: number; wait: number; draw: number; keys: number
+  spray: Spray
 }
 export const load = (id: WeaponId): Load => ({ id, mag: WEAPONS[id].mag, reserve: WEAPONS[id].reserve })
 export const starter = (): Belt => ({ [PISTOL]: load('flint'), [KNIFE]: load('knife') })
@@ -31,7 +33,7 @@ export function fresh(id: number, life: number, side: Side, index: number, map =
   return {
     id, life, side, ...map.spawn(side, index), aim: false, duck: 0, alive: true,
     hp: 100, armor: 0, helmet: false, vx: 0, vy: 0, vz: 0, grounded: true,
-    gun: 'flint', belt: starter(), reload: 0, wait: 0, draw: 0, keys: 0,
+    gun: 'flint', belt: starter(), reload: 0, wait: 0, draw: 0, keys: 0, spray: clearSpray(life),
   }
 }
 export function copyBody(p: Body): Body {
@@ -40,7 +42,7 @@ export function copyBody(p: Body): Body {
     const l = p.belt[slot]
     if (l) belt[slot] = { ...l }
   }
-  return { ...p, belt }
+  return { ...p, belt, spray: { ...p.spray } }
 }
 export function valid(i: Input) {
   return !!i && Number.isSafeInteger(i.n) && i.n > 0 && Number.isSafeInteger(i.life) &&
@@ -71,6 +73,7 @@ export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier
   const duck = !!(i.keys & DUCK)
   const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? 7.35 : 5.55) * (p.gun === 'knife' ? 1.095 : 1)
   const scale = speed * multiplier / Math.max(1, Math.hypot(i.f, i.x))
+  // Gun kick changes the sight line without steering a running player.
   const s = Math.sin(i.yaw), c = Math.cos(i.yaw)
   const dx = (i.f * s + i.x * c) * scale, dz = (-i.f * c + i.x * s) * scale
   if ((i.keys & JUMP) && !(p.keys & JUMP) && p.grounded) {
@@ -104,6 +107,7 @@ export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier
 
 export function equip(p: Body, id: WeaponId, instant = false) {
   if (p.gun === id && !instant) return
+  if (p.gun !== id) p.spray = clearSpray(p.spray.seed)
   p.gun = id
   p.aim = false
   p.reload = 0
@@ -123,8 +127,6 @@ function reload(p: Body) {
 export type Shot = { gun: WeaponId; aim: boolean }
 export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER, rules?: Rules): Shot | undefined {
   if (!p.alive || p.life !== i.life || phase === 'end' || phase === 'result') return
-  p.yaw = wrap(i.yaw)
-  p.pitch = i.pitch
   const edge = i.keys & ~p.keys
   p.draw = Math.max(0, p.draw - i.ms)
   p.wait = Math.max(-Math.min(17, i.ms), p.wait - i.ms)
@@ -141,6 +143,10 @@ export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER, rules?:
     if (next) equip(p, next.id)
   }
   const gun = p.gun, g = WEAPONS[gun]
+  settle(p.spray, i.ms)
+  // Keep the pose at the firing angle for hit tests, remote views and replays.
+  p.yaw = wrap(i.yaw + p.spray.side)
+  p.pitch = clip(i.pitch + p.spray.rise, -1.54, 1.54)
   p.aim = !!(i.keys & AIM) && canScope(gun) && !p.draw && !p.reload
   if (live(phase)) move(p, i, i.ms, map, rules?.speed)
   p.keys = canScope(gun) ? i.keys : i.keys & ~AIM
@@ -151,6 +157,7 @@ export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER, rules?:
   if (p.wait > 0 || p.draw || p.reload || !l.mag) return
   if (!((g.auto ? i.keys : edge) & FIRE)) return
   const shot = { gun, aim: p.aim }
+  if (automatic(gun)) recoil(p.spray, gun, p.duck)
   // Carry a short overrun on a held automatic trigger for frame-independent RPM.
   p.wait = g.cycle + (g.auto && !(edge & FIRE) ? Math.min(0, p.wait) : 0)
   if (g.slot >= BOMB) {

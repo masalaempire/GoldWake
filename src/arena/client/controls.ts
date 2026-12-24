@@ -1,4 +1,4 @@
-import { kick } from '../aim.ts'
+import { automatic, kick } from '../recoil.ts'
 import { TICK, WEAPONS, canScope, clip, wrap } from '../catalog.ts'
 import { AIM, DROP, DUCK, FIRE, JUMP, RELOAD, RUN, USE, live, move, type Body, type Input, type Shot } from '../sim.ts'
 import type { Connection } from './connection.ts'
@@ -19,8 +19,12 @@ export class Controls {
   active = false
   paused = true
   fallback = false
-  yaw = 0
-  pitch = 0
+  private rawYaw = 0
+  private rawPitch = 0
+  // The camera shows predicted recoil immediately. Only send the underlying
+  // look angles, so the server and reconciliation each apply it exactly once.
+  get yaw() { return wrap(this.rawYaw + (this.body?.spray.side ?? 0)) }
+  get pitch() { return clip(this.rawPitch + (this.body?.spray.rise ?? 0), -1.54, 1.54) }
   zoom = 1
   sensitivity = Number(localStorage.getItem('gw:fps:mouse') ?? localStorage.getItem('gw:aim')) || 1
   scope = Number(localStorage.getItem('gw:fps:scope')) || 1
@@ -100,8 +104,8 @@ export class Controls {
 
   private look(dx: number, dy: number) {
     const factor = .0023 * this.sensitivity / this.zoom * (this.zoom > 1.05 ? this.scope : 1)
-    this.yaw = wrap(this.yaw + dx * factor)
-    this.pitch = clip(this.pitch - dy * factor, -1.54, 1.54)
+    this.rawYaw = wrap(this.rawYaw + dx * factor)
+    this.rawPitch = clip(this.rawPitch - dy * factor, -1.54, 1.54)
   }
   lock() {
     const c = this.canvas
@@ -245,8 +249,8 @@ export class Controls {
     if (first) {
       this.sent = now
       this.seq = Math.max(this.seq, f.self.ack)
-      this.yaw = this.body!.yaw
-      this.pitch = this.body!.pitch
+      this.rawYaw = wrap(this.body!.yaw - this.body!.spray.side)
+      this.rawPitch = clip(this.body!.pitch - this.body!.spray.rise, -1.54, 1.54)
       this.recovery = 0
       this.clear()
     }
@@ -257,7 +261,7 @@ export class Controls {
     for (const action of this.pressed.values()) keys |= button[action] ?? 0
     return { n: this.seq + 1, ms, x: clip(this.stick.x + this.down('right') - this.down('left'), -1, 1),
       f: clip(this.stick.f + this.down('forward') - this.down('back'), -1, 1), seen: this.prediction.clock.cursor,
-      life: this.body!.life, yaw: this.yaw, pitch: this.pitch, slot: this.slot, keys }
+      life: this.body!.life, yaw: this.rawYaw, pitch: this.rawPitch, slot: this.slot, keys }
   }
   private send(now: number) {
     const p = this.body
@@ -273,9 +277,11 @@ export class Controls {
     if (gun !== p.gun) this.syncScope(p)
     if (shot) {
       this.onShot(p, shot, i.n)
-      const rise = Math.min(1.54 - this.pitch, kick(shot.gun, shot.aim, p.duck))
-      this.pitch += rise
-      this.recovery += rise
+      if (!automatic(shot.gun)) {
+        const rise = Math.min(1.54 - this.rawPitch, kick(shot.gun, shot.aim, p.duck))
+        this.rawPitch += rise
+        this.recovery += rise
+      }
     }
     if (gun !== p.gun || (!reloading && p.reload)) this.onChange(p, !!p.reload)
   }
@@ -284,7 +290,7 @@ export class Controls {
     this.look((this.down('turnRight') - this.down('turnLeft')) * k, (this.down('lookDown') - this.down('lookUp')) * k)
     const correction = this.recovery * (1 - Math.exp(-dt * 10))
     this.recovery -= correction
-    this.pitch = clip(this.pitch - correction, -1.54, 1.54)
+    this.rawPitch = clip(this.rawPitch - correction, -1.54, 1.54)
     // Maintain the simulation rate even on 30 Hz displays. A faster display
     // can preview sub-tick movement without adding traffic to the socket.
     if (now - this.sent > TICK * 4) this.sent = now - TICK * 4

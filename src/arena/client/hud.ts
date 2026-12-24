@@ -1,4 +1,5 @@
 import { icon } from '../../client/icons.ts'
+import { LONG_SPREAD, longHipFire } from '../aim.ts'
 import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
@@ -351,7 +352,10 @@ export class Hud {
     hide('haze', !view.inSmoke)
     hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
     $('reticle').className = view.scoped ? 'scope' : ''
-    $('reticle').style.setProperty('--gap', (clip?.actor ?? p).gun === 'blunder' ? '20px' : '4px')
+    const sight = clip?.actor ?? view.spectator ?? p
+    const gap = longHipFire(sight) ? .5 * innerHeight * LONG_SPREAD / Math.tan(view.camera.fov * Math.PI / 360) :
+      sight.gun === 'blunder' ? 20 : 4
+    $('reticle').style.setProperty('--gap', Math.round(gap) + 'px')
     hide('crossHit', !this.damageAt || now - this.damageAt > (this.kill ? 310 : 173))
     hide('damage', !this.damageAt || now - this.damageAt > 620)
     hide('load', !p.reload || !p.alive)

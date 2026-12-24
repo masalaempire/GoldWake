@@ -82,12 +82,14 @@ test('high speed movement, prediction, ammo and map are identical on the host an
   assert.equal(prediction.map.sites.length, 0)
   for (let t = 1; t <= 140; t++) {
     a.advance(TICK)
-    const i = input(a, 1, { keys: RUN | FIRE, f: 1, slot: 3 })
+    // Hold the original movement heading. The replicated pose includes recoil.
+    const i = input(a, 1, { keys: RUN | FIRE, f: 1, slot: 3, yaw: Math.PI, pitch: 0 })
     prediction.apply(i)
     a.input(1, i)
     const body = a.players.get(1)!.body
     assert.deepEqual(prediction.body, body)
     assert.equal(body.gun, 'corsair')
+    assert.ok(Math.abs(body.x) < .0001)
     assert.equal(body.belt[1]?.mag, 25)
     if (t === 16) assert.ok(body.z > -34)
     if (t % 8 === 0) prediction.accept(frame(a), t * TICK, false)

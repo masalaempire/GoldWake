@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { History, MAX_REWIND, kick, pellet, trace } from '../src/arena/aim.ts'
+import { History, MAX_REWIND, pellet, trace } from '../src/arena/aim.ts'
+import { kick } from '../src/arena/recoil.ts'
 import { TICK, WEAPONS, isGun, type WeaponId } from '../src/arena/catalog.ts'
 import { Arena } from '../src/arena/game.ts'
 import { boxDistance, direction, wallDistance } from '../src/arena/map.ts'
@@ -13,7 +14,7 @@ const shooter = (x = 9, z = 16) => ({ ...fresh(1, 1, 0, 0), x, z })
 const target = (x = 9, z = -16) => ({ ...fresh(2, 2, 1, 0), x, z })
 const shot = (gun: WeaponId = 'flint', aim = false) => ({ gun, aim })
 
-test('all single-projectile center rays match the perspective camera through yaw, pitch and zoom', () => {
+test('center rays align with the camera, including the scoped Long rifle', () => {
   const c = new PerspectiveCamera()
   for (const yaw of [-3.14, -1.7, 0, .38, 1.42, 3.14]) for (const pitch of [-1.54, -.2, 0, .7, 1.54]) {
     c.rotation.set(pitch, -yaw, 0, 'YXZ')
@@ -30,7 +31,7 @@ test('all single-projectile center rays match the perspective camera through yaw
   }
   for (const gun of Object.keys(WEAPONS) as WeaponId[]) {
     if (!isGun(gun) || gun === 'blunder') continue
-    for (const aim of [true, false]) {
+    for (const aim of gun === 'long' ? [true] : [true, false]) {
       const hit = trace(shooter(), shot(gun, aim), [target()]).hits.get(2)
       assert.equal(hit?.head, true)
       assert.equal(hit.damage, WEAPONS[gun].head)

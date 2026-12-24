@@ -36,7 +36,7 @@ Paths in this table are relative to [src/arena/](src/arena/). Elimination defaul
 | Change | Start here | Check under `tests/` |
 | --- | --- | --- |
 | Price, damage, ammo, reload, zoom, equipment | `catalog.ts` owns `WEAPONS`, `GEAR`, and `SHOP`. `shop.ts` calculates offers, charges, trades, and refunds. `client/ui.ts` displays the armory. | `arena-match.test.ts`, `arena-net.ts` |
-| Movement, aiming, combat | `sim.ts` handles slots, movement and fire timing. `aim.ts` handles hit traces and recoil. `utility.ts` handles thrown explosives and smoke. | `arena-physics.test.ts`, `arena-aim.test.ts` |
+| Movement, aiming, combat | `sim.ts` handles slots, movement and fire timing. `recoil.ts` drives automatic weapon climb and drift. `aim.ts` handles hit traces and Long rifle hip-fire spread. `utility.ts` handles thrown explosives and smoke. | `arena-physics.test.ts`, `arena-aim.test.ts`, `arena-spread.test.ts` |
 | Mode, team rules, scoring, round timers | `catalog.ts` defines modes and constants. In `game.ts`, follow `start`, `begin`, `objective`, `finish`, `advance`, and `sample`. The planted charge is separate from the throwable powder bomb. | `arena-defusal.test.ts`, `arena-match.test.ts` |
 | Map, cover, spawns, bombsites | `map.ts` defines `ArenaMap`, `BREAKWATER`, `FOUNDRY`, and `arenaMap(mode, map)`. `client/world.ts` and `client/maps/` build the scenes. `client/view.ts` selects the scene. | `arena-maps.test.ts`, `arena-physics.test.ts` |
 | Private and local rules | `rules.ts` validates a complete selection. `game.ts` accepts it from the creator on join or the host during warm-up. Follow `client/lobby-settings.ts`, `client/prediction.ts`, `sim.ts`, and `shop.ts` for editing, prediction and enforcement. | `arena-custom.test.ts`, `arena-net.ts` |
@@ -52,8 +52,8 @@ Paths in this table are relative to [src/arena/](src/arena/). Elimination defaul
 
 ### Follow one shot
 
-1. `Controls` sends a sequenced input with a life ID and the time of the remote scene the player saw. `Prediction.apply` runs the same `drive` function as the host for immediate local feedback.
-2. `ArenaHost.message` in [host.ts](src/arena/host.ts) dispatches the input. `Arena.input` checks sequence, life, and elapsed-time budget. It resolves the shot immediately against bounded position history. The host decides hits, damage, and score.
+1. `Controls` sends a sequenced input with a life ID and the time of the remote scene the player saw. `Prediction.apply` runs the same `drive` function as the host for immediate local feedback. Both apply automatic recoil to the input angles, keep the firing pose for the shot and advance the spray for the next shot. Only the shooter's private frame carries the spray seed and offsets.
+2. `ArenaHost.message` in [host.ts](src/arena/host.ts) dispatches the input. `Arena.input` checks sequence, life, and elapsed-time budget. It resolves the shot immediately against bounded position history. The host samples Long rifle hip-fire spread once. The shooter, remote clients and clutch replay all use that impact for the tracer. The host decides hits, damage, and score.
 3. `Arena.advance` runs timers and hazards. `Arena.sample` produces a per-player snapshot. `self` includes private inventory, cash, and the last accepted input number. Remote players get packed poses. The roster is optional.
 4. `Prediction.accept` starts with the host state and replays unacknowledged inputs. Keep sounds, muzzle flashes, and UI notifications out of replay. `SceneClock` controls remote playback while the local camera follows the player's input.
 

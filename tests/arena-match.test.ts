@@ -2,7 +2,7 @@ import test from 'node:test'
 import { strict as assert } from 'node:assert'
 import { Arena } from '../src/arena/game.ts'
 import { BUY_TIME, LIMIT_CASH, ROUND_TIME, START_CASH, WIN_SCORE, roomKey, type Item, type Size } from '../src/arena/catalog.ts'
-import { FIRE, copyBody, load } from '../src/arena/sim.ts'
+import { AIM, FIRE, copyBody, load } from '../src/arena/sim.ts'
 import { cloudBetween, fly, toss } from '../src/arena/utility.ts'
 import { purchase } from '../src/arena/shop.ts'
 
@@ -14,10 +14,10 @@ function room(size: Size = 1) {
 function buy(a: Arena, id: number, item: Item) {
   return a.buy(id, item, a.players.get(id)!.body.life)
 }
-function fire(a: Arena, id: number, pitch = 0) {
+function fire(a: Arena, id: number, pitch = 0, keys = FIRE) {
   const p = a.players.get(id)!
   a.sample()
-  a.input(id, { n: p.ack + 1, life: p.body.life, x: 0, f: 0, keys: FIRE, ms: 8,
+  a.input(id, { n: p.ack + 1, life: p.body.life, x: 0, f: 0, keys, ms: 8,
     seen: a.now, yaw: p.body.side === 0 ? 0 : Math.PI, pitch, slot: 0 })
 }
 function duel(a: Arena) {
@@ -59,7 +59,7 @@ test('warm-up deaths respawn, free gear and warm-up kills cannot be banked for t
   const before = q.body.life
   assert.equal(buy(a, 1, 'long'), undefined)
   assert.equal(buy(a, 1, 'helmet'), undefined)
-  duel(a); fire(a, 1)
+  duel(a); fire(a, 1, 0, AIM | FIRE)
   assert.equal(q.body.alive, false)
   assert.equal(p.score.kills, 1)
   assert.deepEqual(a.board.scores, [0, 0])

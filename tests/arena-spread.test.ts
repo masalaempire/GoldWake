@@ -1,0 +1,222 @@
+import { strict as assert } from 'node:assert'
+import test from 'node:test'
+import { LONG_SPREAD, longRay, trace } from '../src/arena/aim.ts'
+import { TICK, WEAPONS } from '../src/arena/catalog.ts'
+import { Prediction } from '../src/arena/client/prediction.ts'
+import { Replay } from '../src/arena/client/replay.ts'
+import { Arena } from '../src/arena/game.ts'
+import { direction } from '../src/arena/map.ts'
+import { decode, encode, unpack, type Snapshot } from '../src/arena/protocol.ts'
+import { clearSpray } from '../src/arena/recoil.ts'
+import { defaults } from '../src/arena/rules.ts'
+import { AIM, DUCK, FIRE, RELOAD, copyBody, drive, fresh, load, type Body, type Input } from '../src/arena/sim.ts'
+import { random } from '../src/shared/world.ts'
+
+function input(p: Body, n: number, options: Partial<Input> = {}): Input {
+  return { n, life: p.life, ms: TICK, x: 0, f: 0, yaw: 0, pitch: 0, seen: 0, keys: FIRE, slot: 0, ...options }
+}
+function automatic(gun: 'riptide' | 'corsair', seed = 12127489) {
+  const p = fresh(1, 1, 0, 0)
+  p.gun = gun
+  p.belt[1] = load(gun)
+  p.spray.seed = seed
+  return p
+}
+
+test('the opening shot is centered, then a sustained burst climbs and sweeps both ways at any tick rate', () => {
+  for (const id of ['riptide', 'corsair'] as const) {
+    function burst(seed: number, hz = 64, duck = false) {
+      const p = automatic(id, seed)
+      if (duck) p.duck = 1
+      const angles: number[][] = []
+      for (let n = 1; n <= 3 * hz; n++) {
+        if (drive(p, input(p, n, { ms: 1000 / hz, keys: FIRE | (duck ? DUCK : 0) }), 'live'))
+          angles.push([p.yaw, p.pitch])
+      }
+      return angles
+    }
+    const shots = burst(12127489)
+    assert.equal(shots.length, WEAPONS[id].mag)
+    assert.deepEqual(shots[0], [0, 0])
+    assert.ok(shots.slice(0, 3).every(([x]) => x === 0))
+    if (id === 'riptide') {
+      assert.ok(shots.slice(1, 5).every(([x, y], k) => x === 0 && y > shots[k][1]))
+      assert.ok(shots.slice(4).every(([, y]) => y === shots[4][1]))
+      assert.ok(shots[4][1] > .03 && shots[4][1] < .039)
+    } else {
+      assert.ok(shots.slice(1).every(([, y], k) => y > shots[k][1]))
+      assert.ok(shots.at(-1)![1] > .14)
+    }
+    assert.ok(shots.some(([x]) => x > .005) && shots.some(([x]) => x < -.005))
+    assert.notDeepEqual(burst(981237012), shots)
+    for (const hz of [40, 60, 120]) assert.deepEqual(burst(12127489, hz), shots)
+    const crouched = burst(12127489, 64, true)
+    assert.ok(crouched[6][1] < shots[6][1] && Math.abs(crouched[6][0]) < Math.abs(shots[6][0]))
+  }
+})
+
+test('the Riptide stays inside the practice ring and countering either automatic keeps the entire mag on center', () => {
+  for (const gun of ['riptide', 'corsair'] as const) for (const compensate of [false, true]) {
+    const arena = new Arena(2)
+    arena.join(1, 'Anchor')
+    const p = arena.players.get(1)!.body
+    arena.buy(1, gun, p.life)
+    const predict = new Prediction()
+    const state = () => decode(encode(arena.sample()(1, true))) as Snapshot
+    predict.accept(state(), 0, true)
+    for (let n = 1; n <= 166; n++) {
+      arena.advance(TICK)
+      const { rise, side } = predict.body!.spray
+      const i = input(p, n, compensate ? { pitch: -rise, yaw: -side } : {})
+      predict.apply(i)
+      arena.input(1, i)
+      assert.deepEqual(predict.body, p)
+      const f = state()
+      const spectator = unpack(f.poses[0])
+      assert.ok(Math.abs(spectator.yaw - p.yaw) <= .00051)
+      assert.ok(Math.abs(spectator.pitch - p.pitch) <= .00051)
+      if (n % 5 === 0) predict.accept(f, arena.now, false)
+    }
+    const shots = arena.events.filter(e => e.t === 'shot')
+    const hits = shots.filter(e => e.impacts[0].kind === 'target')
+    assert.equal(shots.length, WEAPONS[gun].mag)
+    assert.equal(shots[0].impacts[0].kind, 'target')
+    const radii = shots.map(e => Math.hypot(e.impacts[0].x, e.impacts[0].y - 1.62))
+    if (compensate) assert.ok(radii.every(r => r < 1e-6))
+    else if (gun === 'riptide') {
+      assert.equal(hits.length, shots.length)
+      assert.ok(radii.every(r => r < .47))
+      assert.ok(radii.at(-1)! > .35)
+    } else assert.ok(hits.length > 0 && hits.length < shots.length / 2)
+  }
+})
+
+test('tap fire settles, short gaps retain kick, and switching or reloading clears the active burst', () => {
+  const p = automatic('riptide')
+  for (let n = 1; n <= 42; n++) drive(p, input(p, n), 'live')
+  const before = copyBody(p)
+  assert.ok(before.spray.rise > 0 && before.spray.side !== 0)
+  for (let n = 43; n < 48; n++) drive(p, input(p, n, { keys: 0 }), 'live')
+  assert.equal(p.spray.rise, before.spray.rise)
+  for (let n = 48; n < 58; n++) drive(p, input(p, n, { keys: 0 }), 'live')
+  assert.ok(p.spray.rise > 0 && p.spray.rise < before.spray.rise)
+  for (let n = 58; n < 90; n++) drive(p, input(p, n, { keys: 0 }), 'live')
+  assert.deepEqual(p.spray, clearSpray(before.spray.seed))
+  assert.ok(drive(p, input(p, 90), 'live'))
+  assert.equal(p.pitch, 0)
+  assert.equal(p.yaw, 0)
+  drive(p, input(p, 91, { keys: 0, slot: 2 }), 'live')
+  assert.equal(p.gun, 'flint')
+  assert.equal(p.spray.count, 0)
+  assert.equal(p.pitch, 0)
+  drive(before, input(before, 43, { keys: RELOAD }), 'live')
+  for (let n = 44; n < 150; n++) drive(before, input(before, n, { keys: 0 }), 'live')
+  assert.equal(before.spray.count, 0)
+  assert.equal(before.belt[1]?.mag, WEAPONS.riptide.mag)
+})
+
+test('Riptide drift stays inside the ring on both spawns, even with unlimited ammo', () => {
+  const rng = random(9527)
+  const rules = { ...defaults('elimination'), infinite: true }
+  for (let k = 0; k < 64; k++) {
+    const p = automatic('riptide', Math.floor(rng() * 4294967296))
+    const yaw = k % 2 ? Math.PI : 0
+    if (yaw) p.z = -p.z
+    let left = false, right = false
+    for (let n = 1; n <= 500; n++) {
+      const shot = drive(p, input(p, n, { yaw }), 'live', undefined, rules)
+      if (!shot) continue
+      const pt = trace(p, shot, [], true).impacts[0]
+      assert.equal(pt.kind, 'target')
+      assert.ok(Math.hypot(pt.x, pt.y - 1.62) < .47)
+      if (p.spray.count >= 5) assert.ok(Math.abs(pt.y - 2.005) < .001)
+      left ||= pt.x < -.12
+      right ||= pt.x > .12
+    }
+    assert.ok(left && right)
+  }
+})
+
+test('a clutch replay shows the actual automatic firing angle and reuses the authoritative impact', () => {
+  const a = new Arena(1, true)
+  a.join(1, 'Shooter', 0, { ...defaults('elimination'), loadout: 'riptide', damage: 'lethal', rounds: 1 })
+  a.join(2, 'Opponent', 1)
+  a.advance(3000)
+  const p = a.players.get(1)!.body, q = a.players.get(2)!.body
+  p.x = q.x = 9
+  p.spray.seed = 12127489
+  const replay = new Replay()
+  replay.accept(decode(encode(a.sample()(2, true))) as Snapshot, a.now)
+  for (let n = 1; n <= 80 && a.board.phase === 'live'; n++) {
+    a.advance(TICK)
+    // Miss above the target, then steer back onto the head on shot ten.
+    const pitch = p.spray.count < 9 ? .1 : -.035
+    const yaw = p.spray.count < 9 ? 0 : -p.spray.side + .002
+    a.input(1, input(p, n, { yaw, pitch, seen: a.now }))
+    for (const e of a.events.splice(0)) replay.event(e)
+    replay.accept(decode(encode(a.sample()(2, true))) as Snapshot, a.now)
+  }
+  assert.equal(a.board.clutch?.gun, 'riptide')
+  const last = replay.draw(a.now + 1150)!
+  assert.ok(last.final)
+  assert.equal(last.actor.yaw, .002)
+  assert.equal(last.actor.pitch, 0)
+  const shots = last.events.filter(e => e.t === 'shot')
+  assert.equal(shots.length, 10)
+  assert.equal(shots.at(-1)!.impacts[0].kind, 'body')
+})
+
+test('hip fire samples a bounded circular disk with a rare exact center, even when looking up or down', () => {
+  const rng = random(1224)
+  for (const pitch of [0, -1.54, 1.54]) {
+    const yaw = 2.95, center = direction(yaw, pitch)
+    let exact = 0, inner = 0, bias = 0
+    for (let j = 0; j < 10000; j++) {
+      const v = longRay(yaw, pitch, rng)
+      assert.ok(Math.abs(Math.hypot(v.x, v.y, v.z) - 1) < 1e-10)
+      if (v.x === center.x && v.y === center.y && v.z === center.z) exact++
+      const dot = center.x * v.x + center.y * v.y + center.z * v.z
+      const radius = Math.sqrt(Math.max(0, 1 / (dot * dot) - 1))
+      assert.ok(dot > 0 && radius <= LONG_SPREAD + 1e-8)
+      if (radius <= LONG_SPREAD / 2) inner++
+      bias += Math.cos(yaw) * v.x + Math.sin(yaw) * v.z
+    }
+    assert.ok(exact > 65 && exact < 135)
+    assert.ok(inner > 2300 && inner < 2800)
+    assert.ok(Math.abs(bias / 10000) < .001)
+  }
+})
+
+test('only the host rolls hip-fire spread, while the trigger-time scope flag survives automatic reload', t => {
+  const a = new Arena(2)
+  a.join(1, 'Shooter')
+  const p = a.players.get(1)!.body
+  a.buy(1, 'long', p.life)
+  const prediction = new Prediction()
+  const snapshot = a.sample()(1, true)
+  prediction.accept(snapshot, 0, true)
+  const roll = t.mock.method(Math, 'random', () => .9)
+  const first = input(p, 1)
+  prediction.apply(first)
+  prediction.accept(snapshot, TICK, false)
+  assert.equal(roll.mock.callCount(), 0)
+  a.input(1, first)
+  a.input(1, first)
+  assert.equal(roll.mock.callCount(), 2)
+  for (let n = 2; n <= 120; n++) {
+    a.advance(TICK)
+    a.input(1, input(p, n, { keys: AIM }))
+  }
+  a.input(1, input(p, 121, { keys: AIM | FIRE }))
+  assert.equal(roll.mock.callCount(), 2)
+  const [hip, scoped] = a.events.filter(e => e.t === 'shot')
+  assert.equal(hip.aim, false)
+  assert.notEqual(hip.impacts[0].kind, 'target')
+  assert.equal(scoped.aim, true)
+  assert.equal(scoped.impacts[0].kind, 'target')
+  assert.equal(p.aim, false)
+  assert.ok(p.reload > 0)
+  const shooter = { ...p, x: 9 }, target = { ...fresh(2, 2, 1, 0), x: 9 }
+  assert.equal(trace(shooter, { gun: 'long', aim: false }, [target]).hits.size, 0)
+  assert.ok(trace(shooter, { gun: 'long', aim: true }, [target]).hits.get(2)?.head)
+})

@@ -142,7 +142,9 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | Plant, defuse or pick up charge / drop charge | E / H (Bomb Defusal) |
 | All chat, team chat, invite, settings | Enter, T, I, Esc or P |
 
-The **Harrier** has a 2× scope and the **Long rifle** has a 4× scope. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it while holding either rifle. Drag to look, use the left stick to move, and tap the belt to change weapons.
+The **Riptide** climbs for the first four shots, then drifts left and right at the same height. Pull down slightly at first, then steer against each sweep. The **Corsair** climbs farther. Crouch to reduce recoil or pause for half a second to let either gun settle. To practice, aim at the center of the round target directly ahead of the middle Breakwater spawn. An untouched Riptide burst stays inside that circle at this distance.
+
+The **Long rifle** has a 4× scope. Hip shots scatter inside the wide crosshair, with a 1% chance of landing exactly on the dot. Scoped shots follow the center of the sight. The **Harrier** has a 2× scope. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it while holding either rifle. Drag to look, use the left stick to move, and tap the belt to change weapons.
 
 Use **Armory** in the lobby for prices and weapon stats. The arena settings show frame rate, round-trip ping, input and shot confirmation, and the 95th percentile gap between updates.
 

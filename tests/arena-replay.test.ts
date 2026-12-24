@@ -101,7 +101,7 @@ test('draws, forfeits, no recorded history, reconnects and the next match do not
   const { a, ct, t, tape, other, tick } = fixture()
   ct.body.x = t.body.x = 9
   for (let j = 0; j < 80; j++) tick()
-  const end = tick(1, FIRE)
+  const end = tick(1, AIM | FIRE)
   assert.ok(tape.active)
   assert.ok(other.active)
   other.accept(end, a.now, true)

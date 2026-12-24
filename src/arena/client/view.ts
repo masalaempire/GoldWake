@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Batch, cached, unlit } from '../../client/art/batch.ts'
+import { longHipFire } from '../aim.ts'
 import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
 import { arenaMap, at, blocked, BREAKWATER, direction, distance, ground, wallDistance, type ArenaMap, type Vec } from '../map.ts'
 import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
@@ -179,18 +180,26 @@ export class View {
     line.lookAt(v3(a).multiplyScalar(2).sub(v3(b)))
     line.scale.z = len
   }
+  private gunTracer(origin: Vec, end: Vec, aimed: boolean) {
+    if (distance(origin, end) <= 1.1) return
+    const start = v3(origin), dir = v3(end).sub(start).normalize()
+    start.addScaledVector(dir, .81)
+    start.y -= aimed ? .052 : .14
+    if (!aimed) {
+      const yaw = Math.atan2(dir.x, -dir.z)
+      start.x += Math.cos(yaw) * .172
+      start.z += Math.sin(yaw) * .172
+    }
+    this.tracer(start, end)
+  }
   fire(p: Pose, shot: Shot) {
     this.flashAt = performance.now()
     this.kick = 1
     this.sound.shot(shot.gun)
-    if (isGun(shot.gun)) {
+    if (!this.replaying && isGun(shot.gun) && !longHipFire(shot)) {
       const o = eyes(p), v = direction(p.yaw, p.pitch)
       const d = Math.min(wallDistance(o, v, this.map), WEAPONS[shot.gun].range)
-      const offset = at(o, v, .81)
-      offset.y -= shot.aim ? .052 : .14
-      offset.x += Math.cos(p.yaw) * (shot.aim ? 0 : .172)
-      offset.z += Math.sin(p.yaw) * (shot.aim ? 0 : .172)
-      if (d > 1.1) this.tracer(offset, at(o, v, d))
+      this.gunTracer(o, at(o, v, d), shot.aim)
     }
   }
   event(e: Effect, self: number) {
@@ -202,7 +211,11 @@ export class View {
         { x: Math.sin(j * 1.8) * 6, y: Math.random() * 8, z: Math.cos(j * 1.8) * 6 })
     }
     if (e.t !== 'shot') return
-    if (e.id !== self) {
+    if (e.id === self) {
+      // Use the recorded hit for replays and for unpredictable hip shots.
+      if (isGun(e.gun) && e.impacts.length && (this.replaying || longHipFire({ gun: e.gun, aim: !!e.aim })))
+        this.gunTracer(e.origin, e.impacts[0], !!e.aim)
+    } else {
       this.sound.shot(e.gun, e.origin)
       const actor = this.fighters.get(e.id)
       if (actor) actor.fired = performance.now()

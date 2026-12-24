@@ -1,4 +1,4 @@
-import { WEAPONS, canScope, clip, lerp, wrap, type WeaponId } from './catalog.ts'
+import { WEAPONS, lerp, wrap } from './catalog.ts'
 import { BREAKWATER, at, direction, wallDistance, type Vec } from './map.ts'
 import { eyeHeight, eyes, type Pose, type Shot } from './sim.ts'
 
@@ -60,14 +60,28 @@ function cylinder(o: Vec, v: Vec, p: Vec, low: number, high: number, r: number) 
   return near <= far ? near : Infinity
 }
 
-export function pellet(yaw: number, pitch: number, j: number): Vec {
-  if (!j) return direction(yaw, pitch)
-  const angle = j * Math.PI / 2 + (j > 4 ? Math.PI / 4 : 0)
-  const radius = .102 * (j > 4 ? 1 : .51)
+// A circle in the sight plane stays circular even when aiming nearly straight up.
+function offsetRay(yaw: number, pitch: number, angle: number, radius: number): Vec {
   const right = Math.cos(angle) * radius, up = Math.sin(angle) * radius, k = 1 / Math.hypot(1, radius)
   const h = Math.cos(pitch) - up * Math.sin(pitch)
   return { x: k * (h * Math.sin(yaw) + right * Math.cos(yaw)),
     z: k * (-h * Math.cos(yaw) + right * Math.sin(yaw)), y: k * (Math.sin(pitch) + up * Math.cos(pitch)) }
+}
+export function pellet(yaw: number, pitch: number, j: number): Vec {
+  if (!j) return direction(yaw, pitch)
+  return offsetRay(yaw, pitch, j * Math.PI / 2 + (j > 4 ? Math.PI / 4 : 0), .102 * (j > 4 ? 1 : .51))
+}
+
+// Tangent of the Long rifle's hip-fire half-angle (about 3.2 degrees).
+export const LONG_SPREAD = .056
+export function longHipFire(shot: Shot) { return shot.gun === 'long' && !shot.aim }
+
+// Only the host samples this disk. One percent land exactly on the dot.
+// Use sqrt for uniform area, avoiding a bias toward the center.
+export function longRay(yaw: number, pitch: number, random = Math.random) {
+  const r = random()
+  if (r < .01) return direction(yaw, pitch)
+  return offsetRay(yaw, pitch, random() * Math.PI * 2, LONG_SPREAD * Math.sqrt((r - .01) / .99))
 }
 export type Hit = { id: number; life: number; head: boolean; damage: number }
 export type Impact = Vec & { kind: 'wall' | 'body' | 'air' | 'target' }
@@ -77,7 +91,7 @@ export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = fal
   const hits = new Map<number, Hit>(), impacts: Impact[] = []
   const targets = players.filter(p => p.alive && p.side !== shooter.side && p.id !== shooter.id)
   for (let j = 0; j < g.pellets; j++) {
-    const v = pellet(shooter.yaw, shooter.pitch, j)
+    const v = longHipFire(shot) ? longRay(shooter.yaw, shooter.pitch) : pellet(shooter.yaw, shooter.pitch, j)
     const wall = wallDistance(o, v, map)
     let d = Math.min(wall, g.range), victim: Pose | undefined, head = false
     for (const target of targets) {
@@ -103,10 +117,4 @@ export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = fal
     impacts.push({ ...pt, kind })
   }
   return { hits, impacts, origin: o }
-}
-
-// Combat feedback and aim return are visual. Every single-projectile shot
-// uses the camera's current center ray, with no invisible random spread.
-export function kick(gun: WeaponId, aim: boolean, crouch: number) {
-  return WEAPONS[gun].kick * (aim && canScope(gun) ? .66 : 1) * (1 - clip(crouch, 0, 1) * .27)
 }
