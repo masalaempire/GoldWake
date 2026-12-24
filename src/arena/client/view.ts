@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Batch, cached, unlit } from '../../client/art/batch.ts'
-import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type WeaponId } from '../catalog.ts'
-import { arenaMap, at, blocked, BREAKWATER, direction, distance, ground, wallDistance, type Vec } from '../map.ts'
+import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
+import { arenaMap, at, blocked, BREAKWATER, direction, distance, ground, wallDistance, type ArenaMap, type Vec } from '../map.ts'
 import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
 import { CLOUD_RADIUS, cloudBetween } from '../utility.ts'
 import type { Effect, Hazard, Snapshot } from '../protocol.ts'
@@ -9,6 +9,7 @@ import { barrel, firstPerson, illustrations, lightArms, model, sight } from './a
 import type { ArenaSound } from './audio.ts'
 import type { Controls } from './controls.ts'
 import { Raider } from './raider.ts'
+import type { ReplayFrame } from './replay.ts'
 import { foundryYard, yard } from './world.ts'
 
 type Particle = { obj: T.Object3D; from: number; duration: number; scale: number; move?: Vec }
@@ -62,8 +63,7 @@ export class View {
   private old?: Vec
   private particles: Particle[] = []
   private targets: T.Group
-  private maps = new Map<ArenaMode, { scene: T.Scene; targets: T.Group }>()
-  private mode: ArenaMode = 'elimination'
+  private maps = new Map<ArenaMap, { scene: T.Scene; targets: T.Group }>()
   private map = BREAKWATER
   private charge = new Batch().box([0, .04, 0], [.45, .18, .3], 0x35474f)
     .box([0, .15, 0], [.24, .04, .17], 0xdda840)
@@ -72,6 +72,7 @@ export class View {
   private sound: ArenaSound
   private watching = 0
   private lastCamera?: number
+  private replaying = false
   pictures: Record<Item, string>
   mates: VisibleMate[] = []
   spectator?: Pose
@@ -87,7 +88,7 @@ export class View {
     renderer.autoClear = false
     this.pictures = illustrations(renderer)
     this.targets = yard(this.scene)
-    this.maps.set('elimination', { scene: this.scene, targets: this.targets })
+    this.maps.set(BREAKWATER, { scene: this.scene, targets: this.targets })
     this.targets.visible = false
     lightArms(this.armScene)
     this.armScene.add(this.flash)
@@ -98,17 +99,18 @@ export class View {
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
-  setMode(mode: ArenaMode) {
-    if (this.mode === mode) return
+  setMode(mode: ArenaMode, id?: MapId) {
+    const map = arenaMap(mode, id)
+    if (this.map === map) return
     this.clear()
     this.charge.removeFromParent()
-    this.mode = mode
-    this.map = arenaMap(mode)
-    let world = this.maps.get(mode)
+    this.map = map
+    let world = this.maps.get(map)
     if (!world) {
       const scene = new T.Scene()
-      world = { scene, targets: foundryYard(scene) }
-      this.maps.set(mode, world)
+      const build = map.id === 'breakwater' ? yard : foundryYard
+      world = { scene, targets: build(scene, mode === 'defusal') }
+      this.maps.set(map, world)
     }
     this.scene = world.scene
     this.targets = world.targets
@@ -129,7 +131,7 @@ export class View {
     const c = this.camera, portrait = c.aspect < 1
     const drift = Math.sin(now / 12800), lift = Math.cos(now / 8700)
     c.fov = portrait ? 68 : 61
-    if (this.mode === 'defusal') {
+    if (this.map.id === 'foundry') {
       c.position.set(-19.4 + 1.46 * drift, 9 + lift * .39, 5.9 + 1.5 * drift)
       c.lookAt(portrait ? -27 : -31.5, 5.72, -13)
     } else {
@@ -177,7 +179,7 @@ export class View {
     line.lookAt(v3(a).multiplyScalar(2).sub(v3(b)))
     line.scale.z = len
   }
-  fire(p: Body, shot: Shot) {
+  fire(p: Pose, shot: Shot) {
     this.flashAt = performance.now()
     this.kick = 1
     this.sound.shot(shot.gun)
@@ -249,7 +251,7 @@ export class View {
       obj.rotation.y = now * (h.kind === 'cloud' ? .00013 : .0075)
     }
   }
-  private renderGun(p: Pose, local: Body, now: number, dt: number, speed: number) {
+  private renderGun(p: Pose, local: Body | undefined, now: number, dt: number, speed: number) {
     if (p.gun !== this.gun) {
       if (this.arm) this.armScene.remove(this.arm.root)
       this.gun = p.gun
@@ -261,9 +263,9 @@ export class View {
     const g = WEAPONS[p.gun], gun = isGun(p.gun)
     const aim = canScope(p.gun) ? clip((this.zoom - 1) / (g.zoom - 1), 0, 1) : 0
     const hip = 1 - aim
-    const cycle = p.id === local.id && local.reload ? 1 - local.reload / g.reload : 0
+    const cycle = p.id === local?.id && local.reload ? 1 - local.reload / g.reload : 0
     const tilt = Math.sin(Math.PI * cycle)
-    const draw = p.id === local.id ? local.draw / (g.slot === 1 ? 265 : 155) : 0
+    const draw = p.id === local?.id ? local.draw / (g.slot === 1 ? 265 : 155) : 0
     const stride = hip * clip(speed / 6, 0, 1)
     const pitch = gun ? -.028 : p.gun === 'knife' ? -.79 : -.11
     const side = Math.min(1, this.camera.aspect / 1.32)
@@ -291,14 +293,19 @@ export class View {
     this.renderer.render(this.armScene, this.armCamera)
   }
 
-  play(now: number, dt: number, f: Snapshot, local: Body, input: Controls) {
+  play(now: number, dt: number, live: Snapshot, local: Body, input: Controls, replay?: ReplayFrame) {
+    if (this.replaying !== !!replay) {
+      this.clear()
+      this.replaying = !!replay
+    }
+    const f = replay ?? live
     const clock = input.prediction.clock
-    const poses = input.prediction.history.sample(clock.advance(now))
+    const poses = replay?.poses ?? input.prediction.history.sample(clock.advance(now))
     const mates = poses.filter(p => p.id !== local.id && p.side === local.side && p.alive)
-    this.spectator = local.alive ? undefined : mates[this.watching % mates.length]
-    const p = this.spectator || local
+    this.spectator = replay || local.alive ? undefined : mates[this.watching % mates.length]
+    const p = replay?.actor ?? this.spectator ?? local
     const g = WEAPONS[p.gun]
-    this.targets.visible = f.phase === 'warmup'
+    this.targets.visible = live.phase === 'warmup'
     const c = this.camera, pos = eyes(p)
     if (p.id !== this.lastCamera) {
       this.lastCamera = p.id
@@ -311,15 +318,19 @@ export class View {
     this.old = pos
     // Keep all bob and animation on the viewmodel, never on the ray origin.
     c.position.copy(pos)
-    const yaw = this.spectator ? p.yaw : input.yaw, pitch = this.spectator ? p.pitch : input.pitch
+    const yaw = replay || this.spectator ? p.yaw : input.yaw, pitch = replay || this.spectator ? p.pitch : input.pitch
     c.rotation.set(pitch, -yaw, 0, 'YXZ')
     this.zoom = canScope(p.gun) && p.alive ? lerp(this.zoom, p.aim ? g.zoom : 1, decay(28, dt)) : 1
-    input.zoom = this.zoom
+    if (!replay) input.zoom = this.zoom
     c.fov = 360 / Math.PI * Math.atan(Math.tan(this.fov * Math.PI / 360) / this.zoom)
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     this.sound.head = pos
     this.sound.yaw = yaw
+    if (replay) for (const e of replay.events) {
+      if (e.t === 'shot' && e.id === p.id) this.fire(p, { gun: e.gun, aim: !!e.aim })
+      this.event(e, p.id)
+    }
     this.scoped = this.zoom > 1.6
     this.inSmoke = cloudBetween(pos, pos, f.hazards)
     if (this.foot > 1.52) {
@@ -332,7 +343,7 @@ export class View {
       this.fighters.delete(id)
     }
     for (const q of poses) {
-      if (q.id === local.id) continue
+      if (q.id === (replay ? p.id : local.id)) continue
       let player = this.fighters.get(q.id)
       if (!player) {
         player = new Raider(q.id, q.side, this.map)
@@ -368,6 +379,6 @@ export class View {
     this.animateFx(now, dt, f.hazards)
     this.renderer.clear()
     this.renderer.render(this.scene, c)
-    if (p.alive && !this.scoped) this.renderGun(p, local, now, dt, step / Math.max(.001, dt))
+    if (p.alive && !this.scoped) this.renderGun(p, replay ? undefined : local, now, dt, step / Math.max(.001, dt))
   }
 }

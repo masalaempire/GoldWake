@@ -3,6 +3,7 @@ import {
   type Phase, type Side, type Slot, type WeaponId,
 } from './catalog.ts'
 import { BREAKWATER, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
+import type { Rules } from './rules.ts'
 
 export const AIM = 1, RUN = 2, DUCK = 4, JUMP = 8, FIRE = 16, RELOAD = 32, USE = 64, DROP = 128
 export type Input = {
@@ -66,10 +67,10 @@ function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: Arena
     else p.vz = 0
   }
 }
-export function move(p: Body, i: Input, ms: number, map = BREAKWATER) {
+export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier = 1) {
   const duck = !!(i.keys & DUCK)
   const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? 7.35 : 5.55) * (p.gun === 'knife' ? 1.095 : 1)
-  const scale = speed / Math.max(1, Math.hypot(i.f, i.x))
+  const scale = speed * multiplier / Math.max(1, Math.hypot(i.f, i.x))
   const s = Math.sin(i.yaw), c = Math.cos(i.yaw)
   const dx = (i.f * s + i.x * c) * scale, dz = (-i.f * c + i.x * s) * scale
   if ((i.keys & JUMP) && !(p.keys & JUMP) && p.grounded) {
@@ -120,7 +121,7 @@ function reload(p: Body) {
 // player. A command contains intent plus the view angles at the trigger edge.
 // It never supplies a position, ammo amount, muzzle origin or hit claim.
 export type Shot = { gun: WeaponId; aim: boolean }
-export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER): Shot | undefined {
+export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER, rules?: Rules): Shot | undefined {
   if (!p.alive || p.life !== i.life || phase === 'end' || phase === 'result') return
   p.yaw = wrap(i.yaw)
   p.pitch = i.pitch
@@ -141,7 +142,7 @@ export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER): Shot |
   }
   const gun = p.gun, g = WEAPONS[gun]
   p.aim = !!(i.keys & AIM) && canScope(gun) && !p.draw && !p.reload
-  if (live(phase)) move(p, i, i.ms, map)
+  if (live(phase)) move(p, i, i.ms, map, rules?.speed)
   p.keys = canScope(gun) ? i.keys : i.keys & ~AIM
   if (!live(phase)) return
   if (edge & RELOAD) reload(p)
@@ -155,7 +156,7 @@ export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER): Shot |
   if (g.slot >= BOMB) {
     delete p.belt[g.slot]
     equip(p, (p.belt[PRIMARY] ?? p.belt[PISTOL])!.id)
-  } else if (gun !== 'knife') {
+  } else if (gun !== 'knife' && !rules?.infinite) {
     l.mag--
     if (l.mag === 0) reload(p)
   }

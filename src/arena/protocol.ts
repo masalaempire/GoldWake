@@ -3,10 +3,12 @@ import type { ArenaMode, Item, Phase, Side, WeaponId } from './catalog.ts'
 import type { Vec } from './map.ts'
 import type { Body, Input, Pose } from './sim.ts'
 import type { InputPacket } from './inputs.ts'
+import type { Rules } from './rules.ts'
 
-export const FPS_VERSION = 1
+export const FPS_VERSION = 2
 export type Order =
-  | { t: 'join'; v: number; name: string; resume?: string; side?: number }
+  | { t: 'join'; v: number; name: string; resume?: string; side?: number; rules?: Rules }
+  | { t: 'configure'; rules: Rules }
   | { t: 'input'; i: Input }
   | InputPacket
   | { t: 'buy'; item: Item; life: number }
@@ -21,12 +23,16 @@ export type Score = {
   kills: number; deaths: number; assists: number; damage: number; heads: number
 }
 export type Entry = { id: number; name: string; side: Side }
+export type Clutch = Entry & {
+  at: number; play: 'kill' | 'defuse' | 'plant' | 'survival'; rewind?: number; gun?: WeaponId; site?: 'A' | 'B'
+}
+export type MVP = Entry & { kills: number; assists: number; damage: number; objectives: number }
 export type Effect =
-  | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number }
+  | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number; at?: number; aim?: boolean }
   | { t: 'hit'; to: number; damage: number; head: boolean; kill: boolean; n: number }
   | { t: 'hurt'; to: number; from: Vec; gun: WeaponId; name: string; damage: number; hp: number }
   | { t: 'kill'; killer: Entry; victim: Entry; gun: WeaponId; head: boolean; assist?: Entry }
-  | { t: 'burst'; pos: Vec; smoke: boolean }
+  | { t: 'burst'; pos: Vec; smoke: boolean; at?: number }
   | { t: 'chat'; sender: Entry; team: boolean; text: string }
 
 export type Hazard = Vec & { id: number; kind: 'smoke' | 'bomb' | 'cloud'; until: number }
@@ -39,6 +45,7 @@ export type BombState = {
 }
 export type Board = {
   phase: Phase; until: number; round: number; scores: [number, number]; winner: Side | -1; reason: string
+  clutch?: Clutch; mvp?: MVP
 }
 
 // Frequent movement uses small tuples. Send full-precision angles for aiming,
@@ -54,7 +61,7 @@ export function unpack(a: Packed): Pose {
     yaw: a[7], pitch: a[8], duck: (a[9] & 127) / 100, aim: a[9] >= 128, gun: a[10] }
 }
 export type Snapshot = Board & {
-  host?: number; mode?: ArenaMode; bomb?: BombState
+  host?: number; mode?: ArenaMode; bomb?: BombState; rules?: Rules
   t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
 }
 export type Update = Snapshot | Effect

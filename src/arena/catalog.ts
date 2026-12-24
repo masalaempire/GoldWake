@@ -5,6 +5,7 @@ export const DEFUSE_HALF = 12, DEFUSE_WIN = 13
 export const DEFUSE_ROUND_TIME = 115000, FUSE_TIME = 40000
 export const PLANT_TIME = 3200, DEFUSE_TIME = 10000
 export type ArenaMode = 'elimination' | 'defusal'
+export type MapId = 'breakwater' | 'foundry'
 export type ArenaRegion = 'auto' | 'NEA' | 'BJ'
 // Keep the server identity in the room code. Even a copied URL without
 // any preferences has to return to the same host, queue and mode.
@@ -13,7 +14,8 @@ export const northeastRoom = (code: string) => code.startsWith('N')
 const unprefixed = (code: string) => code.replace(/^(BJ|NEA)-/, '')
 export const quickRoom = (code: string) => /^(?:(?:BJ|NEA)-)?OPEN(?:-D)?$/.test(code)
 export const CT = 0, TERRORIST = 1
-export const mapName = (mode: ArenaMode) => mode === 'defusal' ? 'Foundry' : 'Breakwater'
+export const defaultMap = (mode: ArenaMode): MapId => mode === 'defusal' ? 'foundry' : 'breakwater'
+export const mapName = (mode: ArenaMode, map = defaultMap(mode)) => map === 'foundry' ? 'Foundry' : 'Breakwater'
 export const teamName = (mode: ArenaMode, side: number) =>
   mode === 'defusal' ? (side === CT ? 'Counter-Terrorists' : 'Terrorists') : TEAM[side as Side].name
 export const arenaMode = (code: string): ArenaMode =>

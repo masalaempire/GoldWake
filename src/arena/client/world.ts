@@ -20,12 +20,12 @@ function targets(scene: T.Scene, map: ArenaMap) {
   return group
 }
 
-export function yard(scene: T.Scene) {
-  harbor(scene)
+export function yard(scene: T.Scene, defusal = false) {
+  harbor(scene, defusal)
   return targets(scene, BREAKWATER)
 }
 
-export function foundryYard(scene: T.Scene) {
-  works(scene)
+export function foundryYard(scene: T.Scene, defusal: boolean) {
+  works(scene, defusal)
   return targets(scene, FOUNDRY)
 }

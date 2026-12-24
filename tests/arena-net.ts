@@ -127,11 +127,15 @@ try {
   const hitMs = performance.now() - when
   await until(() => c.frame.phase === 'result' && a.roster.some(p => p.kills === 1), 'round result')
   assert.deepEqual(c.frame.scores, [1, 0])
+  assert.equal(c.frame.clutch?.id, a.id)
+  assert.equal(c.frame.clutch?.gun, 'twin')
+  assert.equal(c.frame.mvp, undefined)
   assert.equal(c.me.hp, 0)
   assert.ok(c.events.some(e => e.t === 'kill' && e.head && e.killer.id === a.id))
   assert.ok(!c.events.some(e => e.t === 'hit'))
   assert.equal(a.frame.self.cash, 3050)
   await until(() => a.frame.round === 2 && c.me.alive, 'next buy')
+  assert.equal(a.frame.clutch, undefined)
   assert.equal(a.me.gun, 'twin')
   assert.equal(c.me.gun, 'flint')
   console.log('1v1 • buy, reconnect, hitscan headshot, score, payout, next round • hit received within',

@@ -6,10 +6,11 @@ import { LanLog } from './lan-log.ts'
 import { LocalLink, unavailable, type GameSocket } from './local.ts'
 import { arenaSocketUrl, regionRooms } from './regions.ts'
 import { CUSTOM_GAME_SITE, isGameSite } from '../beijing.ts'
+import type { Rules } from '../rules.ts'
 
 declare const ARENA_REGIONS: boolean
 export const cloud = ARENA_REGIONS
-type Selection = { mode?: ArenaMode; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string }
+type Selection = { mode?: ArenaMode; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string; rules?: Rules }
 
 export function invite(code: string, size: Size) {
   const u = new URL('/fps/', location.href)
@@ -293,7 +294,8 @@ export class Connection {
       if (this.ws !== ws || ws.readyState !== 1) return
       joined = true
       this.received = performance.now()
-      ws.send(JSON.stringify({ t: 'join', v: FPS_VERSION, name, side, resume: this.resume }))
+      ws.send(JSON.stringify({ t: 'join', v: FPS_VERSION, name, side, resume: this.resume,
+        rules: this.resume ? undefined : params.rules }))
     }
     if (ws.readyState === 1) hello()
     else ws.onopen = hello

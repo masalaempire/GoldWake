@@ -293,7 +293,7 @@ export class Controls {
     if (!live(this.phase) || !p.alive || !this.net.connected) return p
     const b = { ...p }
     const i = this.read(clip(now - this.sent, 0, TICK))
-    move(b, i, i.ms, this.prediction.map)
+    move(b, i, i.ms, this.prediction.map, this.prediction.rules?.speed)
     return b
   }
 }

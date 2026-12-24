@@ -21,12 +21,14 @@ Sail to Goldheart, hunt for buried chests and carry them back to your ship. Riva
 
 Join a public match from **1v1 to 5v5**, create a private room or play over local Wi-Fi. The arena is for human players. In a private room, press **I** to copy an invite and **G** to start once both sides have a player.
 
-| Mode | Map | Objective |
+| Mode | Default map | Standard rules |
 | --- | --- | --- |
 | [Elimination](https://goldwakeseas.simonlm.one/fps/) | Breakwater | One life per round. Win five rounds to take the match. |
 | [Bomb Defusal](https://goldwakeseas.simonlm.one/fps/?game=defusal) | Foundry | Plant or defuse the charge at A or B. Swap sides after 12 rounds. First to 13 wins, with a draw at 12–12. |
 
-[FPS controls](docs/PLAYING.md#fps-controls) · [Local Wi-Fi and offline play](docs/PLAYING.md#local-wi-fi-and-offline-play) · [Download the LAN host](https://goldwakeseas.simonlm.one/fps/Goldwake-LAN.zip)
+Open **Lobby settings** in Private or Local Wi-Fi to play either map, set the round count and speed, or mix weapon and damage rules. Try **Knife rush** for five rounds at double speed. Watch the winning play from the player's perspective after each round and see the match MVP on the final scoreboard.
+
+[Custom lobbies](docs/PLAYING.md#custom-lobbies) · [FPS controls](docs/PLAYING.md#fps-controls) · [Local Wi-Fi and offline play](docs/PLAYING.md#local-wi-fi-and-offline-play) · [Download the LAN host](https://goldwakeseas.simonlm.one/fps/Goldwake-LAN.zip)
 
 ## Run locally
 

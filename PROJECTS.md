@@ -31,14 +31,16 @@ If Node is available without npm and `node_modules/` is already populated, use `
 
 ## FPS Arena
 
-Paths in this table are relative to [src/arena/](src/arena/). Elimination uses Breakwater. Bomb Defusal uses Foundry. Both use human players and share the same simulation.
+Paths in this table are relative to [src/arena/](src/arena/). Elimination defaults to Breakwater and Bomb Defusal defaults to Foundry. Private and local games can use either map. Both modes use human players and share the same simulation.
 
 | Change | Start here | Check under `tests/` |
 | --- | --- | --- |
 | Price, damage, ammo, reload, zoom, equipment | `catalog.ts` owns `WEAPONS`, `GEAR`, and `SHOP`. `shop.ts` calculates offers, charges, trades, and refunds. `client/ui.ts` displays the armory. | `arena-match.test.ts`, `arena-net.ts` |
 | Movement, aiming, combat | `sim.ts` handles slots, movement and fire timing. `aim.ts` handles hit traces and recoil. `utility.ts` handles thrown explosives and smoke. | `arena-physics.test.ts`, `arena-aim.test.ts` |
 | Mode, team rules, scoring, round timers | `catalog.ts` defines modes and constants. In `game.ts`, follow `start`, `begin`, `objective`, `finish`, `advance`, and `sample`. The planted charge is separate from the throwable powder bomb. | `arena-defusal.test.ts`, `arena-match.test.ts` |
-| Map, cover, spawns, bombsites | `map.ts` defines `ArenaMap`, `BREAKWATER`, `FOUNDRY`, and `arenaMap(mode)`. `client/world.ts` and `client/maps/` build the scenes. `client/view.ts` selects the scene. | `arena-maps.test.ts`, `arena-physics.test.ts` |
+| Map, cover, spawns, bombsites | `map.ts` defines `ArenaMap`, `BREAKWATER`, `FOUNDRY`, and `arenaMap(mode, map)`. `client/world.ts` and `client/maps/` build the scenes. `client/view.ts` selects the scene. | `arena-maps.test.ts`, `arena-physics.test.ts` |
+| Private and local rules | `rules.ts` validates a complete selection. `game.ts` accepts it from the creator on join or the host during warm-up. Follow `client/lobby-settings.ts`, `client/prediction.ts`, `sim.ts`, and `shop.ts` for editing, prediction and enforcement. | `arena-custom.test.ts`, `arena-net.ts` |
+| Round replay and match MVP | `game.ts` selects the round play and freezes the MVP. `client/replay.ts` retains recent public frames and the plant, independently of hit rewind. `client/view.ts` renders the recorded view and `client/hud.ts` shows the awards. | `arena-replay.test.ts`, `arena-custom.test.ts` |
 | Settings, keybinds, HUD, touch | `client/main.ts` wires the DOM. `client/bindings.ts` and `client/bind-editor.ts` manage saved bindings. `client/controls.ts` translates actions. `client/hud.ts` draws match information. | `arena-bindings.test.ts`, browser controls |
 | Lag, hit registration, reconnects | `client/connection.ts`, `client/prediction.ts`, `host.ts`, `inputs.ts`, `protocol.ts` and [multiplayer routes](#multiplayer) | `arena-direct.test.ts`, `arena-net.ts` |
 

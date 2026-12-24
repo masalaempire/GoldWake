@@ -7,8 +7,9 @@ import {
 } from './catalog.ts'
 import { arenaMap, blocked, distance, siteAt, type ArenaMap, type Vec } from './map.ts'
 import {
-  pack, unpack, type Board, type BombState, type Effect, type Entry, type Hazard, type Score, type Self, type Snapshot,
+  pack, unpack, type Board, type BombState, type Clutch, type Effect, type Entry, type Hazard, type MVP, type Score, type Self, type Snapshot,
 } from './protocol.ts'
+import { defaults, halftime, readRules, sameRules, type Rules } from './rules.ts'
 import { purchase } from './shop.ts'
 import { DROP, FIRE, JUMP, RELOAD, USE, copyBody, drive, eyes, fresh, live, load, valid, type Body, type Input } from './sim.ts'
 import { fly, toss, type Throwable } from './utility.ts'
@@ -16,20 +17,32 @@ import { fly, toss, type Throwable } from './utility.ts'
 const INPUT_MARGIN = 35
 type Player = Self & {
   score: Score; base: Body; budget: number; direct: boolean; respawn: number; lastChat: number
-  wounds: Map<number, number>
+  wounds: Map<number, number>; objectives: number; roundDamage: number
 }
 const zero = () => ({ kills: 0, deaths: 0, assists: 0, heads: 0, damage: 0 })
 const entry = (p: Player): Entry => ({ id: p.score.id, name: p.score.name, side: p.score.side })
 const reward = (p: Player, n: number) => { p.cash = Math.min(LIMIT_CASH, p.cash + n) }
 const initial = (): Board => ({ phase: 'warmup', scores: [0, 0], until: 0, round: 0, winner: -1, reason: '' })
 
+// A successful plant or defuse is worth a kill. Two assists earn the same credit.
+function mostValuable(players: Player[], winner: Side | -1): MVP {
+  const points = (p: Player) => 2 * (p.score.kills + p.objectives) + p.score.assists
+  const p = players.sort((a, b) => points(b) - points(a) || b.score.damage - a.score.damage ||
+    a.score.deaths - b.score.deaths || Number(b.score.side === winner) - Number(a.score.side === winner) ||
+    a.score.id - b.score.id)[0]
+  const { kills, assists, damage } = p.score
+  return { ...entry(p), kills, assists, damage, objectives: p.objectives }
+}
+
 // One match owns only players, a short pose history and live grenades.
 // Callers supply elapsed server time. No render or transport dependencies.
 export class Arena {
   size: Size
   readonly mode: ArenaMode
-  readonly map: ArenaMap
+  map: ArenaMap
+  rules?: Rules
   bomb?: BombState
+  private plant?: Clutch
   private lastUse = 0
   private dropper = 0
   private dropUntil = 0
@@ -52,13 +65,35 @@ export class Arena {
   // and passes it to the next player after an actual departure.
   get host() { return this.friends ? this.players.keys().next().value : undefined }
 
+  private setRules(rules: Rules) {
+    this.rules = sameRules(rules, defaults(this.mode)) ? undefined : rules
+    this.map = arenaMap(this.mode, rules.map)
+  }
+  configure(id: number, value: unknown) {
+    if (!this.friends || id !== this.host) return 'Only the room host can change lobby settings.'
+    if (this.board.phase !== 'warmup') return 'Lobby settings are locked for this match.'
+    const rules = readRules(value)
+    if (!rules) return 'Invalid lobby settings.'
+    if (sameRules(rules, this.rules ?? defaults(this.mode))) return
+    this.setRules(rules)
+    this.hazards.length = this.history.frames.length = 0
+    for (const p of this.players.values()) {
+      Object.assign(p.score, zero())
+      this.reset(p)
+    }
+    this.revision++
+  }
   private team(side: Side) { return [...this.players.values()].filter(p => p.score.side === side) }
   private get full() { return this.players.size === this.size * 2 && [...this.players.values()].every(p => p.score.online) }
   private reset(p: Player, keep = false) {
     const side = p.score.side
     const index = this.team(side).indexOf(p)
     const old = p.body, b = fresh(old.id, ++this.serial, side, index, this.map)
-    if (keep && old.alive) {
+    const weapon = this.rules?.loadout
+    if (weapon && weapon !== 'shop') {
+      b.belt = { [WEAPONS[weapon].slot]: load(weapon) }
+      b.gun = weapon
+    } else if (keep && old.alive) {
       for (const l of Object.values(old.belt)) b.belt[WEAPONS[l.id].slot] = load(l.id)
       b.gun = (b.belt[PRIMARY] ?? b.belt[2])!.id
       b.armor = old.armor
@@ -69,19 +104,26 @@ export class Arena {
     p.budget = INPUT_MARGIN
     p.wounds.clear()
     p.purchases = []
+    p.roundDamage = 0
     p.respawn = 0
   }
-  join(id: number, raw: string, preferred?: number) {
+  join(id: number, raw: string, preferred?: number, settings?: Rules) {
     const name = cleanName(raw)
     if (!name) return 'Choose a name first.'
     if (this.players.has(id) || this.players.size >= this.size * 2) return 'Arena full. Try a different size or a private room.'
     const left = this.team(0).length, right = this.players.size - left
     const side = preferred === 0 || preferred === 1 ? preferred : (left <= right ? 0 : 1)
     if ((side === 0 ? left : right) >= this.size) return 'That team is full. Try Auto or the other team.'
+    if (settings !== undefined) {
+      if (!this.friends || this.players.size) return 'Only the creator can set initial lobby rules.'
+      const rules = readRules(settings)
+      if (!rules) return 'Invalid lobby settings.'
+      this.setRules(rules)
+    }
     const body = fresh(id, 0, side, 0, this.map)
     const p: Player = { body, base: body, budget: 0, direct: false, ack: 0, cash: START_CASH, purchases: [],
       score: { id, name, side, online: true, ping: 0, ...zero() },
-      respawn: 0, lastChat: -1000, wounds: new Map() }
+      respawn: 0, lastChat: -1000, wounds: new Map(), objectives: 0, roundDamage: 0 }
     this.players.set(id, p)
     this.reset(p)
     if (this.board.phase === 'live' || this.board.phase === 'result' || this.board.phase === 'end') {
@@ -129,6 +171,8 @@ export class Arena {
     this.hazards = this.hazards.filter(h => h.owner !== id)
     if (!this.players.size) {
       this.board = initial()
+      this.setRules(defaults(this.mode))
+      this.plant = undefined
       this.bomb = undefined
       this.history.frames.length = 0
       this.events.length = 0
@@ -136,7 +180,7 @@ export class Arena {
     }
     if (this.board.phase === 'end' || this.board.phase === 'warmup') return
     if (!this.team(0).length || !this.team(1).length) {
-      this.finish(this.team(0).length ? 0 : 1, 'Forfeit', true)
+      this.finish(this.team(0).length ? 0 : 1, 'Forfeit', undefined, true)
     } else if (this.board.phase === 'live') this.checkWipe()
   }
   private ready() {
@@ -153,6 +197,7 @@ export class Arena {
   private begin() {
     for (const p of this.players.values()) {
       Object.assign(p.score, zero())
+      p.objectives = 0
       p.cash = START_CASH
     }
     this.buyPhase()
@@ -160,8 +205,8 @@ export class Arena {
   private buyPhase() {
     const b = this.board
     b.round++
-    const halftime = this.mode === 'defusal' && b.round === DEFUSE_HALF + 1
-    if (halftime) {
+    const swap = this.mode === 'defusal' && b.round === halftime(this.rules?.rounds) + 1
+    if (swap) {
       // Scores stay with the teams as each switches its role and spawn.
       b.scores.reverse()
       for (const p of this.players.values()) {
@@ -170,14 +215,17 @@ export class Arena {
       }
     }
     this.bomb = undefined
+    this.plant = undefined
+    delete b.clutch
+    delete b.mvp
     this.dropper = this.dropUntil = 0
     b.winner = -1
     b.reason = ''
     b.phase = 'buy'
-    b.until = this.now + BUY_TIME
+    b.until = this.now + (this.rules && this.rules.loadout !== 'shop' ? 3000 : BUY_TIME)
     this.hazards.length = 0
     this.history.frames.length = 0
-    for (const p of this.players.values()) this.reset(p, b.round > 1 && !halftime)
+    for (const p of this.players.values()) this.reset(p, b.round > 1 && !swap)
     if (this.mode === 'defusal') {
       const attackers = this.team(TERRORIST)
       const carrier = attackers[(b.round - 1) % attackers.length]
@@ -188,7 +236,7 @@ export class Arena {
   buy(id: number, item: Item, life: number) {
     const p = this.players.get(id)
     if (!p || !isItem(item) || p.body.life !== life) return 'Shop unavailable.'
-    return purchase(p, p.base, item, this.board.phase)
+    return purchase(p, p.base, item, this.board.phase, this.rules)
   }
   chat(id: number, raw: string, team: boolean) {
     const p = this.players.get(id)
@@ -209,13 +257,13 @@ export class Arena {
     p.budget -= ms
     const command = ms === i.ms ? i : { ...i, ms }
     const edge = i.keys & ~p.body.keys
-    const shot = drive(p.body, command, this.board.phase, this.map)
+    const shot = drive(p.body, command, this.board.phase, this.map, this.rules)
     if (this.bomb && this.board.phase === 'live') this.objective(p, command, edge)
     if (!shot || this.board.phase === 'result' || this.board.phase === 'end') return
     const gun = shot.gun
     if (gun === 'smoke' || gun === 'bomb') {
       this.hazards.push(toss(++this.serial, this.now, p.body, gun))
-      this.events.push({ t: 'shot', id, gun, origin: eyes(p.body), impacts: [], n: i.n })
+      this.events.push({ t: 'shot', id, gun, origin: eyes(p.body), impacts: [], n: i.n, at: this.now })
       return
     }
     // The client timestamps the last rendered remote scene. Bound the
@@ -223,19 +271,20 @@ export class Arena {
     const rewind = Math.min(MAX_REWIND, p.score.ping ? p.score.ping + 55 : MAX_REWIND)
     const time = clip(i.seen, this.now - rewind, this.now)
     const targets = this.history.frames.length ? this.history.sample(time) : [...this.players.values()].map(q => q.body)
-    const { hits, impacts, origin } = trace(p.body, shot, targets, this.board.phase === 'warmup', this.map)
-    this.events.push({ t: 'shot', id, gun, origin, impacts, n: i.n })
+    const { hits, impacts, origin } = trace(p.body, shot, targets, this.board.phase === 'warmup', this.map, this.rules?.damage === 'heads')
+    this.events.push({ t: 'shot', id, gun, origin, impacts, n: i.n, at: this.now, aim: shot.aim })
     for (const hit of hits.values()) {
       const q = this.players.get(hit.id)
       if (q && hit.life === q.body.life) this.damage(p, q, hit.damage, hit.head, gun, origin, i.n)
     }
-    this.checkWipe()
+    this.checkWipe({ ...entry(p), at: this.now, play: 'kill', gun, rewind: this.now - time })
   }
   private damage(p: Player, q: Player, raw: number, head: boolean, gun: WeaponId, from: Vec, n: number) {
     const b = q.body
     if (!b.alive || (p !== q && p.score.side === q.score.side)) return
     let dealt = raw
-    if (head && b.helmet) {
+    if (this.rules?.damage === 'lethal') dealt = b.hp
+    else if (head && b.helmet) {
       dealt -= Math.min(40, Math.round(dealt * .4))
       b.helmet = false
     } else if (!head && b.armor > 0) {
@@ -248,6 +297,7 @@ export class Arena {
     b.alive = b.hp > 0
     if (p !== q) {
       p.score.damage += dealt
+      p.roundDamage += dealt
       q.wounds.set(p.score.id, (q.wounds.get(p.score.id) ?? 0) + dealt)
       this.events.push({ t: 'hit', to: p.score.id, damage: dealt, head, kill: !b.alive, n })
     }
@@ -322,33 +372,47 @@ export class Arena {
       b.carrier = 0
       this.clearUse()
       this.board.until = this.now + FUSE_TIME
+      p.objectives++
+      this.plant = { ...entry(p), at: this.now, play: 'plant', site: b.site }
       reward(p, 300)
       this.revision++
     } else if (defusing && b.progress >= DEFUSE_TIME) {
       reward(p, 300)
-      this.finish(CT, 'Bomb defused')
+      p.objectives++
+      this.finish(CT, 'Bomb defused', { ...entry(p), at: this.now, play: 'defuse', site: b.site })
     }
   }
-  private checkWipe() {
+  private checkWipe(play?: Clutch) {
     if (this.board.phase !== 'live') return
     const a = this.team(0).some(p => p.body.alive), b = this.team(1).some(p => p.body.alive)
     if (this.mode === 'defusal') {
-      if (!a) this.finish(TERRORIST, 'Counter-Terrorists eliminated')
-      else if (!b && !this.bomb?.site) this.finish(CT, 'Terrorists eliminated')
-    } else if (!a || !b) this.finish(a ? 0 : b ? 1 : -1, 'Elimination')
+      if (!a) this.finish(TERRORIST, 'Counter-Terrorists eliminated', play)
+      else if (!b && !this.bomb?.site) this.finish(CT, 'Terrorists eliminated', play)
+    } else if (!a || !b) this.finish(a ? 0 : b ? 1 : -1, 'Elimination', play)
   }
-  private finish(winner: -1 | Side, reason: string, forfeit = false) {
+  private finish(winner: -1 | Side, reason: string, play?: Clutch, forfeit = false) {
     const b = this.board
+    delete b.clutch
+    if (!forfeit && winner !== -1) {
+      // Choose the round POV before a final draw or a cumulative win changes the match result.
+      if (play?.side === winner) b.clutch = play
+      else {
+        const survivor = this.team(winner).filter(p => p.body.alive).sort((a, b) => b.roundDamage - a.roundDamage)[0]
+        if (survivor) b.clutch = { ...entry(survivor), at: this.now, play: 'survival' }
+      }
+    }
     b.winner = winner
     b.reason = reason
     if (winner !== -1 && !forfeit) b.scores[winner]++
     for (const p of this.players.values()) reward(p, p.score.side === winner ? 2600 : 1900)
-    const completed = this.mode === 'defusal' ? Math.max(...b.scores) >= DEFUSE_WIN || b.round >= DEFUSE_HALF * 2
+    const completed = this.rules?.rounds ? b.round >= this.rules.rounds :
+      this.mode === 'defusal' ? Math.max(...b.scores) >= DEFUSE_WIN || b.round >= DEFUSE_HALF * 2
       : Math.max(...b.scores) >= WIN_SCORE
-    if (!forfeit && completed && this.mode === 'defusal') {
+    if (!forfeit && completed) {
       b.winner = b.scores[0] === b.scores[1] ? -1 : b.scores[0] > b.scores[1] ? 0 : 1
     }
     b.phase = forfeit || completed ? 'end' : 'result'
+    if (b.phase === 'end') b.mvp = mostValuable([...this.players.values()], b.winner)
     this.bomb = undefined
     b.until = this.now + (b.phase === 'end' ? 15000 : 3700)
     this.hazards.length = 0
@@ -357,8 +421,8 @@ export class Arena {
   private timeout() {
     if (this.mode === 'defusal') {
       const planted = this.bomb?.site
-      if (planted && this.bomb?.pos) this.events.push({ t: 'burst', pos: this.bomb.pos, smoke: false })
-      this.finish(planted ? TERRORIST : CT, planted ? 'Bomb detonated' : 'Time expired')
+      if (planted && this.bomb?.pos) this.events.push({ t: 'burst', pos: this.bomb.pos, smoke: false, at: this.now })
+      this.finish(planted ? TERRORIST : CT, planted ? 'Bomb detonated' : 'Time expired', this.plant)
       return
     }
     const strength = (s: Side) => this.team(s).reduce((n, p) => n + (p.body.alive ? 1000 + p.body.hp : 0), 0)
@@ -376,7 +440,7 @@ export class Arena {
       this.damage(owner, p, Math.max(1, Math.round(118 * (1 - Math.max(0, d - 1) / 5.5))),
         false, 'bomb', { x: g.x, y: g.y, z: g.z }, 0)
     }
-    this.checkWipe()
+    this.checkWipe({ ...entry(owner), at: this.now, play: 'kill', gun: 'bomb' })
   }
   advance(ms: number) {
     this.now += ms
@@ -400,13 +464,13 @@ export class Arena {
           if (g.kind === 'cloud') continue
           this.explode(g)
         }
-        this.events.push({ t: 'burst', pos: { x: g.x, y: g.y, z: g.z }, smoke: g.kind === 'cloud' })
+        this.events.push({ t: 'burst', pos: { x: g.x, y: g.y, z: g.z }, smoke: g.kind === 'cloud', at: this.now })
       }
     }
     if (!b.until || this.now < b.until) return
     if (b.phase === 'buy') {
       b.phase = 'live'
-      b.until = this.now + (this.mode === 'defusal' ? DEFUSE_ROUND_TIME : ROUND_TIME)
+      b.until = this.now + (this.rules ? this.rules.seconds * 1000 : this.mode === 'defusal' ? DEFUSE_ROUND_TIME : ROUND_TIME)
       for (const p of this.players.values()) {
         p.purchases = []
         // Keep at most the ordinary spawn margin for host/guest tick
@@ -438,7 +502,7 @@ export class Arena {
     return (id: number, full: boolean): Snapshot => {
       const { body, ack, cash, purchases } = this.players.get(id)!
       return { t: 'frame', at: this.now, ...this.board, ...(this.mode === 'defusal' && { mode: this.mode, bomb: this.bomb }), ...(host !== undefined && { host }),
-        self: { body, ack, cash, purchases },
+        ...(this.rules && { rules: this.rules }), self: { body, ack, cash, purchases },
         poses, hazards, ...(full && { roster }) }
     }
   }

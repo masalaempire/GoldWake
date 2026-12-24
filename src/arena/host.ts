@@ -13,7 +13,7 @@ export interface Peer {
 }
 type Connection = {
   id: number; token: string; seen: number; credit: number; updated: number
-  ping: number; nonce: number; revision: number
+  ping: number; nonce: number; revision: number; legacy?: boolean
 }
 export const GRACE_MS = 12000
 
@@ -62,7 +62,11 @@ export class ArenaHost {
     }
   }
   private join(ws: Peer, c: Connection, m: Extract<Order, { t: 'join' }>) {
-    if (m.v !== FPS_VERSION) return this.refuse(ws, 'Refresh Goldwake to join this arena.', true)
+    // During a rolling release v1 browsers can still play the standard rules.
+    // They cannot predict custom movement or draw the alternate map.
+    c.legacy = m.v === 1
+    if (m.v !== FPS_VERSION && !(c.legacy && !this.game.rules && m.rules === undefined))
+      return this.refuse(ws, 'Refresh Goldwake to join this arena.', true)
     const now = Date.now()
     if (typeof m.resume === 'string' && m.resume) {
       const saved = this.grace.get(m.resume)
@@ -82,7 +86,7 @@ export class ArenaHost {
     const resumed = !!c.id
     if (!c.id) {
       const id = ++this.serial
-      const err = this.game.join(id, m.name, m.side)
+      const err = this.game.join(id, m.name, m.side, m.rules)
       if (err) return this.refuse(ws, err, true, this.game.players.size >= this.game.size * 2)
       c.id = id
     } else this.game.online(c.id, true)
@@ -142,6 +146,13 @@ export class ArenaHost {
         c.credit -= Math.max(0, fresh.length - 1)
         if (c.credit < 0) return ws.close(4003, 'Rate limit')
         for (const i of fresh) game.input(id, i)
+        break
+      }
+      case 'configure': {
+        if ([...this.peers.values()].some(p => p.id && p.legacy))
+          return this.refuse(ws, 'All players must refresh Goldwake before changing lobby settings.')
+        const err = game.configure(id, m.rules)
+        if (err) this.refuse(ws, err)
         break
       }
       case 'start': {

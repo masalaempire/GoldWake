@@ -43,6 +43,7 @@
           <option value="NEA">NEA · Northeast Asia</option>
         </select></label>
         <label id="localRow" class="handle" hidden><strong>Code or link</strong><input type="text" id="localCode" placeholder="Leave blank to host" maxlength="512" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Local room code or invite link"></label>
+        <button id="lobbyShortcut" type="button" hidden><span data-icon="gear"></span>Lobby settings<strong id="lobbyFormat"></strong></button>
       </div>
       <div id="invited" hidden><strong id="roomTitle"></strong><button type="button" id="fresh">Change room</button></div>
       <label class="handle" id="hostIPRow" hidden><strong>Host IPv4</strong><input id="hostIP" placeholder="Optional · Wi-Fi address" maxlength="15" autocomplete="off" spellcheck="false"></label>
@@ -73,7 +74,7 @@
     <span class="timer"><small id="stage"></small><time id="clock"></time></span>
     <span class="ember"><b id="total1">0</b><span class="team"><span id="role1">Ember</span><small id="alive1"></small></span></span>
   </button>
-  <div id="matchTools"><div id="tip"></div>
+  <div id="matchTools"><div id="tip"></div><div id="customTip"></div>
     <div id="bombStatus" hidden></div>
     <div id="bombProgress" hidden><span id="bombAction"></span><i><b id="bombFill"></b></i></div>
     <button class="primary" id="startGame" hidden><kbd id="startKey"></kbd> Start game</button>
@@ -82,9 +83,18 @@
     <button id="menuBtn" aria-label="Menu"><span data-icon="gear"></span><kbd>Esc</kbd></button>
     <span id="stats"></span>
   </div>
-  <canvas id="tacticalMap" width="180" height="215" aria-label="Foundry tactical map" hidden></canvas>
+  <canvas id="tacticalMap" width="180" height="215" aria-label="Tactical map" hidden></canvas>
   <div id="feed" aria-live="polite"></div>
   <div id="award" hidden></div>
+  <div id="clutch" hidden>
+    <div id="replayHit" aria-hidden="true" hidden>╳</div>
+    <div class="replayTop"><span class="replayLabel"><i></i>Clutch replay</span><strong id="replayResult"></strong></div>
+    <div class="replayCard">
+      <div><small id="replayTeam"></small><strong id="replayName"></strong></div>
+      <div><small id="replayPlay"></small><strong id="replayDetail"></strong></div>
+      <div class="replayTrack"><i id="replayProgress"></i></div>
+    </div>
+  </div>
   <div id="spec" hidden></div>
   <div id="load" hidden><span>Reloading</span><i></i></div>
   <div id="left">
@@ -115,6 +125,11 @@
 <section id="board" class="layer" aria-label="Scoreboard" hidden>
   <div class="panel"><div class="panelHead"><div><small id="boardRound"></small><h2 id="boardTitle"></h2></div>
     <button id="closeBoard" class="close" data-icon="cross" aria-label="Close scoreboard"></button></div>
+    <div id="mvp" hidden>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="m3 10 10 7 7-12 7 12 10-7-4 18H7zm5 21h24v4H8z"/></svg>
+      <div><small>Match MVP · <span id="mvpTeam"></span></small><strong id="mvpName"></strong></div>
+      <span id="mvpStats"></span>
+    </div>
     <div id="table"></div><div id="next"></div>
   </div>
 </section>
@@ -151,6 +166,24 @@
       <div class="row"><span id="onTeam"></span><button id="swap">Switch team</button></div>
       <div id="hostRow" hidden><span id="startHint"></span><button class="primary" id="menuStart">Start game</button></div>
     </div>
+    <details id="lobbySettings" hidden>
+      <summary>Lobby settings<span id="ruleSummary"></span></summary>
+      <fieldset id="ruleFields">
+        <div id="presets">
+          <button id="knifeRush">Knife rush</button><button id="oneShot">One shot</button><button id="defaultRules">Defaults</button>
+        </div>
+        <div class="ruleGrid">
+          <label>Map<select id="arenaMap"><option value="breakwater">Breakwater</option><option value="foundry">Foundry</option></select></label>
+          <label>Round count<select id="roundCount"></select></label>
+          <label>Round time<select id="roundTime"></select></label>
+          <label>Loadout<select id="loadout"></select></label>
+          <label>Damage<select id="damageRule"><option value="normal">Standard</option><option value="lethal">One hit kills</option><option value="heads">Headshots only</option></select></label>
+          <label>Ammo<select id="ammoRule"><option value="normal">Standard</option><option value="infinite">Unlimited</option></select></label>
+        </div>
+        <label class="speedRule">Movement speed<input id="moveSpeed" type="range" value="1" min=".5" max="2.5" step=".25"><output for="moveSpeed" id="moveSpeedOut"></output></label>
+      </fieldset>
+      <p id="rulesHint"></p>
+    </details>
     <div class="settings">
       <div class="row">Keyboard &amp; mouse<button id="editBinds" aria-haspopup="dialog">Keybinds</button></div>
       <label>Mouse sensitivity<input id="mouse" type="range" min=".15" max="3" step=".05"><output id="mouseOut"></output></label>
@@ -164,9 +197,10 @@
     <div id="metrics"></div>
     <details id="guide"><summary>Controls &amp; rules</summary><div id="keys"></div>
       <p>The Harrier has a 2× scope and the Long rifle has a 4× scope. Switching weapons cancels zoom.</p>
-      <p id="elimRules">Buy before the round starts. Eliminate the other team to win. At time, more survivors win, then more combined health. A tie is a draw. First to five wins the match.</p>
-      <p id="defuseRules" hidden>Terrorists plant at A or B. Hold Use to plant, recover a dropped charge or defuse. The charge detonates after 40 seconds. Counter-Terrorists win by defusing, preventing the plant until time expires, or eliminating the attackers before the plant. Sides swap after 12 rounds. First to 13 wins. 12–12 is a draw.</p>
-      <p>Earn 2,600 gold for a win and 1,900 otherwise. Kills pay 300, knife kills 650 and assists 150. Survivors carry gear forward.</p>
+      <p id="elimRules">Eliminate the other team to win. At time, more survivors win, then more combined health. A tie is a draw.</p>
+      <p id="defuseRules" hidden>Terrorists plant at A or B. Hold Use to plant, recover a dropped charge or defuse. The charge detonates after 40 seconds. Counter-Terrorists win by defusing, preventing the plant until time expires, or eliminating the attackers before the plant.</p>
+      <p id="matchRules"></p>
+      <p id="economyGuide">Earn 2,600 gold for a win and 1,900 otherwise. Kills pay 300, knife kills 650 and assists 150. Survivors carry gear forward.</p>
     </details>
     <div class="bottom"><button id="leave">Leave arena</button><button id="back" class="primary">Resume</button></div>
   </div>

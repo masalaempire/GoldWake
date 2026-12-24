@@ -1,5 +1,5 @@
 import { random } from '../../../shared/world.ts'
-import { BREAKWATER } from '../../map.ts'
+import { BREAKWATER, harborSites } from '../../map.ts'
 import { circle, fill, label, path, patina, tau, type Pen, type Paint } from './surfaces.ts'
 
 const cream = '#fff1cf', sand = '#edce9e', navy = '#1d4059', jade = '#118991', orange = '#de5934'
@@ -329,7 +329,7 @@ export function harborTiles() {
   }]))
 }
 
-export function paving(c: Pen) {
+export function paving(c: Pen, defusal = false) {
   const r = random(5704)
   fill(c, '#b3977b', -18, -24, 36, 48)
   for (let j = 0; j < 60; j++) {
@@ -375,7 +375,7 @@ export function paving(c: Pen) {
       circle(c, x, 20.6, .31, '#ce9963')
       circle(c, x, 20.6, .24, cream)
     }
-    label(c, side ? 'EMBER' : 'TIDE', 0, 22.61, 1.55, accent, 7.5)
+    label(c, defusal ? side ? 'T' : 'CT' : side ? 'EMBER' : 'TIDE', 0, 22.61, 1.55, accent, 7.5)
     c.restore()
   }
   circle(c, 0, 0, 3.74, '#c28b5d')
@@ -391,6 +391,21 @@ export function paving(c: Pen) {
     if (i % 2 === 0) path(c, i % 6 ? '#d39654' : '#aaa063', 0, 3, -.11, y, .11, y)
   }
   c.restore()
+  if (defusal) for (const { x, z, w, d, id } of harborSites) {
+    c.save()
+    c.translate(x, z)
+    const ink = id === 'A' ? '#b84929' : '#126783'
+    fill(c, ink + 'bb', -w / 2, -d / 2, w, d)
+    c.strokeStyle = cream
+    c.lineWidth = .105
+    c.setLineDash([.32, .14])
+    c.strokeRect(-w / 2 + .1, -d / 2 + .1, w - .2, d - .2)
+    circle(c, 0, 0, 1.21, cream)
+    circle(c, 0, 0, 1.1, ink)
+    c.rotate(Math.PI)
+    label(c, id, 0, .07, 1.91, white)
+    c.restore()
+  }
   for (let i = 0; i < 11500; i++)
     fill(c, i % 2 ? '#92523222' : '#fff9e83a', r() * 36 - 18, r() * 48 - 24, .018 + r() * .13, .01 + r() * .045)
   // A drift of petals against the bases of the planters.

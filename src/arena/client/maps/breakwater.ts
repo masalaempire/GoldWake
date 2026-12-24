@@ -310,12 +310,12 @@ function seafront(scene: T.Scene, panels: Panels, lights: Batch) {
   scene.add(clouds.mesh(new T.MeshBasicMaterial({ vertexColors: true, fog: false }), false))
 }
 
-export function harbor(scene: T.Scene) {
+export function harbor(scene: T.Scene, defusal: boolean) {
   scene.fog = new T.FogExp2(0xb7e6ed, .011)
   scene.background = new T.Color(0x8fe4ec)
   daylight(scene, [-22, 36, 17], 34, 0xfff1d7, 0xfffcf4, 0xb6c9e8)
   sky(scene, 0xfff0cc, 0x65d9f9, 0x1761b0)
-  floor(scene, BREAKWATER, paving)
+  floor(scene, BREAKWATER, c => paving(c, defusal))
   const b = new Batch(), lights = new Batch(), panels = new Panels(harborTiles()), r = random(46103)
   for (const a of BREAKWATER.solids) {
     if (a.kind === 'crate') cargo(b, panels, a, r)

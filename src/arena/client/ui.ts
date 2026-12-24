@@ -1,7 +1,7 @@
 import { icon } from '../../client/icons.ts'
 import { CATALOG, SHOP, TEAM, WEAPONS, type Item, type Side } from '../catalog.ts'
 import type { Score, Snapshot } from '../protocol.ts'
-import { offer } from '../shop.ts'
+import { offer, restricted } from '../shop.ts'
 import type { Bindings } from './bindings.ts'
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
@@ -39,6 +39,7 @@ export function toast(message: string) {
   notify = window.setTimeout(() => hide('toast', true), 2800)
 }
 export class Armory {
+  private rules?: Snapshot['rules']
   private bindings: Bindings
   private selected: Item = 'flint'
   private signature = ''
@@ -71,9 +72,11 @@ export class Armory {
     let stats = ''
     if (id !== 'vest' && id !== 'helmet' && id !== 'smoke' && id !== 'bomb') {
       const g = WEAPONS[id], mult = g.pellets > 1 ? g.pellets + '×' : ''
-      const showReload = g.mag === 1 || id === 'twin'
+      const showReload = !this.rules?.infinite && (g.mag === 1 || id === 'twin')
+      const damage = this.rules?.damage
       const values = [
-        ['Body', mult + g.damage], ['Head', mult + g.head], ['Magazine', g.mag],
+        ['Body', damage === 'heads' ? '0' : damage === 'lethal' ? 'KO' : mult + g.damage],
+        ['Head', damage === 'lethal' ? 'KO' : mult + g.head], ['Magazine', this.rules?.infinite ? '∞' : g.mag],
         showReload ? ['Reload', g.reload / 1000 + 's'] : ['RPM', Math.round(60000 / g.cycle)],
         g.zoom > 1 ? ['Scope', g.zoom + '×'] : ['Range', g.range + ' m'],
       ]
@@ -92,18 +95,22 @@ export class Armory {
     const phase = f?.phase, warm = phase === 'warmup', me = f?.self
     text('buyLabel', warm ? 'Warm-up · free' : phase === 'buy' ? 'Buy time · ' + seconds(f!) + ' s' :
       f ? 'Catalog · Buy phase closed' : 'Weapon catalog')
-    const signature = [phase, me?.cash, me?.purchases.join(), me?.body.armor, me?.body.helmet,
+    const signature = [phase, f?.rules?.damage, f?.rules?.infinite, me?.cash, me?.purchases.join(), me?.body.armor, me?.body.helmet,
       ...Object.values(me?.body.belt ?? {}).map(l => l.id)].join('|')
     if (signature === this.signature) return
     this.signature = signature
+    this.rules = f?.rules
+    this.inspect(restricted(this.selected, this.rules) ? 'flint' : this.selected)
     const open = !!(me?.body.alive && (warm || phase === 'buy'))
     $('funds').innerHTML = !me ? '' : icon('coin') + (warm ? '∞' : gold(me.cash))
     for (const [item, b] of this.buttons) {
-      const info = f ? offer(f.self, item, f.phase) : undefined
+      const info = f ? offer(f.self, item, f.phase, f.rules) : undefined
+      const disabled = restricted(item, this.rules)
+      b.disabled = !!disabled
       const value = info?.cost ?? CATALOG[item].price
       const label = !open ? (info?.owned ? 'Equipped' : '') : info?.refund ? 'Sell · +' + gold(-value) :
         info?.owned ? (warm ? 'Equipped · Refill' : 'Equipped') : ''
-      b.querySelector('small')!.textContent = label || (warm || !value ? 'Free' : value < 0 ? '+' + gold(-value) : gold(value) + ' gold')
+      b.querySelector('small')!.textContent = disabled ? 'Disabled' : label || (warm || !value ? 'Free' : value < 0 ? '+' + gold(-value) : gold(value) + ' gold')
       b.classList.toggle('own', !!info?.owned)
       b.classList.toggle('poor', !!(open && info?.error && !info.owned))
     }

@@ -1,4 +1,4 @@
-import type { Side } from './catalog.ts'
+import { defaultMap, type ArenaMode, type MapId, type Side } from './catalog.ts'
 
 // Breakwater. Units are meters. The same solids drive the renderer, player
 // collision, visibility, grenade bounces and bullet tests, including each step.
@@ -69,10 +69,11 @@ for (const sign of [1, -1]) {
 
 export type Site = { id: 'A' | 'B'; x: number; z: number; w: number; d: number }
 export type ArenaMap = {
+  id: MapId
   width: number; length: number; solids: Block[]; targets: Vec[];
   spawn: typeof spawn; sites: Site[]
 }
-export const BREAKWATER: ArenaMap = { width: WIDTH, length: LENGTH, solids: SOLIDS, targets: TARGETS, spawn, sites: [] }
+export const BREAKWATER: ArenaMap = { id: 'breakwater', width: WIDTH, length: LENGTH, solids: SOLIDS, targets: TARGETS, spawn, sites: [] }
 
 // Foundry: CT spawn and both sites are at the north end, with independent
 // main routes on the outside and a contested connector through mid.
@@ -149,13 +150,23 @@ wall(19.45, -19, 2.1, 4, 3.1, 'freight', 'stack')
 wall(25, -33, 4.4, 4.5, 3, 'turbine', 'crate')
 wall(27.4, -15.4, 3, 2.15, 1.08, 'freight', 'crate')
 export const FOUNDRY: ArenaMap = {
-  width: 72, length: 86, solids: foundry,
+  id: 'foundry', width: 72, length: 86, solids: foundry,
   targets: [{ x: 0, y: 1.62, z: 26.76 }, { x: 0, y: 1.62, z: -26.76 }],
   spawn: (side, index) => ({ x: [0, -1.65, 1.65, -3.3, 3.3][index % 5], y: 0,
     z: side === 0 ? -38 : 38, yaw: side === 0 ? Math.PI : 0, pitch: 0 }),
   sites: [{ id: 'A', x: -25, z: -23, w: 8, d: 12 }, { id: 'B', x: 25, z: -23, w: 8, d: 12 }],
 }
-export const arenaMap = (mode: import('./catalog.ts').ArenaMode) => mode === 'defusal' ? FOUNDRY : BREAKWATER
+// Breakwater's defenders spawn in the south. Both courts sit just behind mid.
+export const harborSites: Site[] = [
+  { id: 'A', x: -7.8, z: 6.5, w: 4.4, d: 4.8 },
+  { id: 'B', x: 8.55, z: 5.4, w: 4, d: 3.5 },
+]
+const harborDefusal = { ...BREAKWATER, sites: harborSites }
+const foundryElimination = { ...FOUNDRY, sites: [] }
+export function arenaMap(mode: ArenaMode, map = defaultMap(mode)) {
+  if (mode === 'defusal') return map === 'breakwater' ? harborDefusal : FOUNDRY
+  return map === 'foundry' ? foundryElimination : BREAKWATER
+}
 export const siteAt = (p: Vec, map = FOUNDRY) => map.sites.find(s =>
   Math.abs(p.x - s.x) <= s.w / 2 && Math.abs(p.z - s.z) <= s.d / 2 && p.y < .35)
 

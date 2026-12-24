@@ -203,7 +203,7 @@ function foundryMark(c: Pen) {
   stripe(c, 448, 30)
 }
 
-export function millTiles() {
+export function millTiles(defusal: boolean) {
   const r = random(2737)
   const tiles: Record<string, Paint> = {
     garageA: c => garage(c, true), garageB: c => garage(c, false),
@@ -292,8 +292,8 @@ export function millTiles() {
       label(c, 'FREIGHT  27', 256, 182, 77, paper, 350)
       for (const x of [74, 436]) for (const y of [104, 247]) rivet(c, x, y)
     },
-    ct: c => { steel(c, '#546674'); label(c, 'CT', 256, 278, 267, paper); stripe(c, 406, 34, '#52d5df') },
-    t: c => { steel(c, '#546674'); label(c, 'T', 256, 278, 267, paper); stripe(c, 406, 34, '#fa7c40') },
+    ct: c => { steel(c, '#546674'); label(c, defusal ? 'CT' : 'TIDE', 256, 278, 267, paper); stripe(c, 406, 34, '#52d5df') },
+    t: c => { steel(c, '#546674'); label(c, defusal ? 'T' : 'EMBER', 256, 278, 267, paper); stripe(c, 406, 34, '#fa7c40') },
   }
   return Object.fromEntries(Object.entries(tiles).map(([name, paint]) => [name, (c: Pen) => {
     paint(c)
@@ -323,7 +323,7 @@ function tracks(c: Pen, x: number, z: number, length: number) {
   }
 }
 
-export function apron(c: Pen) {
+export function apron(c: Pen, defusal: boolean) {
   const r = random(42126)
   fill(c, '#727178', -36, -43, 72, 86)
   for (let i = 0; i < 24; i++) for (let j = 0; j < 28; j++) {
@@ -344,7 +344,7 @@ export function apron(c: Pen) {
       fill(c, '#e5d7b489', x, z, .19, .85)
       fill(c, '#ffe29eb5', side * 19.25, z, .14, 1.34)
     }
-    for (const z of [36, 15.2, .3]) {
+    if (defusal) for (const z of [36, 15.2, .3]) {
       const u = side * (z === 36 ? 17 : 23.2)
       circle(c, u, z, 1.4, side < 0 ? '#ab4621cd' : '#03778bc9')
       label(c, side < 0 ? 'A' : 'B', u, z + .12, 2.25, paper)
@@ -360,13 +360,13 @@ export function apron(c: Pen) {
     c.rotate(side > 0 ? 0 : Math.PI)
     fill(c, side > 0 ? rust : pond, -14, 35.3, 28, .2)
     for (let i = -14; i < 14; i += .66) fill(c, paper, i, 35.72, .42, .1)
-    label(c, side > 0 ? 'T   /   DISPATCH' : 'CT   /   NORTH GATE', 0, 40.7, 1.6, '#303b4c', 17)
+    label(c, side > 0 ? (defusal ? 'T' : 'EMBER') + '   /   DISPATCH' : (defusal ? 'CT' : 'TIDE') + '   /   NORTH GATE', 0, 40.7, 1.6, '#303b4c', 17)
     c.restore()
   }
   tracks(c, -.9, -13, 38)
   tracks(c, -32.77, -42, 37)
   // Bright corners sit exactly on the legal plant bounds at both sites.
-  for (const s of FOUNDRY.sites) {
+  if (defusal) for (const s of FOUNDRY.sites) {
     const { x, z, w, d } = s
     c.save()
     c.translate(x, z)

@@ -72,7 +72,7 @@ export function pellet(yaw: number, pitch: number, j: number): Vec {
 export type Hit = { id: number; life: number; head: boolean; damage: number }
 export type Impact = Vec & { kind: 'wall' | 'body' | 'air' | 'target' }
 
-export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = false, map = BREAKWATER) {
+export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = false, map = BREAKWATER, headsOnly = false) {
   const g = WEAPONS[shot.gun], o = eyes(shooter)
   const hits = new Map<number, Hit>(), impacts: Impact[] = []
   const targets = players.filter(p => p.alive && p.side !== shooter.side && p.id !== shooter.id)
@@ -92,7 +92,7 @@ export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = fal
     }
     const pt = at(o, v, d)
     let kind: Impact['kind'] = wall <= g.range ? 'wall' : 'air'
-    if (victim) {
+    if (victim && (head || !headsOnly)) {
       const hit = hits.get(victim.id) ?? { id: victim.id, life: victim.life, damage: 0, head: false }
       hit.damage += head ? g.head : g.damage
       hit.head ||= head

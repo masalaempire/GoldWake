@@ -380,13 +380,13 @@ function port(scene: T.Scene, lights: Batch) {
   scene.add(sun)
 }
 
-export function works(scene: T.Scene) {
+export function works(scene: T.Scene, defusal: boolean) {
   scene.background = new T.Color(0xffba84)
   scene.fog = new T.FogExp2(0xe5b1a1, .0065)
   sky(scene, 0xffda92, 0xf59a6a, 0x415280)
   daylight(scene, [-36, 49, -44], 59, 0xffc48c, 0xfff1eb, 0xa4bfe9)
-  floor(scene, FOUNDRY, apron)
-  const b = new Batch(), lights = new Batch(), panels = new Panels(millTiles())
+  floor(scene, FOUNDRY, c => apron(c, defusal))
+  const b = new Batch(), lights = new Batch(), panels = new Panels(millTiles(defusal))
   FOUNDRY.solids.forEach((a, i) => {
     if (a.kind === 'block' || a.kind === 'rim') building(b, lights, panels, a, i)
     else cargo(b, lights, panels, a)

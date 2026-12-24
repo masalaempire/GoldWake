@@ -1,11 +1,13 @@
 import { icon } from '../../client/icons.ts'
-import { CT, TERRORIST, DEFUSE_HALF, DEFUSE_WIN, DEFUSE_TIME, PLANT_TIME, WEAPONS, WIN_SCORE, mapName, teamName, isGun, type Slot } from '../catalog.ts'
+import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, type Slot } from '../catalog.ts'
+import { formatRounds, halftime } from '../rules.ts'
+import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
 import { current, eyes, type Body } from '../sim.ts'
 import type { Connection } from './connection.ts'
 import type { View } from './view.ts'
 import type { Controls } from './controls.ts'
-import { blocked, distance, FOUNDRY, siteAt } from '../map.ts'
+import { blocked, distance, siteAt } from '../map.ts'
 import { touch } from './controls.ts'
 import { slotActions, type Action } from './bindings.ts'
 import { $, gold, hide, itemIcon, lineup, safe, seconds, team, text, time } from './ui.ts'
@@ -45,6 +47,8 @@ export class Hud {
   reset() {
     this.held = this.scoreVisible = false
     hide('board', true)
+    hide('clutch', true)
+    $('hud').classList.remove('replaying')
     for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop']) hide(id, true)
     this.belt = this.lastBoard = this.round = this.oldTip = ''
     this.damageAt = this.hurtAt = this.kill = this.damage = this.lastHit = 0
@@ -95,7 +99,8 @@ export class Hud {
   }
   private scoreTable(f: Snapshot) {
     const end = f.phase === 'end'
-    const key = [this.input.bindings.revision, f.phase, f.round, ...f.scores, ...f.poses.map(p => p[3]), JSON.stringify(this.net.roster)].join()
+    const key = [this.input.bindings.revision, f.phase, f.round, ...f.scores, ...f.poses.map(p => p[3]),
+      JSON.stringify(f.rules), JSON.stringify(f.mvp), JSON.stringify(this.net.roster)].join()
     if (end) text('next', (this.net.roster.length < this.inputSize * 2 ? 'Warm-up in ' : 'Next match in ') +
       seconds(f) + 's · ' + (touch ? 'Tap × for the menu' : 'Esc for menu'))
     if (key === this.lastBoard) return
@@ -103,9 +108,18 @@ export class Hud {
     const mode = f.mode ?? 'elimination'
     const title = end ? (f.winner === -1 ? 'Match drawn' : teamName(mode, f.winner) + (mode === 'defusal' ? ' win' : ' wins')) : 'Scoreboard'
     text('boardTitle', title)
-    text('boardRound', mapName(mode) + ' · ' + (end ? f.reason : f.round ? 'Round ' + f.round : 'Warm-up'))
+    text('boardRound', mapName(mode, f.rules?.map) + ' · ' + (end ? f.reason : f.round ? 'Round ' + f.round : 'Warm-up'))
+    const mvp = f.mvp
+    hide('mvp', !end || !mvp)
+    if (end && mvp) {
+      text('mvpName', mvp.name)
+      text('mvpTeam', teamName(mode, mvp.side))
+      text('mvpStats', [mvp.kills + (mvp.kills === 1 ? ' kill' : ' kills'), mvp.assists + (mvp.assists === 1 ? ' assist' : ' assists'),
+        ...(mode === 'defusal' ? [mvp.objectives + (mvp.objectives === 1 ? ' objective' : ' objectives')] : []),
+        mvp.damage + ' damage'].join(' · '))
+    }
     const score = this.input.bindings.describe('score')
-    if (!end) text('next', 'First to ' + (f.mode === 'defusal' ? DEFUSE_WIN : WIN_SCORE) + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
+    if (!end) text('next', formatRounds(mode, f.rules?.rounds) + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
     $('table').innerHTML = ([0, 1] as const).map(s => {
       const rows = this.net.roster.filter(p => p.side === s).sort((a, b) => b.kills - a.kills || b.damage - a.damage)
       return '<table class="' + team(s) + '"><thead><tr><th><strong>' + teamName(mode, s) + '</strong> ' +
@@ -119,10 +133,10 @@ export class Hud {
         }).join('') + '</tbody></table>'
     }).join('')
   }
-  private updateBelt(p: Body) {
+  private updateBelt(p: Body, infinite: boolean) {
     const g = WEAPONS[p.gun], l = current(p)
     text('mag', l.mag)
-    text('reserve', l.reserve)
+    text('reserve', infinite ? '∞' : l.reserve)
     hide('ammo', !isGun(p.gun))
     text('weaponName', g.name)
     text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' : g.label)
@@ -148,9 +162,11 @@ export class Hud {
     $<HTMLButtonElement>('startGame').disabled = !!group.waiting || !this.net.connected
     const mode = f.mode ?? 'elimination'
     const defusal = mode === 'defusal'
+    const fixed = f.rules && f.rules.loadout !== 'shop'
+    const round = 'Round ' + f.round + (f.rules?.rounds ? '/' + f.rules.rounds : '')
     text('role0', defusal ? 'CT' : 'Tide')
     text('role1', defusal ? 'T' : 'Ember')
-    text('stage', warm ? 'Warm-up' : buying ? 'Buy time' : end ? 'Final' : f.bomb?.site ? 'Bomb ' + f.bomb.site : 'Round ' + f.round)
+    text('stage', warm ? 'Warm-up' : buying ? fixed ? 'Get ready' : 'Buy time' : end ? 'Final' : f.bomb?.site ? 'Bomb ' + f.bomb.site : round)
     text('clock', warm ? f.host ? group.format : this.net.roster.length + ' / ' + this.inputSize * 2 : time(left))
     $('clock').style.color = !warm && left <= 10 ? '#ff956e' : ''
     for (const s of [0, 1] as const) {
@@ -164,7 +180,7 @@ export class Hud {
       if (f.phase === 'result') {
         const win = f.winner
         $('award').innerHTML = (win === -1 ? 'Round drawn' : win === p.side ? 'Round won' : 'Round lost') +
-          '<small>' + safe(f.reason) + ' · +' + (win === p.side ? '2,600' : '1,900') + ' gold</small>'
+          '<small>' + safe(f.reason) + (fixed ? '' : ' · +' + (win === p.side ? '2,600' : '1,900') + ' gold') + '</small>'
       }
       if (buying || warm) {
         $('feed').replaceChildren()
@@ -179,12 +195,17 @@ export class Hud {
     const code = this.net.local ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') :
       shortcut('invite', 'Invite friends')
     const hint = warm && f.host ? code + '  ·  ' + (host ? group.waiting || (touch ? 'Tap to start' : 'Esc  Switch team') : 'Waiting for host') :
-      this.input.fallback ? 'Drag to look · ' + shortcut('fire', 'Fire') : warm ?
+      this.input.fallback && (warm || f.phase === 'live') ? 'Drag to look · ' + shortcut('fire', 'Fire') : warm ?
       (touch ? 'Free buy · Invite friends to start' :
         [shortcut('buy', 'Free buy'), shortcut('invite', 'Invite friends'), shortcut('score', 'Scores')].join('   ·   ')) :
-      buying ? (touch ? 'Tap Buy to equip' : shortcut('buy', 'Buy weapons')) + '  ·  Round ' + f.round :
-      f.phase === 'live' && !defusal && left >= 73 ? 'Eliminate ' + teamName(mode, 1 - p.side) : ''
+      buying ? (fixed ? WEAPONS[p.gun].name : touch ? 'Tap Buy to equip' : shortcut('buy', 'Buy weapons')) + '  ·  ' + round :
+      f.phase === 'live' && !defusal && left >= (f.rules?.seconds ?? 75) - 2 ? 'Eliminate ' + teamName(mode, 1 - p.side) : ''
     if (hint !== this.oldTip) { text('tip', hint); this.oldTip = hint }
+    const r = f.rules
+    text('customTip', r && (warm || buying) ? [
+      r.damage === 'heads' ? 'Headshots only' : r.damage === 'lethal' ? 'One hit kills' : '',
+      r.speed !== 1 ? r.speed + '× speed' : '', r.infinite && r.loadout !== 'knife' ? 'Unlimited ammo' : '',
+    ].filter(Boolean).join(' · ') : '')
     const spectating = !p.alive && f.phase !== 'result' && !end
     hide('spec', !spectating)
     if (spectating) {
@@ -202,10 +223,11 @@ export class Hud {
     $('hpBar').style.background = p.hp <= 30 ? 'var(--ember)' : ''
     $('armorBar').style.width = p.armor * 2 + '%'
     text('money', warm ? '∞' : gold(f.self.cash))
-    hide('shopBtn', !(buying || warm))
+    hide('shopBtn', !!fixed || !(buying || warm))
+    $('left').classList.toggle('fixedKit', !!fixed)
     hide('inviteBtn', !warm)
     hide('right', !p.alive)
-    this.updateBelt(p)
+    this.updateBelt(p, !!f.rules?.infinite)
   }
   private objective(f: Snapshot, p: Body) {
     const defusal = f.mode === 'defusal', b = f.bomb
@@ -221,8 +243,9 @@ export class Hud {
       return
     }
     const carry = b.carrier === p.id
-    const close = !!b.pos && distance(eyes(p), b.pos) < 2.35 && !blocked(eyes(p), b.pos, FOUNDRY)
-    const site = siteAt(p)
+    const map = this.input.prediction.map
+    const close = !!b.pos && distance(eyes(p), b.pos) < 2.35 && !blocked(eyes(p), b.pos, map)
+    const site = siteAt(p, map)
     const use = touch ? 'Use' : this.input.bindings.describe('use')
     const drop = touch ? 'Drop' : this.input.bindings.describe('dropCharge')
     const canPlant = carry && !!site
@@ -238,7 +261,7 @@ export class Hud {
     else if (!b.carrier) message = canRecover && p.alive ? 'Press ' + use + ' to pick up the bomb' : 'Recover dropped bomb'
     else message = 'Bomb carrier · ' + (this.net.roster.find(q => q.id === b.carrier)?.name ?? 'Teammate')
     if (canUse && p.alive && live && use === 'Unbound') message = 'Bind Use in Settings → Keybinds'
-    if (f.round === DEFUSE_HALF + 1 && f.phase === 'buy') message = 'Halftime · Sides switched · ' + message
+    if (f.round === halftime(f.rules?.rounds) + 1 && f.phase === 'buy') message = 'Halftime · Sides switched · ' + message
     text('bombStatus', message)
     $('bombStatus').classList.toggle('planted', !!b.site)
     hide('touchUse', !touch || !p.alive || !live || !canUse)
@@ -251,12 +274,14 @@ export class Hud {
   private drawMap(f: Snapshot, p: Body) {
     const canvas = $<HTMLCanvasElement>('tacticalMap'), c = canvas.getContext('2d')
     if (!c) return
-    const w = canvas.width, h = canvas.height, sx = w / FOUNDRY.width, sy = h / FOUNDRY.length
+    const map = this.input.prediction.map
+    const w = canvas.width, h = Math.round(w * map.length / map.width), sx = w / map.width, sy = h / map.length
+    if (canvas.height !== h) canvas.height = h
     const x = (v: number) => w / 2 + v * sx, z = (v: number) => h / 2 + v * sy
     c.clearRect(0, 0, w, h)
     c.fillStyle = '#132b36'
     c.fillRect(0, 0, w, h)
-    for (const b of FOUNDRY.solids) {
+    for (const b of map.solids) {
       c.fillStyle = b.kind === 'deck' ? '#335363' : b.kind === 'step' ? '#537485' :
         b.h - (b.base ?? 0) < 1.6 ? '#596b71' : '#8a9696'
       c.fillRect(x(b.x - b.w / 2), z(b.z - b.d / 2), b.w * sx, b.d * sy)
@@ -265,7 +290,7 @@ export class Hud {
         c.fillRect(x(b.x - b.w / 2), z(b.z - b.d / 2), b.w * sx, .55)
       }
     }
-    for (const s of FOUNDRY.sites) {
+    for (const s of map.sites) {
       c.fillStyle = s.id === 'A' ? '#b95531' : '#117691'
       c.fillRect(x(s.x - s.w / 2), z(s.z - s.d / 2), s.w * sx, s.d * sy)
       c.fillStyle = '#fff4cf'
@@ -289,9 +314,26 @@ export class Hud {
     c.restore()
   }
   inputSize = 1
-  draw(f: Snapshot, p: Body, now: number, fps: number, paused: boolean) {
+  private replay(f: Snapshot, clip?: ReplayFrame) {
+    hide('clutch', !clip)
+    $('hud').classList.toggle('replaying', !!clip)
+    if (!clip) return
+    const { actor, play, bomb } = clip
+    $('clutch').className = team(play.side)
+    hide('replayHit', !clip.final || play.play !== 'kill')
+    text('replayResult', 'Round ' + f.round + (play.side === f.self.body.side ? ' won' : ' lost'))
+    text('replayTeam', teamName(f.mode ?? 'elimination', play.side))
+    text('replayName', play.name)
+    text('replayPlay', { kill: 'Final elimination', defuse: 'Bomb defused', plant: 'Winning plant', survival: f.reason }[play.play])
+    const objective = play.play === 'plant' || play.play === 'defuse'
+    const percent = clip.final ? 100 : Math.min(99, Math.round(100 * (bomb?.progress ?? 0) / (play.play === 'plant' ? PLANT_TIME : DEFUSE_TIME)))
+    text('replayDetail', objective ? (play.site ? 'Site ' + play.site + ' · ' : '') + percent + '%' : WEAPONS[play.gun ?? actor.gun].name)
+    $('replayProgress').style.transform = 'scaleX(' + clip.progress + ')'
+  }
+  draw(f: Snapshot, p: Body, now: number, fps: number, paused: boolean, clip?: ReplayFrame, replayActive = false) {
     const view = this.view, body = this.input.prediction.body!
-    const showScore = (this.held || f.phase === 'end') && !paused
+    const showScore = (this.held || (f.phase === 'end' && !replayActive)) && !paused
+    this.replay(f, clip)
     if (this.scoreVisible !== showScore) {
       this.scoreVisible = showScore
       if (showScore) this.lastStats = -Infinity
@@ -307,9 +349,9 @@ export class Hud {
     }
     hide('optic', !view.scoped)
     hide('haze', !view.inSmoke)
-    hide('reticle', paused || (!p.alive && !view.spectator) || showScore)
+    hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
     $('reticle').className = view.scoped ? 'scope' : ''
-    $('reticle').style.setProperty('--gap', p.gun === 'blunder' ? '20px' : '4px')
+    $('reticle').style.setProperty('--gap', (clip?.actor ?? p).gun === 'blunder' ? '20px' : '4px')
     hide('crossHit', !this.damageAt || now - this.damageAt > (this.kill ? 310 : 173))
     hide('damage', !this.damageAt || now - this.damageAt > 620)
     hide('load', !p.reload || !p.alive)

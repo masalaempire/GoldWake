@@ -2,6 +2,7 @@ import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
 import { SIZES, arenaMode, beijingRoom, northeastRoom, mapName, teamName, withMode, isSize, localCode, localRoom, publicRoom, readLocalCode, roomKey, type ArenaMode, type Side, type Size } from '../catalog.ts'
 import type { Snapshot } from '../protocol.ts'
+import { defaults, formatRounds, halftime, sameRules, type Rules } from '../rules.ts'
 import { offer } from '../shop.ts'
 import { ArenaSound } from './audio.ts'
 import { cloud, Connection } from './connection.ts'
@@ -9,12 +10,15 @@ import { Controls, touch, type MenuAction } from './controls.ts'
 import { bindEditor } from './bind-editor.ts'
 import { slotActions } from './bindings.ts'
 import { Hud } from './hud.ts'
+import { lobbySettings } from './lobby-settings.ts'
+import { Replay } from './replay.ts'
 import { $, Armory, hide, icons, lineup, seconds, text, toast } from './ui.ts'
 import { View } from './view.ts'
 
 function start() {
   icons()
   const sound = new ArenaSound(), net = new Connection()
+  const replay = new Replay()
   const view = new View($<HTMLCanvasElement>('world'), sound)
   const ctl = new Controls($<HTMLCanvasElement>('world'), net)
   const hud = new Hud(view, ctl, net), shop = new Armory(view.pictures, ctl.bindings)
@@ -41,6 +45,20 @@ function start() {
   let panel: 'shop' | 'pause' | 'chat' | '' = '', teamChat = false, joining = false
   let frame: Snapshot | undefined, latest = 0, frames = 0, measured = 0, fps = 0
   let buyTick = 0
+  const drafts: Record<ArenaMode, Rules> = { elimination: defaults('elimination'), defusal: defaults('defusal') }
+  const creating = () => !invited && (code === '' || (code === 'LOCAL' && !pin.value.trim()))
+  const lobby = lobbySettings(rules => {
+    if (!frame && creating()) {
+      drafts[matchMode] = rules
+      updateLobby()
+      settings()
+    } else if (frame?.phase === 'warmup' && frame.host === net.id) {
+      if (!net.send({ t: 'configure', rules })) {
+        lobby.refresh(matchMode, 'host', frame.rules ?? defaults(matchMode), true)
+        toast('Reconnect to change lobby settings.')
+      }
+    }
+  })
   const check = $<HTMLButtonElement>('checkLAN')
   let lanHint = ''
   check.onclick = async () => {
@@ -63,12 +81,20 @@ function start() {
     const typed = local && pin.value.trim() ? readLocalCode(pin.value) : ''
     if (invited) matchMode = arenaMode(code)
     else if (localRoom(typed)) matchMode = arenaMode(typed)
-    view.setMode(matchMode)
+    const draft = creating() ? drafts[matchMode] : undefined
+    const customInvite = !publicRoom(code) && !creating()
+    const map = mapName(matchMode, draft?.map)
+    view.setMode(matchMode, draft?.map)
     const defusal = matchMode === 'defusal'
     text('modeEyebrow', defusal ? 'Bomb defusal' : 'Round elimination')
-    text('modeIntro', defusal ? 'Two bombsites · First to 13 · Sides swap at half' : 'One life per round · First to 5 wins')
-    text('mapLabel', mapName(matchMode))
-    text('location', mapName(matchMode))
+    text('modeIntro', customInvite ? 'The host sets the map and match rules.' :
+      draft ? (defusal ? 'Two bombsites' : 'One life per round') + ' · ' + formatRounds(matchMode, draft.rounds) :
+      defusal ? 'Two bombsites · First to 13 · Sides swap at half' : 'One life per round · First to 5 wins')
+    hide('lobbyShortcut', !draft)
+    if (draft) text('lobbyFormat', map + ' · ' + draft.speed + '×')
+    document.querySelector<HTMLElement>('.mapTitle')!.hidden = customInvite
+    text('mapLabel', map)
+    text('location', customInvite ? 'FPS Arena' : map)
     hide('elimRules', defusal)
     hide('defuseRules', !defusal)
     text('team0', teamName(matchMode, 0))
@@ -83,7 +109,8 @@ function start() {
     hide('lanTools', !local || !cloud)
     hide('hostIPRow', !cloud || !local || (!invited && !pin.value.trim()))
     const pinned = cloud && beijingRoom(code) ? ' · Beijing' : cloud && northeastRoom(code) ? ' · NEA' : ''
-    text('roomTitle', mapName(matchMode) + ' · ' + (local ? localCode(code) : open ? format + ' public' : 'Private') + pinned)
+    text('roomTitle', (customInvite ? (defusal ? 'Bomb Defusal' : 'Elimination') : map) + ' · ' +
+      (local ? localCode(code) : open ? format + ' public' : 'Private') + pinned)
     text('action', local ? (invited || pin.value.trim() ? 'Join local game' : 'Host local game') :
       invited ? (open ? 'Join ' + format : 'Join private game') : open ? 'Play ' + format : 'Create private game')
     text('matchHint', local ? (cloud ? lanHint || (invited || pin.value.trim()
@@ -143,6 +170,9 @@ function start() {
     }
   }
   function settings() {
+    const access = !frame ? creating() ? 'create' : 'hidden' :
+      publicRoom(net.room) ? 'hidden' : frame.phase !== 'warmup' ? 'locked' : net.id === frame.host ? 'host' : 'guest'
+    lobby.refresh(matchMode, access, frame?.rules ?? (access === 'create' ? drafts[matchMode] : defaults(matchMode)))
     text('sound', sound.enabled ? 'On' : 'Off')
     text('screen', document.fullscreenElement ? 'Windowed' : 'Fullscreen')
     text('pauseTitle', frame ? 'Arena menu' : 'Settings')
@@ -250,6 +280,8 @@ function start() {
   refreshBindings()
 
   function show(next: typeof panel) {
+    if (next === 'shop' && frame?.rules && frame.rules.loadout !== 'shop')
+      return toast('The host selected a fixed loadout.')
     if (bindings.open) bindings.close()
     panel = next
     hud.score(false)
@@ -277,6 +309,7 @@ function start() {
     frame = undefined
     show('')
     net.leave()
+    replay.reset()
     view.clear()
     hud.reset()
     hide('hud', true)
@@ -322,6 +355,7 @@ function start() {
   $('startGame').onclick = $('menuStart').onclick = launch
   $('browse').onclick = $('shopBtn').onclick = () => show('shop')
   $('menuBtn').onclick = $('prefs').onclick = () => show('pause')
+  $('lobbyShortcut').onclick = () => { show('pause'); lobby.open() }
   $('leave').onclick = stop
   $('cancelJoin').onclick = stop
   for (const id of ['resume', 'back', 'done', 'closeShop']) $(id).onclick = () => show('')
@@ -351,7 +385,7 @@ function start() {
   ctl.onChange = (p, reload) => reload ? sound.reload(p.reload) : sound.click()
   shop.buy = item => {
     if (!frame || !['warmup', 'buy'].includes(frame.phase)) return
-    const err = offer(frame.self, item, frame.phase).error
+    const err = offer(frame.self, item, frame.phase, frame.rules).error
     if (err) { toast(err); return }
     net.send({ t: 'buy', item, life: frame.self.body.life })
   }
@@ -392,6 +426,7 @@ function start() {
     hud.inputSize = capacity
     const selected = region.value === 'auto' || region.value === 'NEA' ? region.value : 'BJ'
     void net.join({ mode: matchMode, code: room, hostIP: address, size: capacity, name,
+      rules: creating() ? drafts[matchMode] : undefined,
       region: cloud && !invited && code !== 'LOCAL' ? selected : undefined,
       side: side.value === '' ? undefined : Number(side.value) })
       .catch(() => { net.onStatus('Could not open this room. Try again.', true) })
@@ -415,12 +450,27 @@ function start() {
       hide('lost', !message)
     }
   }
-  net.onError = toast
+  net.onError = message => {
+    if (frame?.phase === 'warmup' && frame.host === net.id)
+      lobby.refresh(matchMode, 'host', frame.rules ?? defaults(matchMode), true)
+    toast(message)
+  }
   net.onFrame = (f, reconnect) => {
     const prev = frame
     frame = f
     matchMode = f.mode ?? 'elimination'
-    view.setMode(matchMode)
+    view.setMode(matchMode, f.rules?.map)
+    if (!prev || f.self.body.life !== prev.self.body.life) {
+      const map = mapName(matchMode, f.rules?.map)
+      text('location', map)
+      $('world').setAttribute('aria-label', map + ' first-person arena')
+      if (prev?.phase === 'warmup' && f.phase === 'warmup' &&
+          !sameRules(prev.rules ?? defaults(matchMode), f.rules ?? defaults(matchMode))) {
+        if (panel === 'shop' && f.rules && f.rules.loadout !== 'shop') show('')
+        toast('Lobby updated · ' + map + ' · ' + formatRounds(matchMode, f.rules?.rounds) + ' · ' + (f.rules?.speed ?? 1) + '×')
+        if (panel === 'pause') settings()
+      }
+    }
     if (!ctl.active) {
       joining = false
       ctl.active = true
@@ -430,6 +480,7 @@ function start() {
     }
     if (reconnect && net.relayed) toast('Using Relay. Open ' + (touch ? 'Menu' : 'Esc') + ' → Show LAN log for details.')
     const fresh = ctl.accept(f, reconnect)
+    replay.accept(f, performance.now(), reconnect)
     if (fresh) view.reset()
     if (f.phase !== prev?.phase) {
       if (f.phase === 'live' && panel === 'shop') {
@@ -443,7 +494,7 @@ function start() {
       }
       if (f.phase === 'buy') { sound.tick(); buyTick = 0 }
     }
-    if (f.mode === 'defusal' && f.round === 13 && f.phase === 'buy' && prev?.round !== f.round) toast('Halftime · Teams switched sides')
+    if (f.mode === 'defusal' && f.round === halftime(f.rules?.rounds) + 1 && f.phase === 'buy' && prev?.round !== f.round) toast('Halftime · Teams switched sides')
     if (f.bomb?.site && !prev?.bomb?.site) toast('Bomb planted at ' + f.bomb.site)
     if (f.phase === 'buy' && seconds(f) <= 3 && buyTick !== seconds(f)) {
       buyTick = seconds(f)
@@ -452,6 +503,7 @@ function start() {
     if (panel === 'shop') shop.update(f)
   }
   net.onEffect = e => {
+    replay.event(e)
     view.event(e, net.id)
     hud.event(e)
     if (e.t === 'hit') sound.impact(e.head, e.kill)
@@ -475,8 +527,9 @@ function start() {
         if (panel === 'pause') settings()
       }
       const body = ctl.sample(now, dt)
-      view.play(now, dt, frame, body, ctl)
-      hud.draw(frame, body, now, fps, !!panel)
+      const clip = replay.draw(now)
+      view.play(now, dt, frame, body, ctl, clip)
+      hud.draw(frame, body, now, fps, !!panel, clip, replay.active)
     } else view.lobby(now)
     requestAnimationFrame(loop)
   }

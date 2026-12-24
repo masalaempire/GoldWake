@@ -87,7 +87,7 @@ Try Balanced or Low graphics if FPS is low. For consistently high ping, compare 
 
 ## FPS Mode
 
-[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Mode** from the main menu. The arena is for human players only. Choose **Elimination** (Breakwater) or **Bomb Defusal** (Foundry) in the FPS lobby.
+[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Mode** from the main menu. The arena is for human players only. **Elimination** defaults to Breakwater and **Bomb Defusal** defaults to Foundry.
 
 - **[Local Wi-Fi](https://goldwakeseas.simonlm.one/fps/?mode=local)** works on a shared hotspot or Wi-Fi network. One player leaves the code blank and selects **Host local game**. Friends enter the displayed room code, paste the whole invite link or open it. Bomb Defusal local codes start with D. Include that prefix. Allow local network access if prompted. Keep the host tab visible. Closing or reloading that tab ends the match. Share codes only with trusted friends.
 - On the live site, **Private** and **Public** default to **Beijing**. **Auto** compares connection times to available servers. **NEA** requests Northeast Asia from Cloudflare, which decides the exact location.
@@ -96,6 +96,23 @@ Try Balanced or Low graphics if FPS is low. For consistently high ping, compare 
 - **Public** fills two equal teams automatically, from **1v1** to **5v5**.
 
 In Local Wi-Fi and Private, choose up to five players per side. Use **Esc → Switch team** during warm-up. Once both sides have players, the host can press **G** or select **Start game** in the menu, including for 1v2 and 2v3. A full room starts automatically. Warm-up has free weapons, targets and respawns. The first buy phase resets gear and scores.
+
+### Custom lobbies
+
+Select **Private** or **Local Wi-Fi** and open **Lobby settings**. Leave the local code blank to host. During warm-up the host can also press **Esc** or tap the gear to change the lobby. Each change respawns everyone and resets warm-up scores. Guests can review the rules in the same menu. Once play starts, the rules stay locked until warm-up.
+
+- Choose Breakwater or Foundry for either mode. In Bomb Defusal the marked courts on the map show where you can plant.
+- Keep the standard win condition or choose **1–30 rounds**. Fixed matches play every round, then the team with more wins takes the match. Equal scores draw. In Defusal the teams swap after half the rounds, rounded up.
+- Set movement to **0.5×–2.5×** and the round clock to **15–180 seconds**. The bomb fuse, reloads and objectives keep their usual timing.
+- Keep the Armory or give everyone one weapon. Fixed loadouts replace buying with a three-second countdown. Choose standard damage, one-hit kills or headshots only. Unlimited ammo keeps magazines full. Throwables are still single-use.
+
+**Knife rush** puts everyone on Breakwater with boarding knives at double speed. **One shot** gives everyone a scoped Harrier with unlimited ammo and lethal hits on Foundry. Change any setting after selecting a preset. **Defaults** restores the chosen mode's standard rules.
+
+### Clutch replays and MVP
+
+The winning player's first-person view plays automatically during the round break. Watch the final elimination, successful defuse, or the plant that led to detonation. On a timeout, the replay follows the winning survivor who dealt the most damage that round. Drawn rounds, forfeits and clients without the recorded play skip the replay.
+
+The final scoreboard names the **match MVP** across both teams. A kill, plant or defuse earns one point and an assist earns half a point. Ties go to more damage, then fewer deaths, then the winning side, then the earlier seat. Warm-up actions do not count.
 
 ### Elimination on Breakwater
 
