@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.site-assets/
+.DS_Store
+*.log
+*.key
+*.pem
+.env*
+.wrangler/
+.dev.vars*
+.openai/
+HANDOFF.md
+/scripts/beijing/

@@ -1,0 +1,489 @@
+import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
+import { cleanName } from '../../shared/protocol.ts'
+import { SIZES, arenaMode, beijingRoom, northeastRoom, mapName, teamName, withMode, isSize, localCode, localRoom, publicRoom, readLocalCode, roomKey, type ArenaMode, type Side, type Size } from '../catalog.ts'
+import type { Snapshot } from '../protocol.ts'
+import { offer } from '../shop.ts'
+import { ArenaSound } from './audio.ts'
+import { cloud, Connection } from './connection.ts'
+import { Controls, touch, type MenuAction } from './controls.ts'
+import { bindEditor } from './bind-editor.ts'
+import { slotActions } from './bindings.ts'
+import { Hud } from './hud.ts'
+import { $, Armory, hide, icons, lineup, seconds, text, toast } from './ui.ts'
+import { View } from './view.ts'
+
+function start() {
+  icons()
+  const sound = new ArenaSound(), net = new Connection()
+  const view = new View($<HTMLCanvasElement>('world'), sound)
+  const ctl = new Controls($<HTMLCanvasElement>('world'), net)
+  const hud = new Hud(view, ctl, net), shop = new Armory(view.pictures, ctl.bindings)
+  const search = new URLSearchParams(location.search)
+  const entry = $<HTMLFormElement>('enter'), alias = $<HTMLInputElement>('alias')
+  const action = $<HTMLButtonElement>('play'), side = $<HTMLSelectElement>('side')
+  const hostIP = $<HTMLInputElement>('hostIP')
+  const pin = $<HTMLInputElement>('localCode'), region = $<HTMLSelectElement>('region')
+  region.value = 'BJ'
+  const link = $<HTMLInputElement>('link'), say = $<HTMLInputElement>('say')
+  const playerName = localStorage.getItem('gw:name') || 'Finch ' + Math.floor(100 + 900 * Math.random())
+  alias.value = playerName
+  const from = new URLSearchParams(sessionStorage.getItem('gw:harbor') ?? '')
+  const harbor = new URL('/', location.href)
+  for (const key of ['room', 'sea']) if (from.get(key)) harbor.searchParams.set(key, from.get(key)!)
+  $<HTMLAnchorElement>('harbor').href = harbor.href
+  const raw = search.get('room') ?? ''
+  const invitedCode = localRoom(readLocalCode(raw)) ? readLocalCode(raw) : raw
+  const invitedSize = localRoom(invitedCode) ? 5 : Number(search.get('size'))
+  let invited = !!roomKey(invitedCode, invitedSize)
+  let size: Size = invited && isSize(invitedSize) ? invitedSize : 1
+  let matchMode: ArenaMode = invited ? arenaMode(invitedCode) : search.get('game') === 'defusal' ? 'defusal' : 'elimination'
+  let code = invited ? invitedCode : search.get('mode') === 'local' ? 'LOCAL' : 'OPEN'
+  let panel: 'shop' | 'pause' | 'chat' | '' = '', teamChat = false, joining = false
+  let frame: Snapshot | undefined, latest = 0, frames = 0, measured = 0, fps = 0
+  let buyTick = 0
+  const check = $<HTMLButtonElement>('checkLAN')
+  let lanHint = ''
+  check.onclick = async () => {
+    check.disabled = true
+    text('checkLAN', 'Checking…')
+    const outcome = await checkBrowserLAN()
+    lanHint = outcome === 'available' ? 'This browser offers a local route. Check the other device too. Wi-Fi still needs to allow direct connections.' :
+      outcome === 'empty' ? 'No local WebRTC route. Tabs here can still play together. For other devices, try Google Chrome or download the LAN host.' :
+      'Could not confirm a local route. Try a different browser or use the LAN host on one laptop.'
+    text('checkLAN', 'Check this browser')
+    check.disabled = false
+    if (!joining && !$('lanTools').hidden && !$('matchHint').classList.contains('error')) text('matchHint', lanHint)
+  }
+  const updateLobby = () => {
+    $('matchHint').classList.remove('error')
+    hide('cancelJoin', !joining)
+    hide('options', invited)
+    hide('invited', !invited)
+    const local = code === 'LOCAL' || localRoom(code)
+    const typed = local && pin.value.trim() ? readLocalCode(pin.value) : ''
+    if (invited) matchMode = arenaMode(code)
+    else if (localRoom(typed)) matchMode = arenaMode(typed)
+    view.setMode(matchMode)
+    const defusal = matchMode === 'defusal'
+    text('modeEyebrow', defusal ? 'Bomb defusal' : 'Round elimination')
+    text('modeIntro', defusal ? 'Two bombsites · First to 13 · Sides swap at half' : 'One life per round · First to 5 wins')
+    text('mapLabel', mapName(matchMode))
+    text('location', mapName(matchMode))
+    hide('elimRules', defusal)
+    hide('defuseRules', !defusal)
+    text('team0', teamName(matchMode, 0))
+    text('team1', teamName(matchMode, 1))
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]'))
+      b.setAttribute('aria-pressed', String(b.dataset.mode === matchMode))
+
+    const format = size + 'v' + size, open = publicRoom(code)
+    hide('sizes', !open)
+    hide('regionRow', local || invited || !cloud)
+    hide('localRow', !local)
+    hide('lanTools', !local || !cloud)
+    hide('hostIPRow', !cloud || !local || (!invited && !pin.value.trim()))
+    const pinned = cloud && beijingRoom(code) ? ' · Beijing' : cloud && northeastRoom(code) ? ' · NEA' : ''
+    text('roomTitle', mapName(matchMode) + ' · ' + (local ? localCode(code) : open ? format + ' public' : 'Private') + pinned)
+    text('action', local ? (invited || pin.value.trim() ? 'Join local game' : 'Host local game') :
+      invited ? (open ? 'Join ' + format : 'Join private game') : open ? 'Play ' + format : 'Create private game')
+    text('matchHint', local ? (cloud ? lanHint || (invited || pin.value.trim()
+      ? 'For the shortest route, enter the host’s Wi-Fi IPv4 address. Leave blank to try automatic discovery.'
+      : 'Tabs connect locally. Other devices try Wi-Fi first, then Relay. Keep the host tab open.') : 'Connect to the same server on your Wi-Fi.') :
+      !open ? '1–' + (invited ? size : 5) + ' per side. The host can start with uneven teams.' :
+      'Warm up for free while ' + (size === 1 ? 'your opponent joins.' : 'both teams fill.'))
+    for (const b of document.querySelectorAll<HTMLElement>('[data-size]')) b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size))
+    for (const b of document.querySelectorAll<HTMLElement>('[data-code]')) b.setAttribute('aria-pressed', String(b.dataset.code === code))
+  }
+  pin.oninput = updateLobby
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]'))
+    b.onclick = () => {
+      matchMode = b.dataset.mode as ArenaMode
+      if (localRoom(readLocalCode(pin.value))) pin.value = ''
+      updateLobby()
+    }
+
+  for (const n of SIZES) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = n + 'v' + n
+    b.dataset.size = String(n)
+    b.onclick = () => { size = n; updateLobby() }
+    $('sizes').append(b)
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('[data-code]'))
+    b.onclick = () => { code = b.dataset.code!; updateLobby() }
+  $('fresh').onclick = () => {
+    invited = false
+    code = 'OPEN'
+    history.replaceState(null, '', '/fps/')
+    updateLobby()
+  }
+  updateLobby()
+
+  const lanText = $<HTMLTextAreaElement>('lanText')
+  function showLanLog(open: boolean) {
+    hide('lanReport', !open)
+    $('toggleLanLog').setAttribute('aria-expanded', String(open))
+    text('toggleLanLog', open ? 'Hide LAN log' : 'Show LAN log')
+    text('lanCopyStatus', '')
+    lanText.value = open ? net.lanLog?.report() ?? '' : ''
+    if (open) lanText.scrollTop = lanText.scrollHeight
+  }
+  $('toggleLanLog').onclick = () => showLanLog($('lanReport').hidden)
+  $('copyLanLog').onclick = async () => {
+    if (!net.lanLog) return
+    try {
+      await navigator.clipboard.writeText(net.lanLog.report())
+      text('lanCopyStatus', 'LAN log copied.')
+    } catch {
+      showLanLog(true)
+      lanText.focus()
+      lanText.select()
+      text('lanCopyStatus', 'Log selected. Use Copy to share it.')
+    }
+  }
+  function settings() {
+    text('sound', sound.enabled ? 'On' : 'Off')
+    text('screen', document.fullscreenElement ? 'Windowed' : 'Fullscreen')
+    text('pauseTitle', frame ? 'Arena menu' : 'Settings')
+    text('back', frame ? 'Resume' : 'Done')
+    hide('roomInfo', !frame)
+    hide('group', !frame)
+    const log = (frame ? net.local : code === 'LOCAL' || localRoom(code)) ? net.lanLog : undefined
+    hide('lanDiagnostics', !log)
+    if (log) {
+      const detail = !frame ? 'Last Local Wi-Fi session' : net.relayReason ||
+        (net.localRoute === 'Direct' ? 'High ping? Rejoin with the host’s Wi-Fi address in Host IPv4 to try a shorter route.' : '')
+      hide('routeDetail', !detail)
+      hide('lanAlternative', !frame || !(net.relayed || net.relayCount))
+      text('routeDetail', detail)
+      if (!$('lanReport').hidden && document.activeElement !== lanText) {
+        const report = log.report()
+        if (lanText.value !== report) {
+          const atEnd = lanText.scrollHeight - lanText.clientHeight - lanText.scrollTop < 8
+          lanText.value = report
+          if (atEnd) lanText.scrollTop = lanText.scrollHeight
+        }
+      }
+    }
+    hide('leave', !frame)
+    if (!frame) { text('metrics', ''); return }
+    link.value = net.url
+    const group = lineup(net.roster)
+    const host = frame.host === net.id
+    text('roomInfo', net.route + (net.local ? ' · ' + net.pin : '') + (!net.inviteReady ? ' · Invites offline' : ''))
+    $<HTMLButtonElement>('copy').disabled = net.local && !net.inviteReady
+    text('onTeam', teamName(frame.mode ?? 'elimination', frame.self.body.side) + (host ? ' · Host' : '') + ' · ' + group.format)
+    hide('swap', frame.phase !== 'warmup')
+    hide('hostRow', !host)
+    text('startHint', group.waiting || teamName(matchMode, 0) + ' ' + group.tide + ' · ' + teamName(matchMode, 1) + ' ' + group.ember)
+    $<HTMLButtonElement>('menuStart').disabled = !!group.waiting || !net.connected
+    const timing = net.timing
+    const ms = (x: number) => x ? x + ' ms' : '–'
+    text('metrics', fps + ' FPS · Ping ' + ms(net.ping) + ' · Input ' + ms(timing.confirmationMs) +
+      ' · Shot reply ' + ms(net.confirmation) + ' · Update gap (p95) ' + ms(timing.gapMs))
+  }
+  const range = (key: string, initial: number, set: (n: number) => void) => {
+    const input = $<HTMLInputElement>(key)
+    input.value = String(initial)
+    const change = () => {
+      const v = Number(input.value)
+      text(key + 'Out', key === 'fov' ? v + '°' : v.toFixed(2))
+      set(v)
+    }
+    input.oninput = () => {
+      localStorage.setItem('gw:fps:' + key, input.value)
+      change()
+    }
+    change()
+  }
+  range('mouse', ctl.sensitivity, n => { ctl.sensitivity = n })
+  range('scope', ctl.scope, n => { ctl.scope = n })
+  range('fov', view.fov, n => { view.fov = n })
+  const quality = $<HTMLSelectElement>('quality'), sight = $<HTMLSelectElement>('sight')
+  quality.value = String(view.quality)
+  quality.onchange = () => {
+    localStorage.setItem('gw:fps:quality', quality.value)
+    view.quality = Number(quality.value)
+    view.resize()
+  }
+  sight.value = localStorage.getItem('gw:fps:sight') || '#7bffdf'
+  const setSight = () => document.documentElement.style.setProperty('--aim', sight.value)
+  sight.onchange = () => { setSight(); localStorage.setItem('gw:fps:sight', sight.value) }
+  setSight()
+  const fullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch { toast('Use your browser’s fullscreen control.') }
+  }
+  $('screen').onclick = $('display').onclick = fullscreen
+  document.addEventListener('fullscreenchange', settings)
+  $('sound').onclick = () => { sound.toggle(); settings() }
+  function refreshBindings() {
+    const b = ctl.bindings
+    for (const action of ['start', 'buy', 'invite'] as const) {
+      const label = b.label(action)
+      text(action + 'Key', label)
+      hide(action + 'Key', label === '—')
+    }
+    $('match').title = 'Scoreboard · ' + b.describe('score')
+    const rows = touch ? [
+      ['Move', 'Left stick'], ['Look', 'Drag'], ['Run', 'Outer stick'], ['Rifle scope', 'Tap Scope'], ['Shoot', 'Hold Fire'], ['Slots', 'Tap belt'], ['Objective', 'Hold Use / tap Drop'],
+    ] : [
+      ['Move', [b.label('forward'), b.label('left'), b.label('back'), b.label('right')].join(' ')],
+      ['Sprint', b.describe('sprint')], ['Crouch', b.describe('crouch')], ['Jump', b.describe('jump')],
+      ['Plant / defuse / pick up', b.describe('use')], ['Drop charge', b.describe('dropCharge')], ['Fire', b.describe('fire')], ['Rifle scope', b.describe('scope')], ['Reload', b.describe('reload')],
+      ['Slots', slotActions.map(a => b.label(a)).join(' ')], ['Cycle', b.label('previous') + ' / ' + b.label('next')],
+      ['Buy', b.describe('buy')], ['Scores', b.describe('score')], ['All chat', b.describe('chat')],
+      ['Team chat', b.describe('team')], ['Invite', b.describe('invite')], ['Start game', b.describe('start')],
+      ['Menu', 'Esc' + (b.label('pause') === '—' ? '' : ' / ' + b.describe('pause'))],
+    ]
+    $('keys').replaceChildren(...rows.map(([label, code]) => {
+      const row = document.createElement('div'), key = document.createElement('b')
+      key.textContent = code
+      row.append(label, key)
+      return row
+    }))
+  }
+  const bindings = bindEditor(ctl.bindings, refreshBindings)
+  refreshBindings()
+
+  function show(next: typeof panel) {
+    if (bindings.open) bindings.close()
+    panel = next
+    hud.score(false)
+    hide('pause', next !== 'pause')
+    hide('shop', next !== 'shop')
+    hide('chat', next !== 'chat')
+    if (ctl.active) ctl.setPaused(!!panel)
+    if (next === 'shop') shop.show(frame)
+    if (next === 'pause') {
+      if (net.lanLog) hide('toast', true)
+      showLanLog(false)
+      settings()
+      $('pause').querySelector('.panel')!.scrollTop = 0
+    }
+    if (next === 'chat') {
+      text('channel', teamChat ? 'Team' : 'All')
+      say.value = ''
+      say.focus()
+    } else say.blur()
+  }
+  function stop() {
+    ctl.active = false
+    ctl.setPaused(true)
+    joining = false
+    frame = undefined
+    show('')
+    net.leave()
+    view.clear()
+    hud.reset()
+    hide('hud', true)
+    hide('front', false)
+    hide('lost', true)
+    action.disabled = false
+    entry.inert = false
+    history.replaceState(null, '', '/fps/')
+    invited = false
+    code = localRoom(code) || code === 'LOCAL' ? 'LOCAL' : publicRoom(code) ? 'OPEN' : ''
+    pin.value = ''
+    side.value = ''
+    updateLobby()
+  }
+  function submitChat() {
+    if (say.value.trim()) net.send({ t: 'chat', text: say.value, team: teamChat })
+    show('')
+  }
+  $<HTMLFormElement>('chat').onsubmit = e => { e.preventDefault(); submitChat() }
+  $('channel').onclick = () => { teamChat = !teamChat; text('channel', teamChat ? 'Team' : 'All'); say.focus() }
+  async function copy() {
+    if (net.local && !net.inviteReady) return toast('Reconnecting the room. Try copying again shortly.')
+    try {
+      await navigator.clipboard.writeText(net.url)
+      toast('Arena link copied')
+    } catch {
+      show('pause')
+      link.select()
+      toast('Invite selected. Copy the link to share it.')
+    }
+  }
+  link.onclick = () => link.select()
+  $('copy').onclick = $('inviteBtn').onclick = copy
+  $('swap').onclick = () => {
+    if (frame?.phase === 'warmup') net.send({ t: 'side', side: 1 - frame.self.body.side as Side })
+  }
+  function launch() {
+    if (!frame?.host || frame.host !== net.id || frame.phase !== 'warmup') return
+    const { waiting } = lineup(net.roster)
+    if (waiting) return toast(waiting)
+    if (net.send({ t: 'start' }) && panel) show('')
+  }
+  $('startGame').onclick = $('menuStart').onclick = launch
+  $('browse').onclick = $('shopBtn').onclick = () => show('shop')
+  $('menuBtn').onclick = $('prefs').onclick = () => show('pause')
+  $('leave').onclick = stop
+  $('cancelJoin').onclick = stop
+  for (const id of ['resume', 'back', 'done', 'closeShop']) $(id).onclick = () => show('')
+  $('match').onclick = () => hud.toggle()
+  $('closeBoard').onclick = () => frame?.phase === 'end' ? show('pause') : hud.score(false)
+  $('touchChat').onclick = () => show('chat')
+  for (const id of ['pause', 'shop']) $(id).addEventListener('click', e => {
+    if (e.target === $(id)) show('')
+  })
+  document.addEventListener('keydown', e => {
+    if (!ctl.active && e.code === 'Escape') {
+      if (joining) stop()
+      else show('')
+    }
+  })
+  const menu = (a: MenuAction) => {
+    if (a === 'escape' || a === 'pause') show(panel ? '' : 'pause')
+    if (a === 'score' || a === 'hideScore') hud.score(a === 'score')
+    if (a === 'buy') show(panel === 'shop' ? '' : 'shop')
+    if (a === 'invite') void copy()
+    if (a === 'start') launch()
+    if (a === 'chat' || a === 'team') { teamChat = a === 'team'; show('chat') }
+    if (a === 'spectate') view.cycle()
+  }
+  ctl.menu = menu
+  ctl.onShot = (p, shot) => view.fire(p, shot)
+  ctl.onChange = (p, reload) => reload ? sound.reload(p.reload) : sound.click()
+  shop.buy = item => {
+    if (!frame || !['warmup', 'buy'].includes(frame.phase)) return
+    const err = offer(frame.self, item, frame.phase).error
+    if (err) { toast(err); return }
+    net.send({ t: 'buy', item, life: frame.self.body.life })
+  }
+  entry.onsubmit = e => {
+    e.preventDefault()
+    const name = cleanName(alias.value)
+    if (!name) { toast('Enter a player name.'); alias.focus(); return }
+    if (joining || ctl.active) return
+    let room = code
+    if (code === 'LOCAL' && pin.value.trim()) {
+      room = readLocalCode(pin.value)
+      if (!localRoom(room)) {
+        text('matchHint', 'Enter the complete room code (including D for Bomb Defusal) or paste the invite link.')
+        $('matchHint').classList.add('error')
+        pin.focus()
+        return
+      }
+    }
+    const address = cloud && localRoom(room) ? hostIP.value.trim() : ''
+    if (address && !privateIPv4(address)) {
+      text('matchHint', 'Enter the host’s private Wi-Fi IPv4 address without a port, or leave it blank.')
+      $('matchHint').classList.add('error')
+      hostIP.focus()
+      return
+    }
+    if (localRoom(room)) matchMode = arenaMode(room)
+    else if (room === 'OPEN') room = withMode(room, matchMode)
+    const capacity = invited || code === 'OPEN' ? size : 5
+    joining = true
+    $('matchHint').classList.remove('error')
+    hide('cancelJoin', false)
+    localStorage.setItem('gw:name', name)
+    sound.unlock()
+    entry.inert = true
+    action.disabled = true
+    ctl.paused = false
+    ctl.lock()
+    hud.inputSize = capacity
+    const selected = region.value === 'auto' || region.value === 'NEA' ? region.value : 'BJ'
+    void net.join({ mode: matchMode, code: room, hostIP: address, size: capacity, name,
+      region: cloud && !invited && code !== 'LOCAL' ? selected : undefined,
+      side: side.value === '' ? undefined : Number(side.value) })
+      .catch(() => { net.onStatus('Could not open this room. Try again.', true) })
+  }
+  net.onStatus = (message, error) => {
+    if (error) {
+      const saved = invited, savedCode = code, savedPin = pin.value
+      stop()
+      pin.value = savedPin
+      if (saved) {
+        invited = true
+        code = savedCode
+        history.replaceState(null, '', '/fps/?room=' + code + '&size=' + size)
+      }
+      updateLobby()
+      $('matchHint').classList.add('error')
+      text('matchHint', message + (net.lanLog ? ' See Settings → LAN log.' : ''))
+    } else if (joining) text('action', message || 'Entering…')
+    else {
+      text('lost', message)
+      hide('lost', !message)
+    }
+  }
+  net.onError = toast
+  net.onFrame = (f, reconnect) => {
+    const prev = frame
+    frame = f
+    matchMode = f.mode ?? 'elimination'
+    view.setMode(matchMode)
+    if (!ctl.active) {
+      joining = false
+      ctl.active = true
+      hide('cancelJoin', true)
+      hide('front', true); hide('hud', false)
+      history.replaceState(null, '', net.url)
+    }
+    if (reconnect && net.relayed) toast('Using Relay. Open ' + (touch ? 'Menu' : 'Esc') + ' → Show LAN log for details.')
+    const fresh = ctl.accept(f, reconnect)
+    if (fresh) view.reset()
+    if (f.phase !== prev?.phase) {
+      if (f.phase === 'live' && panel === 'shop') {
+        // A timer cannot grant pointer lock. Leave the button visible for
+        // one click to return to play if the browser rejects re-acquisition.
+        show('')
+      }
+      if (f.phase === 'result' || f.phase === 'end') {
+        if (f.winner === f.self.body.side) sound.win()
+        if (panel === 'shop' || panel === 'chat') show('')
+      }
+      if (f.phase === 'buy') { sound.tick(); buyTick = 0 }
+    }
+    if (f.mode === 'defusal' && f.round === 13 && f.phase === 'buy' && prev?.round !== f.round) toast('Halftime · Teams switched sides')
+    if (f.bomb?.site && !prev?.bomb?.site) toast('Bomb planted at ' + f.bomb.site)
+    if (f.phase === 'buy' && seconds(f) <= 3 && buyTick !== seconds(f)) {
+      buyTick = seconds(f)
+      sound.tick()
+    }
+    if (panel === 'shop') shop.update(f)
+  }
+  net.onEffect = e => {
+    view.event(e, net.id)
+    hud.event(e)
+    if (e.t === 'hit') sound.impact(e.head, e.kill)
+    if (e.t === 'hurt') sound.hurt()
+    if (e.t === 'shot' && e.id === net.id && e.impacts.some(pt => pt.kind === 'target')) sound.impact(false, false)
+  }
+  document.addEventListener('pointerdown', e => {
+    if ((e.target as Element).closest('button')) { sound.unlock(); sound.click() }
+  }, true)
+  window.addEventListener('pagehide', () => net.leave())
+  window.addEventListener('pageshow', e => { if (e.persisted) stop() })
+  function loop() {
+    const now = performance.now()
+    if (!frame && latest && now - latest < 30) { requestAnimationFrame(loop); return }
+    const dt = Math.min(.085, (now - latest) * .001)
+    latest = now
+    if (frame) {
+      frames++
+      if (now - measured >= 550) {
+        fps = Math.round(frames * 1000 / (now - measured)); measured = now; frames = 0
+        if (panel === 'pause') settings()
+      }
+      const body = ctl.sample(now, dt)
+      view.play(now, dt, frame, body, ctl)
+      hud.draw(frame, body, now, fps, !!panel)
+    } else view.lobby(now)
+    requestAnimationFrame(loop)
+  }
+  loop()
+  hide('opening', true)
+}
+try { start() } catch (e) {
+  console.error(e)
+  text('opening', 'FPS Arena needs WebGL 2. Enable graphics acceleration, then reload.')
+}

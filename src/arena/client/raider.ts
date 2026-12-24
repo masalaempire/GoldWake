@@ -1,0 +1,117 @@
+import * as T from 'three'
+import { Batch, cached, shadow } from '../../client/art/batch.ts'
+import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
+import { BREAKWATER, ground } from '../map.ts'
+import type { Pose } from '../sim.ts'
+import { model } from './arms.ts'
+
+// The neck, head and crouch offset match the shared hit volumes. A compact
+// headscarf keeps the visible silhouette close to the headshot boundary.
+export class Raider {
+  root = new T.Group()
+  private torso = new T.Group()
+  private arms = new T.Group()
+  private legs: T.Object3D[] = []
+  private grip = new T.Group()
+  private shade = cached('fps-shade', () => shadow(1.4, 1.3, .58))
+  private gun?: WeaponId
+  private walk = 0
+  private last?: Pose
+  private footstep = 0
+  side: Side
+  born = 0
+  fired = 0
+  private map = BREAKWATER
+  constructor(id: number, side: Side, map = BREAKWATER) {
+    this.map = map
+    this.side = side
+    const color = TEAM[side].paint, trim = 0xffc259, ink = 0x202737, leather = 0x4d2f29, shirt = 0xffefc6
+    const skin = [0xb36d44, 0xe2a371, 0x8f543f, 0xd48c54][id % 4]
+    const key = 'fps' + side + '-' + id % 4
+    this.root.add(this.torso, this.shade)
+    this.torso.add(cached(key, () => {
+      const b = new Batch()
+      b.tube([0, .711, 0], [0, 1.359, 0], .248, color, 10, .312)
+      b.tube([0, 1.334, 0], [0, 1.445, 0], .319, shirt, 10, .163)
+      b.tube([0, .79, 0], [0, .936, 0], .274, leather, 10, .282)
+      b.box([0, .862, -.273], [.156, .116, .04], trim)
+      b.box([0, .862, -.295], [.101, .077, .014], ink)
+      b.tube([-.219, .914, -.161], [.213, 1.37, -.246], .059, leather, 6)
+      for (let i = 0; i < 3; i++)
+        b.box([-.068 + i * .058, 1.078 + i * .06, -.254], [.046, .104, .054], trim, [0, 0, -.73])
+      b.rock([0, 1.616, 0], [.226, .234, .219], skin, [0, 0, 0], 1)
+      b.rock([0, 1.58, .098], [.223, .177, .151], ink, [0, 0, 0], 1)
+      b.tube([0, 1.683, 0], [0, 1.782, 0], .231, color, 10, .195)
+      b.tube([0, 1.78, 0], [0, 1.855, 0], .198, color, 10, .086)
+      b.tube([0, 1.68, 0], [0, 1.711, 0], .236, trim, 10)
+      b.gem([.119, 1.635, .191], [.052, .168, .066], color, [-.52, 0, .55])
+      for (const s of [-1, 1]) {
+        b.rock([s * .083, 1.622, -.198], [.027, .034, .021], ink)
+        b.box([s * .083, 1.664, -.198], [.091, .021, .029], ink, [0, -s * .27, s * .19])
+        b.hoop([s * .218, 1.557, 0], .037, .009, trim, [0, 0, 0], 9)
+      }
+      b.tube([0, 1.416, 0], [0, 1.565, -.018], .143, ink, 8, .211)
+      b.gem([0, 1.202, .288], [.095, .157, .021], shirt)
+      b.gem([0, 1.202, .313], [.044, .082, .011], trim)
+      return b.mesh(undefined, false)
+    }))
+    this.torso.add(this.arms)
+    this.arms.position.y = 1.294
+    for (const s of [-1, 1]) {
+      const leg = cached('fps-boot', () => {
+        const b = new Batch()
+        b.tube([0, 0, 0], [0, -.465, 0], .134, ink, 8, .104)
+        b.tube([0, -.373, 0], [0, -.735, 0], .119, leather, 8, .092)
+        b.tube([0, -.37, 0], [0, -.424, 0], .123, trim)
+        b.box([0, -.718, -.048], [.191, .154, .302], leather)
+        b.box([0, -.785, -.051], [.199, .038, .304], ink)
+        return b.mesh(undefined, false)
+      })
+      leg.position.x = .134 * s
+      this.root.add(leg)
+      this.legs.push(leg)
+      this.arms.add(cached(key + 'arm' + s, () => {
+        const b = new Batch()
+        b.tube([s * .249, .016, -.02], [s * .315, -.14, -.252], .107, color, 8, .095)
+        b.tube([s * .317, -.138, -.231], [s * .315, -.157, -.28], .103, shirt)
+        const x = s > 0 ? .112 : .06, z = s > 0 ? -.454 : -.603
+        b.tube([s * .315, -.149, -.264], [x, .003, z], .081, skin, 8, .069)
+        b.rock([x, .028, z], [.086, .097, .087], leather, [0, 0, 0], 1)
+        return b.mesh(undefined, false)
+      }))
+    }
+    this.grip.position.set(.108, .129, -.482)
+    this.grip.scale.setScalar(.77)
+    this.arms.add(this.grip)
+  }
+  update(p: Pose, now: number) {
+    this.root.visible = p.alive
+    if (!p.alive) { this.last = undefined; return false }
+    if (this.gun !== p.gun) {
+      this.gun = p.gun
+      this.grip.clear()
+      this.grip.add(model(p.gun))
+    }
+    const floor = ground(p.x, p.z, p.y, .32, this.map), air = p.y - floor > .05
+    const step = this.last && this.last.life === p.life ? Math.min(.28, Math.hypot(p.x - this.last.x, p.z - this.last.z)) : 0
+    this.last = p
+    this.walk += step * 2.22
+    this.footstep += air ? 0 : step
+    this.root.position.set(p.x, p.y, p.z)
+    this.root.rotation.y = -p.yaw
+    this.shade.position.y = floor - p.y + .016
+    this.shade.scale.setScalar(1 / (1 + (p.y - floor) * .45))
+    this.torso.position.y = -.54 * p.duck
+    const recoil = Math.max(0, 1 - (now - this.fired) / 160)
+    this.arms.rotation.x = p.pitch * .82 + recoil * (isGun(p.gun) ? .19 : -.55)
+    this.grip.rotation.x = p.pitch * .18
+    const angle = air ? .52 : Math.sin(this.walk) * Math.min(1, step * 25) * .59
+    for (const [j, leg] of this.legs.entries()) {
+      leg.position.y = .8 - p.duck * .45
+      leg.scale.y = 1 - p.duck * .5625
+      leg.rotation.x = (j ? 1 : -1) * angle
+    }
+    if (this.footstep > 1.48) { this.footstep = 0; return true }
+    return false
+  }
+}

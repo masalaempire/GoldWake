@@ -1,0 +1,28 @@
+Goldwake • Offline LAN
+
+Only the host needs this folder. Use Node.js 22.18 or later, or Deno 2
+on macOS. Friends only need their browsers.
+All players need a browser with WebGL 2. No package installation is needed.
+
+1. Connect everyone to the same trusted Wi-Fi network or hotspot.
+2. Unzip the entire folder. On the host, run Start Goldwake.command on
+   macOS or Start Goldwake.cmd on Windows. You can also open a terminal in
+   this folder on any platform and run node host-lan.cjs.
+3. If asked, choose the shared Wi-Fi interface. Use the address printed in
+   the terminal on every device, including the host. Keep the terminal open.
+   Use the local link for this session, even if you opened the website
+   earlier. The Cloudflare site and this laptop have separate room codes.
+4. One player leaves the room code blank and hosts. The others enter that
+   code. Select a team before joining or use Esc and Switch team in warm-up.
+5. The host presses G or selects Start game with at least one player on
+   each side. Use B for the shop, Tab for scores, and Esc for the menu.
+
+This version serves the page, invitations and gameplay on the local network.
+No internet connection is required after setup. Use it on a
+trusted network. The default connection is plain HTTP on port 4173.
+Press Ctrl+C in the terminal to stop the server.
+
+If other devices cannot load the address, confirm that everyone is on the
+same network and that the laptop allows incoming local connections. Some
+hotspots isolate devices. In that case use another shared Wi-Fi network or
+play Private on the Cloudflare site.

@@ -1,0 +1,51 @@
+// Single family of hand-drawn, 24-unit nautical interface marks.
+const paths:Record<string,string>={
+ sights:'<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+ timer:'<circle cx="12" cy="12" r="9.2"/><path d="M12 6.4V12l3.9 2.9"/>',
+ shot:'<circle cx="12" cy="8" r="4"/><circle cx="7.6" cy="16" r="4"/><circle cx="16.4" cy="16" r="4"/><path d="M2 21h20M11 7l1-1M6 15l1-1M15 15l1-1"/>',
+ powder:'<path d="M7 4h10l2 4v8l-2 4H7l-2-4V8zM5 8h14M5 16h14M10 4 9 8v8l1 4M14 4l1 4v8l-1 4M12 4V2l4-1"/>',
+ reload:'<path d="M4 12a8 8 0 1 1 3 6.2M4 12l-2-5m2 5 5-2M12 8v4l3 2"/>',
+ ship:'<path d="M12 2v14m-9 0h18l-4 5H7L3 16Z M13 3l6 2-6 1M10 5 4 13h6z M15 8l5 5h-5"/><path d="M7 18.5h10"/>',
+ crew:'<circle cx="10" cy="7" r="3.5"/><path d="M3 20v-2a7 6 0 0 1 14 0v2zm14-16a3.4 3.4 0 0 1 0 6.5m1 3a5 5 0 0 1 3 4.6V20"/>',
+ wheel:'<circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="2.4"/><path d="M12 1v8m0 6v8M1 12h8m6 0h8M4 4l6 6m4 4 6 6m0-16-6 6m-4 4-6 6"/>',
+ compass:'<circle cx="12" cy="12" r="9"/><path d="m16.8 7.2-3 6.6-6.6 3 3-6.6z M10.2 10.2l3.6 3.6"/>',
+ pin:'<path d="M12 21c1.5-3.7 7-7.2 7-12A7 7 0 0 0 5 9c0 4.8 5.5 8.3 7 12Z"/><circle cx="12" cy="9" r="2.5"/>',
+ enter:'<path d="M4 12h16m-6-6 6 6-6 6"/>',chevron:'<path d="m9 5 7 7-7 7"/>',
+ name:'<path d="m5 15 11-11a3 3 0 0 1 4 4L9 19l-6 2zM14 6l4 4M5 15l4 4"/>',
+ sound:'<path d="M11 4 6 9H3v6h3l5 5z M15 8a5.5 5.5 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/>',
+ muted:'<path d="M11 4 6 9H3v6h3l5 5z M16 9l6 6m0-6-6 6"/>',
+ expand:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+ minimize:'<path d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/>',
+ book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14M5 9l4 .4m-4 3 4 .4m6-3.4 4-.4m-4 3.8 4-.4"/>',
+ star:'<path d="m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z" fill="currentColor"/>',
+ flag:'<path d="M5 22V3m.2 1c5-4 9 5 15 0v11c-6 4-10-5-15 0z" fill="currentColor"/>',
+ cross:'<path d="M5 5l14 14M19 5 5 19"/>',
+ link:'<path d="m10 8 4-4a4.3 4.3 0 1 1 6 6l-4 4m-2 2-4 4a4.3 4.3 0 1 1-6-6l4-4m0 6 8-8"/>',
+ map:'<path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/>',
+ trophy:'<path d="M6 3h12v5q-1 7-6 7T6 8V3Zm0 2H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-5 1h10"/>',
+ chest:'<path d="M3 11V9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v10H3v-8zm0 0h7m4 0h7M7 5v14M17 5v14M10 10h4v4h-4z"/>',
+ coin:'<ellipse cx="12" cy="12" rx="9.4" ry="9.6" fill="currentColor" stroke-width=".9"/><path d="m12 6 3 5.7-3 6-3-6z" stroke="#754317" stroke-width="1.1" fill="#a26724"/><circle cx="12" cy="12" r="7.3" stroke="#925615" stroke-width="1"/>',
+ health:'<path d="M12 21 3.7 12a5.5 5.5 0 0 1 8.3-7 5.5 5.5 0 0 1 8.3 7z" fill="currentColor"/>',
+ water:'<path d="M2 9q2.5-4 5 0 2.5 4 5 0 2.5-4 5 0 2.5 4 5 0M2 16q2.5-4 5 0 2.5 4 5 0 2.5-4 5 0 2.5 4 5 0"/>',
+ upgrade:'<path d="m5 10 7-7 7 7m-14 7 7-7 7 7m-7-6v10"/>',
+ home:'<path d="M3 21h18M7 20 9 8h6l2 12M7 8h10M8 8V4h8v4M7 4l5-3 5 3M9 13h6m-4 7v-3h2v3"/>',
+ pistol:'<path d="m3 7 18 0v4l-12 .4-3 7H2l3-8-2-1z M10 12v2h3l1-3M17 7v4M5 5l2 2"/>',
+ knife:'<path d="m5 19 5-5m-4-2 6 6m-4-4L21 2l-1 6-9 8M3 18l3 3"/>',
+ rifle:'<path d="m2 18 6-5 1-3 7-5 2 2-6 6-3 1-4 7zM17 6l5-4M6 15l2 2m4-4 1 2 2-2-1-2M8 7l6-5m-3 3 1 2"/>',
+ blunder:'<path d="m3 17 5-6 7-4 3-5 5 9-5-.2-7 4-2 1-3 5zM9 10 7 8m5 7 2 2 2-2-1-2M15 7l3 4M4 17l3 2"/>',
+ scan:'<circle cx="12" cy="12" r="9"/><path d="M16 11a4 4 0 1 1-5-3m1 4 7-7"/><circle cx="8" cy="14" r="1"/>',
+ optics:'<circle cx="6" cy="16" r="4.5"/><circle cx="18" cy="16" r="4.5"/><path d="M2 14 5 5q.4-1 2-1h2l1 2 .5 10M22 14 19 5q-.4-1-2-1h-2l-1 2-.5 10M10 9h4m-4 4h4M4 16l1-1m11 1 1-1"/>',
+ round:'<circle cx="12" cy="12" r="8.8"/><path d="M7 11q.6-3.4 4-4"/>',
+ scatter:'<circle cx="6.5" cy="16.5" r="4.5"/><circle cx="17.5" cy="16.5" r="4.5"/><circle cx="12" cy="7" r="4.5"/>',
+ fireshot:'<path d="M9 21C-2 15 9 8 7 5q3 1 4 5Q15 7 13 2c10 8 9 16 2 19"/><circle cx="12" cy="17" r="4.3"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="m10 2-.7 2.7-2.1 1L4.4 5 2 9l2.2 2v2L2 15l2.4 4 2.8-.7 2.1 1L10 22h4l.7-2.7 2.1-1 2.8.7 2.4-4-2.2-2v-2L22 9l-2.4-4-2.8.7-2.1-1L14 2z"/>',
+ eye:'<path d="M2 12q10-14 20 0-10 14-20 0Z"/><circle cx="12" cy="12" r="3"/>',
+ arrow:'<path d="m12 2 9 19-9-5-9 5z" fill="currentColor"/>',
+ check:'<path d="m4 13 5 5L20 6"/>',
+ skull:'<path d="M7 20v-4C.5 14 2.5 3 12 3s11.5 11 5 13v4zm3 0v-2m4 2v-2"/><circle cx="8" cy="11" r="1.5" fill="currentColor"/><circle cx="16" cy="11" r="1.5" fill="currentColor"/>'
+}
+export function icon(which:string,cls=''){
+  return '<svg class="icon '+cls+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[which]||'')+'</svg>'
+}
+export const tools=['','pistol','knife','scan','optics','rifle','blunder']
+export const colorCss=(n:number)=>'#'+n.toString(16).padStart(6,'0')

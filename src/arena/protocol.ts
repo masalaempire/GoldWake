@@ -1,0 +1,97 @@
+import type { Impact } from './aim.ts'
+import type { ArenaMode, Item, Phase, Side, WeaponId } from './catalog.ts'
+import type { Vec } from './map.ts'
+import type { Body, Input, Pose } from './sim.ts'
+import type { InputPacket } from './inputs.ts'
+
+export const FPS_VERSION = 1
+export type Order =
+  | { t: 'join'; v: number; name: string; resume?: string; side?: number }
+  | { t: 'input'; i: Input }
+  | InputPacket
+  | { t: 'buy'; item: Item; life: number }
+  | { t: 'side'; side: Side }
+  | { t: 'start' }
+  | { t: 'chat'; text: string; team: boolean }
+  | { t: 'pong'; nonce: number }
+  | { t: 'leave' }
+
+export type Score = {
+  id: number; name: string; side: Side; ping: number; online: boolean
+  kills: number; deaths: number; assists: number; damage: number; heads: number
+}
+export type Entry = { id: number; name: string; side: Side }
+export type Effect =
+  | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number }
+  | { t: 'hit'; to: number; damage: number; head: boolean; kill: boolean; n: number }
+  | { t: 'hurt'; to: number; from: Vec; gun: WeaponId; name: string; damage: number; hp: number }
+  | { t: 'kill'; killer: Entry; victim: Entry; gun: WeaponId; head: boolean; assist?: Entry }
+  | { t: 'burst'; pos: Vec; smoke: boolean }
+  | { t: 'chat'; sender: Entry; team: boolean; text: string }
+
+export type Hazard = Vec & { id: number; kind: 'smoke' | 'bomb' | 'cloud'; until: number }
+export type Self = {
+  body: Body; ack: number; cash: number; purchases: Item[]
+}
+export type BombState = {
+  carrier: number; pos?: Vec; site?: 'A' | 'B';
+  actor?: number; progress?: number
+}
+export type Board = {
+  phase: Phase; until: number; round: number; scores: [number, number]; winner: Side | -1; reason: string
+}
+
+// Frequent movement uses small tuples. Send full-precision angles for aiming,
+// and round positions once here, before retaining the same poses for rewind.
+export type Packed = [number, number, number, number, number, number, number, number, number, number, WeaponId]
+const round = (n: number) => Math.round(n * 1000) / 1000 || 0
+export function pack(p: Pose): Packed {
+  return [p.id, p.life, p.side, +p.alive, round(p.x), round(p.y), round(p.z), round(p.yaw), round(p.pitch),
+    Math.round(p.duck * 100) + (p.aim ? 128 : 0), p.gun]
+}
+export function unpack(a: Packed): Pose {
+  return { id: a[0], life: a[1], side: a[2] as Side, alive: !!a[3], x: a[4], y: a[5], z: a[6],
+    yaw: a[7], pitch: a[8], duck: (a[9] & 127) / 100, aim: a[9] >= 128, gun: a[10] }
+}
+export type Snapshot = Board & {
+  host?: number; mode?: ArenaMode; bomb?: BombState
+  t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
+}
+export type Update = Snapshot | Effect
+  | { t: 'hello'; id: number; resume: string; size: number; resumed: boolean; room: string; fastInputs?: boolean }
+  | { t: 'ping'; nonce: number }
+  | { t: 'error'; message: string; fatal?: boolean; full?: boolean }
+
+// A complete frame is independently decodable. Compact the high-frequency
+// prediction state without rounding local physics or relying on a previous
+// frame (important when a slow connection skips an update).
+type AmmoRow = [slot: number, id: WeaponId, mag: number, reserve: number]
+type LocalRow = [
+  ack: number, cash: number, purchases: Item[], id: number, life: number, side: Side,
+  hp: number, armor: number, helmet: boolean, gun: WeaponId, belt: AmmoRow[], keys: number,
+  x: number, y: number, z: number, vx: number, vy: number, vz: number, grounded: boolean,
+  yaw: number, pitch: number, duck: number, aim: boolean, reload: number, wait: number, draw: number,
+]
+type WireFrame = Omit<Snapshot, 'self'> & { self: LocalRow }
+export function encode(m: Update): string {
+  if (m.t !== 'frame') return JSON.stringify(m)
+  const { body: p, ack, cash, purchases } = m.self
+  const belt: AmmoRow[] = []
+  for (const [slot, l] of Object.entries(p.belt)) belt.push([Number(slot), l.id, l.mag, l.reserve])
+  const self: LocalRow = [
+    ack, cash, purchases, p.id, p.life, p.side, p.hp, p.armor, p.helmet, p.gun, belt, p.keys,
+    p.x, p.y, p.z, p.vx, p.vy, p.vz, p.grounded, p.yaw, p.pitch, p.duck, p.aim, p.reload, p.wait, p.draw,
+  ]
+  return JSON.stringify({ ...m, self } satisfies WireFrame)
+}
+export function decode(data: string): Update {
+  const m: Exclude<Update, Snapshot> | WireFrame = JSON.parse(data)
+  if (m.t !== 'frame') return m
+  const [ack, cash, purchases, id, life, side, hp, armor, helmet, gun, ammo, keys,
+    x, y, z, vx, vy, vz, grounded, yaw, pitch, duck, aim, reload, wait, draw] = m.self
+  const belt: Body['belt'] = {}
+  for (const [slot, id, mag, reserve] of ammo) belt[slot as keyof typeof belt] = { id, mag, reserve }
+  const body: Body = { id, life, side, hp, armor, helmet, gun, belt, keys, alive: hp > 0,
+    x, y, z, vx, vy, vz, grounded, yaw, pitch, duck, aim, reload, wait, draw }
+  return { ...m, self: { body, ack, cash, purchases } }
+}

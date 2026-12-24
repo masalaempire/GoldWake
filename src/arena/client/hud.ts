@@ -1,0 +1,334 @@
+import { icon } from '../../client/icons.ts'
+import { CT, TERRORIST, DEFUSE_HALF, DEFUSE_WIN, DEFUSE_TIME, PLANT_TIME, WEAPONS, WIN_SCORE, mapName, teamName, isGun, type Slot } from '../catalog.ts'
+import type { Effect, Entry, Snapshot } from '../protocol.ts'
+import { current, eyes, type Body } from '../sim.ts'
+import type { Connection } from './connection.ts'
+import type { View } from './view.ts'
+import type { Controls } from './controls.ts'
+import { blocked, distance, FOUNDRY, siteAt } from '../map.ts'
+import { touch } from './controls.ts'
+import { slotActions, type Action } from './bindings.ts'
+import { $, gold, hide, itemIcon, lineup, safe, seconds, team, text, time } from './ui.ts'
+
+const labelName = (p: Entry) => '<span class="' + team(p.side) + '">' + safe(p.name) + '</span>'
+export class Hud {
+  private view: View
+  private net: Connection
+  private input: Controls
+  private belt = ''
+  private lastStats = 0
+  private kill = 0
+  private damageAt = 0
+  private hurtAt = 0
+  private hurtAngle = 0
+  private killer = ''
+  private lastBoard = ''
+  private round = ''
+  private lastHit = 0
+  private oldTip = ''
+  private damage = 0
+  private buttons: HTMLButtonElement[] = []
+  private tags = new Map<number, HTMLElement>()
+  private held = false
+  private scoreVisible = false
+  constructor(view: View, input: Controls, net: Connection) {
+    this.view = view
+    this.net = net
+    this.input = input
+    for (let n = 1; n <= 5; n++) {
+      const b = document.createElement('button')
+      b.onclick = () => input.select(n)
+      this.buttons.push(b)
+      $('belt').append(b)
+    }
+  }
+  reset() {
+    this.held = this.scoreVisible = false
+    hide('board', true)
+    for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop']) hide(id, true)
+    this.belt = this.lastBoard = this.round = this.oldTip = ''
+    this.damageAt = this.hurtAt = this.kill = this.damage = this.lastHit = 0
+    this.killer = ''
+    $('feed').replaceChildren()
+    $('messages').replaceChildren()
+    $('mates').replaceChildren()
+    $('tip').replaceChildren()
+    this.tags.clear()
+  }
+  score(on: boolean) { this.held = on }
+  toggle() { this.held = !this.held }
+  event(e: Effect) {
+    const now = performance.now(), view = this.view
+    if (e.t === 'hit') {
+      this.damage = (now - this.lastHit < 425 ? this.damage : 0) + e.damage
+      this.lastHit = this.damageAt = now
+      this.kill = e.kill ? now : 0
+      $('crossHit').style.color = e.kill ? '#ff714c' : e.head ? '#ffdd6d' : '#fff'
+      text('damage', (e.kill ? 'Eliminated' : String(this.damage)) + (e.head ? ' · Headshot' : ''))
+    } else if (e.t === 'shot' && e.id === this.net.id && e.impacts.some(i => i.kind === 'target')) {
+      this.damageAt = now
+      $('crossHit').style.color = '#fff'
+      text('damage', 'Target')
+    } else if (e.t === 'hurt') {
+      this.hurtAt = now
+      this.hurtAngle = Math.atan2(e.from.x - view.camera.position.x, view.camera.position.z - e.from.z)
+      if (e.hp <= 0) this.killer = e.name + ' · ' + WEAPONS[e.gun].name
+    } else if (e.t === 'kill') {
+      const row = document.createElement('div')
+      if (this.net.id === e.killer.id || this.net.id === e.victim.id) row.className = 'mine'
+      row.innerHTML = labelName(e.killer) + (e.assist ? ' + ' + labelName(e.assist) : '') +
+        itemIcon(e.gun, view.pictures) + (e.head ? icon('sights') : '') + labelName(e.victim)
+      row.title = WEAPONS[e.gun].name
+      this.line('feed', row, 5000)
+    } else if (e.t === 'chat') {
+      const row = document.createElement('div')
+      row.className = team(e.sender.side)
+      row.innerHTML = '<b>' + (e.team ? '[Team] ' : '') + safe(e.sender.name) + '</b>' + safe(e.text)
+      this.line('messages', row, 7400)
+    }
+  }
+  private line(id: string, row: HTMLElement, ms: number) {
+    const box = $(id)
+    box.append(row)
+    if (box.children.length > 4) box.firstElementChild?.remove()
+    setTimeout(() => row.remove(), ms)
+  }
+  private scoreTable(f: Snapshot) {
+    const end = f.phase === 'end'
+    const key = [this.input.bindings.revision, f.phase, f.round, ...f.scores, ...f.poses.map(p => p[3]), JSON.stringify(this.net.roster)].join()
+    if (end) text('next', (this.net.roster.length < this.inputSize * 2 ? 'Warm-up in ' : 'Next match in ') +
+      seconds(f) + 's · ' + (touch ? 'Tap × for the menu' : 'Esc for menu'))
+    if (key === this.lastBoard) return
+    this.lastBoard = key
+    const mode = f.mode ?? 'elimination'
+    const title = end ? (f.winner === -1 ? 'Match drawn' : teamName(mode, f.winner) + (mode === 'defusal' ? ' win' : ' wins')) : 'Scoreboard'
+    text('boardTitle', title)
+    text('boardRound', mapName(mode) + ' · ' + (end ? f.reason : f.round ? 'Round ' + f.round : 'Warm-up'))
+    const score = this.input.bindings.describe('score')
+    if (!end) text('next', 'First to ' + (f.mode === 'defusal' ? DEFUSE_WIN : WIN_SCORE) + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
+    $('table').innerHTML = ([0, 1] as const).map(s => {
+      const rows = this.net.roster.filter(p => p.side === s).sort((a, b) => b.kills - a.kills || b.damage - a.damage)
+      return '<table class="' + team(s) + '"><thead><tr><th><strong>' + teamName(mode, s) + '</strong> ' +
+        Number(f.scores[s]) + '</th><th>K</th><th>D</th><th>A</th><th class="heads">HS</th><th>DMG</th><th>ms</th></tr></thead><tbody>' +
+        rows.map(p => {
+          const dead = !f.poses.find(q => q[0] === p.id)?.[3]
+          return '<tr class="' + (p.id === this.net.id ? 'mine ' : '') + (dead ? 'dead' : '') + '"><td>' +
+            (dead ? icon('skull') : '') + safe(p.name) + (p.id === f.host ? ' · Host' : '') + (!p.online ? ' · Away' : '') + '</td><td>' + Number(p.kills) +
+            '</td><td>' + Number(p.deaths) + '</td><td>' + Number(p.assists) + '</td><td class="heads">' + Number(p.heads) + '</td><td>' +
+            Number(p.damage) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>'
+        }).join('') + '</tbody></table>'
+    }).join('')
+  }
+  private updateBelt(p: Body) {
+    const g = WEAPONS[p.gun], l = current(p)
+    text('mag', l.mag)
+    text('reserve', l.reserve)
+    hide('ammo', !isGun(p.gun))
+    text('weaponName', g.name)
+    text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' : g.label)
+    const signature = this.input.bindings.revision + p.gun + Object.values(p.belt).map(l => l.id).join(',')
+    if (this.belt === signature) return
+    this.belt = signature
+    for (const [index, b] of this.buttons.entries()) {
+      const slot = index + 1 as Slot, id = p.belt[slot]?.id
+      b.disabled = !id
+      b.className = slot === g.slot ? 'active' : ''
+      const key = touch ? slot : this.input.bindings.compact(slotActions[index])
+      b.innerHTML = '<span>' + safe(String(key)) + '</span>' + (id ? itemIcon(id, this.view.pictures) : '')
+      b.title = id ? WEAPONS[id].name : ['Primary', 'Sidearm', 'Knife', 'Powder bomb', 'Smoke flask'][index]
+      if (!touch) b.title += ' · ' + this.input.bindings.describe(slotActions[index])
+      b.setAttribute('aria-label', b.title)
+    }
+  }
+  private layout(f: Snapshot, p: Body) {
+    const warm = f.phase === 'warmup', buying = f.phase === 'buy', end = f.phase === 'end'
+    const left = seconds(f)
+    const group = lineup(this.net.roster), host = warm && f.host === this.net.id
+    hide('startGame', !host)
+    $<HTMLButtonElement>('startGame').disabled = !!group.waiting || !this.net.connected
+    const mode = f.mode ?? 'elimination'
+    const defusal = mode === 'defusal'
+    text('role0', defusal ? 'CT' : 'Tide')
+    text('role1', defusal ? 'T' : 'Ember')
+    text('stage', warm ? 'Warm-up' : buying ? 'Buy time' : end ? 'Final' : f.bomb?.site ? 'Bomb ' + f.bomb.site : 'Round ' + f.round)
+    text('clock', warm ? f.host ? group.format : this.net.roster.length + ' / ' + this.inputSize * 2 : time(left))
+    $('clock').style.color = !warm && left <= 10 ? '#ff956e' : ''
+    for (const s of [0, 1] as const) {
+      text('total' + s, f.scores[s])
+      text('alive' + s, f.poses.filter(q => q[2] === s && q[3]).length + ' alive')
+    }
+    const key = f.phase + f.round
+    if (key !== this.round) {
+      this.round = key
+      hide('award', f.phase !== 'result')
+      if (f.phase === 'result') {
+        const win = f.winner
+        $('award').innerHTML = (win === -1 ? 'Round drawn' : win === p.side ? 'Round won' : 'Round lost') +
+          '<small>' + safe(f.reason) + ' · +' + (win === p.side ? '2,600' : '1,900') + ' gold</small>'
+      }
+      if (buying || warm) {
+        $('feed').replaceChildren()
+        this.killer = ''
+      }
+    }
+    const keys = this.input.bindings
+    const shortcut = (action: Action, label: string) => {
+      const key = keys.label(action)
+      return touch || key === '—' ? label : key + '  ' + label
+    }
+    const code = this.net.local ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') :
+      shortcut('invite', 'Invite friends')
+    const hint = warm && f.host ? code + '  ·  ' + (host ? group.waiting || (touch ? 'Tap to start' : 'Esc  Switch team') : 'Waiting for host') :
+      this.input.fallback ? 'Drag to look · ' + shortcut('fire', 'Fire') : warm ?
+      (touch ? 'Free buy · Invite friends to start' :
+        [shortcut('buy', 'Free buy'), shortcut('invite', 'Invite friends'), shortcut('score', 'Scores')].join('   ·   ')) :
+      buying ? (touch ? 'Tap Buy to equip' : shortcut('buy', 'Buy weapons')) + '  ·  Round ' + f.round :
+      f.phase === 'live' && !defusal && left >= 73 ? 'Eliminate ' + teamName(mode, 1 - p.side) : ''
+    if (hint !== this.oldTip) { text('tip', hint); this.oldTip = hint }
+    const spectating = !p.alive && f.phase !== 'result' && !end
+    hide('spec', !spectating)
+    if (spectating) {
+      const mate = this.net.roster.find(s => s.id === this.view.spectator?.id)
+      text('spec', (this.killer ? this.killer + '  ·  ' : '') +
+        (mate ? 'Watching ' + mate.name + (touch ? '' : '  ·  ' + shortcut('jump', 'Switch ally')) : warm ? 'Respawning…' : 'Next round'))
+    }
+    text('teamBadge', teamName(mode, p.side))
+    this.objective(f, p)
+    $('teamBadge').className = team(p.side)
+    text('hp', p.hp)
+    text('armor', p.armor)
+    hide('helm', !p.helmet)
+    $('hpBar').style.width = p.hp + '%'
+    $('hpBar').style.background = p.hp <= 30 ? 'var(--ember)' : ''
+    $('armorBar').style.width = p.armor * 2 + '%'
+    text('money', warm ? '∞' : gold(f.self.cash))
+    hide('shopBtn', !(buying || warm))
+    hide('inviteBtn', !warm)
+    hide('right', !p.alive)
+    this.updateBelt(p)
+  }
+  private objective(f: Snapshot, p: Body) {
+    const defusal = f.mode === 'defusal', b = f.bomb
+    hide('tacticalMap', !defusal)
+    if (defusal) this.drawMap(f, p)
+    const live = f.phase === 'live'
+    const active = defusal && !!b && (live || f.phase === 'buy')
+    hide('bombStatus', !active)
+    hide('bombProgress', !active || !p.alive || b?.actor !== p.id)
+    if (!active || !b) {
+      hide('touchUse', true)
+      hide('touchDrop', true)
+      return
+    }
+    const carry = b.carrier === p.id
+    const close = !!b.pos && distance(eyes(p), b.pos) < 2.35 && !blocked(eyes(p), b.pos, FOUNDRY)
+    const site = siteAt(p)
+    const use = touch ? 'Use' : this.input.bindings.describe('use')
+    const drop = touch ? 'Drop' : this.input.bindings.describe('dropCharge')
+    const canPlant = carry && !!site
+    const canRecover = !b.site && !b.carrier && p.side === TERRORIST && close
+    const canDefuse = !!b.site && p.side === CT && close
+    const canUse = canPlant || canRecover || canDefuse
+    let message: string
+    if (b.site) message = 'Bomb planted at ' + b.site + ' · ' +
+      (p.side === CT ? canDefuse && p.alive ? 'Hold ' + use + ' to defuse' : 'Defuse the bomb' : 'Protect the bomb')
+    else if (p.side === CT) message = 'Defend bombsites A and B'
+    else if (carry) message = canPlant && live ? 'Hold ' + use + ' to plant at ' + site!.id :
+      'You have the bomb · Go to A or B' + (touch || drop === 'Unbound' ? '' : ' · ' + drop + ' drop')
+    else if (!b.carrier) message = canRecover && p.alive ? 'Press ' + use + ' to pick up the bomb' : 'Recover dropped bomb'
+    else message = 'Bomb carrier · ' + (this.net.roster.find(q => q.id === b.carrier)?.name ?? 'Teammate')
+    if (canUse && p.alive && live && use === 'Unbound') message = 'Bind Use in Settings → Keybinds'
+    if (f.round === DEFUSE_HALF + 1 && f.phase === 'buy') message = 'Halftime · Sides switched · ' + message
+    text('bombStatus', message)
+    $('bombStatus').classList.toggle('planted', !!b.site)
+    hide('touchUse', !touch || !p.alive || !live || !canUse)
+    hide('touchDrop', !touch || !p.alive || !live || !carry)
+    if (b.actor === p.id && p.alive) {
+      text('bombAction', b.site ? 'Defusing…' : 'Planting…')
+      $('bombFill').style.width = Math.min(100, 100 * (b.progress ?? 0) / (b.site ? DEFUSE_TIME : PLANT_TIME)) + '%'
+    }
+  }
+  private drawMap(f: Snapshot, p: Body) {
+    const canvas = $<HTMLCanvasElement>('tacticalMap'), c = canvas.getContext('2d')
+    if (!c) return
+    const w = canvas.width, h = canvas.height, sx = w / FOUNDRY.width, sy = h / FOUNDRY.length
+    const x = (v: number) => w / 2 + v * sx, z = (v: number) => h / 2 + v * sy
+    c.clearRect(0, 0, w, h)
+    c.fillStyle = '#132b36'
+    c.fillRect(0, 0, w, h)
+    for (const b of FOUNDRY.solids) {
+      c.fillStyle = b.kind === 'deck' ? '#335363' : b.kind === 'step' ? '#537485' :
+        b.h - (b.base ?? 0) < 1.6 ? '#596b71' : '#8a9696'
+      c.fillRect(x(b.x - b.w / 2), z(b.z - b.d / 2), b.w * sx, b.d * sy)
+      if (b.kind === 'step') {
+        c.fillStyle = '#192f3b'
+        c.fillRect(x(b.x - b.w / 2), z(b.z - b.d / 2), b.w * sx, .55)
+      }
+    }
+    for (const s of FOUNDRY.sites) {
+      c.fillStyle = s.id === 'A' ? '#b95531' : '#117691'
+      c.fillRect(x(s.x - s.w / 2), z(s.z - s.d / 2), s.w * sx, s.d * sy)
+      c.fillStyle = '#fff4cf'
+      c.font = 'bold 16px sans-serif'
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      c.fillText(s.id, x(s.x), z(s.z))
+    }
+    const dot = (px: number, pz: number, tint: string, radius = 3) => {
+      c.fillStyle = tint
+      c.beginPath(); c.arc(x(px), z(pz), radius, 0, Math.PI * 2); c.fill()
+    }
+    for (const q of f.poses) if (q[0] !== p.id && q[2] === p.side && q[3]) dot(q[4], q[6], '#51d8cb')
+    const b = f.bomb
+    if (b?.pos && (b.site || p.side === TERRORIST)) dot(b.pos.x, b.pos.z, b.site ? '#ff5848' : '#ffc754', 5)
+    const player = p.alive ? p : this.view.spectator
+    if (!player) return
+    c.save(); c.translate(x(player.x), z(player.z)); c.rotate(p.alive ? this.input.yaw : player.yaw)
+    c.fillStyle = '#fff6dd'
+    c.beginPath(); c.moveTo(0, -7); c.lineTo(4, 5); c.lineTo(-4, 5); c.closePath(); c.fill()
+    c.restore()
+  }
+  inputSize = 1
+  draw(f: Snapshot, p: Body, now: number, fps: number, paused: boolean) {
+    const view = this.view, body = this.input.prediction.body!
+    const showScore = (this.held || f.phase === 'end') && !paused
+    if (this.scoreVisible !== showScore) {
+      this.scoreVisible = showScore
+      if (showScore) this.lastStats = -Infinity
+      hide('board', !showScore)
+    }
+    if (now - this.lastStats >= 50 || f.phase + f.round !== this.round) {
+      this.lastStats = now
+      this.layout(f, body)
+      if (showScore) this.scoreTable(f)
+      const label = this.net.local ? this.net.localRoute : this.net.regionLabel
+      const route = label ? label + ' ' : ''
+      text('stats', fps + ' FPS  ·  ' + route + (this.net.ping || '–') + ' ms')
+    }
+    hide('optic', !view.scoped)
+    hide('haze', !view.inSmoke)
+    hide('reticle', paused || (!p.alive && !view.spectator) || showScore)
+    $('reticle').className = view.scoped ? 'scope' : ''
+    $('reticle').style.setProperty('--gap', p.gun === 'blunder' ? '20px' : '4px')
+    hide('crossHit', !this.damageAt || now - this.damageAt > (this.kill ? 310 : 173))
+    hide('damage', !this.damageAt || now - this.damageAt > 620)
+    hide('load', !p.reload || !p.alive)
+    if (p.reload) $('load').style.setProperty('--amount', 100 * (1 - p.reload / WEAPONS[p.gun].reload) + '%')
+    hide('bearing', !this.hurtAt || now - this.hurtAt > 930)
+    if (!$('bearing').hidden) $('bearing').style.transform = 'rotate(' + (this.hurtAngle - this.input.yaw) + 'rad)'
+    $('hurt').style.opacity = this.hurtAt ? String(Math.max(0, 1 - (now - this.hurtAt) / 480)) : '0'
+    for (const [id, n] of this.tags) if (!view.mates.some(t => t.id === id)) { n.remove(); this.tags.delete(id) }
+    for (const m of view.mates) {
+      let n = this.tags.get(m.id)
+      if (!n) {
+        n = document.createElement('span')
+        n.textContent = this.net.roster.find(p => p.id === m.id)?.name ?? ''
+        n.className = team(p.side)
+        this.tags.set(m.id, n)
+        $('mates').append(n)
+      }
+      n.style.left = m.left + '%'
+      n.style.top = m.top + '%'
+    }
+  }
+}

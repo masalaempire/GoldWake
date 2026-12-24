@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a202b">
+<title>FPS Arena · Goldwake</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fps/arena.css">
+</head>
+<body>
+<canvas id="world" tabindex="-1" aria-label="Breakwater first-person arena"></canvas>
+<section id="front" aria-label="FPS Mode">
+  <header>
+    <a class="brand" id="harbor" href="/"><span data-icon="chevron"></span><img src="/mark.svg" alt="">Goldwake</a>
+    <div class="tools">
+      <button id="browse"><span data-icon="rifle"></span>Armory</button>
+      <button id="prefs" aria-label="Settings" title="Settings"><span data-icon="gear"></span></button>
+      <button id="display" aria-label="Fullscreen" title="Fullscreen"><span data-icon="expand"></span></button>
+    </div>
+  </header>
+  <main>
+    <div class="eyebrow"><span data-icon="sights"></span><span id="modeEyebrow">Round elimination</span><i></i></div>
+    <h1>FPS <em>Arena</em></h1>
+    <p class="intro" id="modeIntro">One life per round · First to 5 wins</p>
+    <form id="enter" autocomplete="off">
+      <label class="handle"><span data-icon="name"></span><input id="alias" aria-label="Player name" maxlength="18" placeholder="Enter your name" spellcheck="false" required></label>
+      <div id="options">
+        <div class="segment" id="gameMode" aria-label="Game mode">
+          <button type="button" aria-pressed="true" data-mode="elimination">Elimination</button>
+          <button type="button" aria-pressed="false" data-mode="defusal">Bomb Defusal</button>
+        </div>
+        <div class="segment" id="access" aria-label="Room type">
+          <button type="button" aria-pressed="true" data-code="OPEN">Public</button>
+          <button type="button" aria-pressed="false" data-code="">Private</button>
+          <button type="button" aria-pressed="false" data-code="LOCAL">Local Wi-Fi</button>
+        </div>
+        <div id="sizes" class="segment" aria-label="Players per team"></div>
+        <label class="sideChoice" id="regionRow" hidden>Server region<select id="region">
+          <option value="BJ" selected>Beijing</option>
+          <option value="auto">Auto · Lowest ping</option>
+          <option value="NEA">NEA · Northeast Asia</option>
+        </select></label>
+        <label id="localRow" class="handle" hidden><strong>Code or link</strong><input type="text" id="localCode" placeholder="Leave blank to host" maxlength="512" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Local room code or invite link"></label>
+      </div>
+      <div id="invited" hidden><strong id="roomTitle"></strong><button type="button" id="fresh">Change room</button></div>
+      <label class="handle" id="hostIPRow" hidden><strong>Host IPv4</strong><input id="hostIP" placeholder="Optional · Wi-Fi address" maxlength="15" autocomplete="off" spellcheck="false"></label>
+      <label class="sideChoice">Team<select id="side" aria-label="Team">
+        <option value="">Auto-balance</option><option value="0" id="team0">Tide</option><option value="1" id="team1">Ember</option>
+      </select></label>
+      <button id="play" class="primary" type="submit"><span id="action">Enter arena</span><span data-icon="enter"></span></button>
+      <div id="lanTools" hidden>
+        <button type="button" id="checkLAN">Check this browser</button>
+        <a href="/fps/Goldwake-LAN.zip" download>Download LAN host</a>
+      </div>
+      <p id="matchHint" role="status">Warm up for free while others join.</p>
+    </form>
+    <button id="cancelJoin" type="button" hidden>Cancel</button>
+  </main>
+  <div class="mapTitle"><span data-icon="pin"></span><span id="mapLabel">Breakwater</span></div>
+</section>
+<section id="hud" aria-label="Arena" hidden>
+  <div id="haze" hidden></div>
+  <div id="optic" hidden></div>
+  <div id="hurt"></div><div id="bearing" hidden><i></i></div>
+  <div id="mates"></div>
+  <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="crossHit" hidden>╳</div>
+  <div id="damage"></div>
+  <button id="match" title="Scoreboard">
+    <span class="tide"><span class="team"><span id="role0">Tide</span><small id="alive0"></small></span><b id="total0">0</b></span>
+    <span class="timer"><small id="stage"></small><time id="clock"></time></span>
+    <span class="ember"><b id="total1">0</b><span class="team"><span id="role1">Ember</span><small id="alive1"></small></span></span>
+  </button>
+  <div id="matchTools"><div id="tip"></div>
+    <div id="bombStatus" hidden></div>
+    <div id="bombProgress" hidden><span id="bombAction"></span><i><b id="bombFill"></b></i></div>
+    <button class="primary" id="startGame" hidden><kbd id="startKey"></kbd> Start game</button>
+  </div>
+  <div id="readout">
+    <button id="menuBtn" aria-label="Menu"><span data-icon="gear"></span><kbd>Esc</kbd></button>
+    <span id="stats"></span>
+  </div>
+  <canvas id="tacticalMap" width="180" height="215" aria-label="Foundry tactical map" hidden></canvas>
+  <div id="feed" aria-live="polite"></div>
+  <div id="award" hidden></div>
+  <div id="spec" hidden></div>
+  <div id="load" hidden><span>Reloading</span><i></i></div>
+  <div id="left">
+    <div id="teamBadge"></div>
+    <div class="health"><span data-icon="health"></span><strong id="hp">100</strong>
+      <div class="bars"><i><b id="hpBar"></b></i><i><b id="armorBar"></b></i></div>
+      <span data-icon="shield"></span><span id="armor">0</span><span id="helm" data-icon="helmet" hidden></span>
+    </div>
+    <div class="purse"><span data-icon="coin"></span><span id="money"></span><button id="shopBtn"><kbd id="buyKey"></kbd> Buy</button><button id="inviteBtn"><span data-icon="link"></span><kbd id="inviteKey"></kbd> Invite</button></div>
+  </div>
+  <div id="right">
+    <div class="weapon"><div><strong id="weaponName"></strong><small id="mode"></small></div>
+      <div id="ammo"><b id="mag"></b><span id="reserve"></span></div></div>
+    <div id="belt"></div>
+  </div>
+  <div id="comms"><div id="messages" aria-live="polite"></div>
+    <form id="chat" hidden autocomplete="off"><button type="button" id="channel">All</button><input id="say" type="text" maxlength="140" aria-label="Chat message" enterkeyhint="send" placeholder="Message"><button type="submit" data-icon="enter" aria-label="Send"></button></form>
+  </div>
+  <div id="pad">
+    <div id="stick"><i></i></div>
+    <button class="trigger" data-hold="fire">Fire</button><button id="touchScope" class="aim" data-hold="scope" hidden>Scope</button>
+    <button class="jump" data-hold="jump">Jump</button><button class="duck" data-hold="crouch">Duck</button>
+    <button class="reload" data-hold="reload" data-icon="reload" aria-label="Reload"></button>
+    <button class="useBomb" id="touchUse" data-hold="use" hidden>Use</button><button class="dropBomb" id="touchDrop" data-hold="dropCharge" hidden>Drop</button>
+    <button id="touchChat">Chat</button>
+  </div>
+</section>
+<section id="board" class="layer" aria-label="Scoreboard" hidden>
+  <div class="panel"><div class="panelHead"><div><small id="boardRound"></small><h2 id="boardTitle"></h2></div>
+    <button id="closeBoard" class="close" data-icon="cross" aria-label="Close scoreboard"></button></div>
+    <div id="table"></div><div id="next"></div>
+  </div>
+</section>
+<section id="shop" class="layer" aria-label="Armory" hidden>
+  <div class="panel">
+    <div class="panelHead">
+      <div><small id="buyLabel">Breakwater</small><h2>Armory</h2></div>
+      <span id="funds"></span><button id="closeShop" class="close" data-icon="cross" aria-label="Close armory"></button>
+    </div>
+    <div id="stock"></div>
+    <div id="details"></div>
+    <div class="shopFoot"><span id="shopHint"></span><button id="done" class="primary">Done</button></div>
+  </div>
+</section>
+<section id="pause" class="layer" aria-label="Settings and controls" hidden>
+  <div class="panel">
+    <div class="panelHead"><div><small id="location">Breakwater</small><h2 id="pauseTitle">Settings</h2></div><button id="resume" class="close" data-icon="cross" aria-label="Close menu"></button></div>
+    <div id="roomInfo" hidden></div>
+    <div id="lanDiagnostics" hidden>
+      <p id="routeDetail" hidden></p>
+      <p id="lanAlternative" hidden><a href="/fps/Goldwake-LAN.zip" download>Download LAN host</a> on one laptop to play over Wi-Fi without WebRTC.</p>
+      <div class="row">
+        <button id="toggleLanLog" aria-controls="lanReport" aria-expanded="false">Show LAN log</button>
+        <button id="copyLanLog">Copy LAN log</button>
+      </div>
+      <p id="lanCopyStatus" role="status"></p>
+      <div id="lanReport" hidden>
+        <textarea id="lanText" aria-label="LAN connection log" readonly spellcheck="false"></textarea>
+        <p>The log stays on this device and omits names, IP addresses and room codes. The host gets a reason code for each Relay connection.</p>
+      </div>
+    </div>
+    <div id="group">
+      <div class="share"><input id="link" readonly aria-label="Arena invitation"><button id="copy">Copy invite</button></div>
+      <div class="row"><span id="onTeam"></span><button id="swap">Switch team</button></div>
+      <div id="hostRow" hidden><span id="startHint"></span><button class="primary" id="menuStart">Start game</button></div>
+    </div>
+    <div class="settings">
+      <div class="row">Keyboard &amp; mouse<button id="editBinds" aria-haspopup="dialog">Keybinds</button></div>
+      <label>Mouse sensitivity<input id="mouse" type="range" min=".15" max="3" step=".05"><output id="mouseOut"></output></label>
+      <label>Scope sensitivity<input id="scope" type="range" min=".25" max="1.75" step=".05"><output id="scopeOut"></output></label>
+      <label>Field of view<input id="fov" type="range" min="55" max="90" step="1"><output id="fovOut"></output></label>
+      <label>Render quality<select id="quality"><option value="1">High</option><option value="0.85">Balanced</option><option value="0.6">Low</option></select></label>
+      <label>Crosshair<select id="sight"><option value="#7bffdf">Mint</option><option value="#ffffff">White</option><option value="#ffdd55">Gold</option><option value="#ff5382">Pink</option></select></label>
+      <div class="row">Sound<button id="sound">On</button></div>
+      <div class="row">Display<button id="screen">Fullscreen</button></div>
+    </div>
+    <div id="metrics"></div>
+    <details id="guide"><summary>Controls &amp; rules</summary><div id="keys"></div>
+      <p>The Harrier has a 2× scope and the Long rifle has a 4× scope. Switching weapons cancels zoom.</p>
+      <p id="elimRules">Buy before the round starts. Eliminate the other team to win. At time, more survivors win, then more combined health. A tie is a draw. First to five wins the match.</p>
+      <p id="defuseRules" hidden>Terrorists plant at A or B. Hold Use to plant, recover a dropped charge or defuse. The charge detonates after 40 seconds. Counter-Terrorists win by defusing, preventing the plant until time expires, or eliminating the attackers before the plant. Sides swap after 12 rounds. First to 13 wins. 12–12 is a draw.</p>
+      <p>Earn 2,600 gold for a win and 1,900 otherwise. Kills pay 300, knife kills 650 and assists 150. Survivors carry gear forward.</p>
+    </details>
+    <div class="bottom"><button id="leave">Leave arena</button><button id="back" class="primary">Resume</button></div>
+  </div>
+</section>
+<dialog id="bindingDialog" class="panel" aria-labelledby="bindingsTitle">
+  <div class="panelHead">
+    <div><small>Keyboard &amp; mouse</small><h2 id="bindingsTitle">Keybinds</h2></div>
+    <button id="closeBinds" class="close" data-icon="cross" aria-label="Close keybinds"></button>
+  </div>
+  <div id="bindGroups" class="segment" role="group" aria-label="Control category"></div>
+  <div class="bindRow bindHeader"><small>Action</small><small>Primary</small><small>Alternate</small></div>
+  <div id="bindRows"></div>
+  <div id="bindNote"><span id="bindStatus" role="status"></span><button id="cancelBind" hidden>Cancel</button></div>
+  <div class="bottom">
+    <button id="resetBinds">Restore defaults</button>
+    <button id="undoBind" disabled>Undo</button>
+    <button class="primary" id="doneBinds">Done</button>
+  </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<div id="lost" hidden></div>
+<div id="opening"><img src="/mark.svg" width="62" height="62" alt=""><p>Opening Breakwater…</p></div>
+<script type="module" src="/fps/arena.js"></script>
+</body>
+</html>

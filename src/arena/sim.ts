@@ -1,0 +1,163 @@
+import {
+  BOMB, KNIFE, PISTOL, PRIMARY, SMOKE, WEAPONS, canScope, clip, wrap,
+  type Phase, type Side, type Slot, type WeaponId,
+} from './catalog.ts'
+import { BREAKWATER, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
+
+export const AIM = 1, RUN = 2, DUCK = 4, JUMP = 8, FIRE = 16, RELOAD = 32, USE = 64, DROP = 128
+export type Input = {
+  n: number; life: number; ms: number; x: number; f: number
+  yaw: number; pitch: number; keys: number; slot: number; seen: number
+}
+export type Pose = Vec & {
+  id: number; life: number; side: Side; alive: boolean
+  yaw: number; pitch: number; duck: number; aim: boolean; gun: WeaponId
+}
+export type Load = { id: WeaponId; mag: number; reserve: number }
+export type Belt = Partial<Record<Slot, Load>>
+export type Body = Pose & {
+  hp: number; armor: number; helmet: boolean
+  vx: number; vy: number; vz: number; grounded: boolean
+  belt: Belt; reload: number; wait: number; draw: number; keys: number
+}
+export const load = (id: WeaponId): Load => ({ id, mag: WEAPONS[id].mag, reserve: WEAPONS[id].reserve })
+export const starter = (): Belt => ({ [PISTOL]: load('flint'), [KNIFE]: load('knife') })
+export const current = (p: Body) => p.belt[WEAPONS[p.gun].slot]!
+export const eyeHeight = (p: Pose) => 1.62 - .54 * p.duck
+export const eyes = (p: Pose): Vec => ({ x: p.x, y: p.y + eyeHeight(p), z: p.z })
+export const live = (phase: Phase) => phase === 'warmup' || phase === 'live'
+export function fresh(id: number, life: number, side: Side, index: number, map = BREAKWATER): Body {
+  return {
+    id, life, side, ...map.spawn(side, index), aim: false, duck: 0, alive: true,
+    hp: 100, armor: 0, helmet: false, vx: 0, vy: 0, vz: 0, grounded: true,
+    gun: 'flint', belt: starter(), reload: 0, wait: 0, draw: 0, keys: 0,
+  }
+}
+export function copyBody(p: Body): Body {
+  const belt: Belt = {}
+  for (const slot of [PRIMARY, PISTOL, KNIFE, BOMB, SMOKE] as const) {
+    const l = p.belt[slot]
+    if (l) belt[slot] = { ...l }
+  }
+  return { ...p, belt }
+}
+export function valid(i: Input) {
+  return !!i && Number.isSafeInteger(i.n) && i.n > 0 && Number.isSafeInteger(i.life) &&
+    Number.isFinite(i.ms) && i.ms >= 0 && i.ms <= 64 &&
+    Number.isFinite(i.x) && Math.abs(i.x) <= 1 && Number.isFinite(i.f) && Math.abs(i.f) <= 1 &&
+    Number.isFinite(i.yaw) && Math.abs(i.yaw) <= 6.29 && Number.isFinite(i.pitch) && Math.abs(i.pitch) <= 1.56 &&
+    Number.isInteger(i.keys) && i.keys >= 0 && i.keys < 256 &&
+    Number.isInteger(i.slot) && i.slot >= 0 && i.slot <= SMOKE && Number.isFinite(i.seen)
+}
+
+// Resolve each axis against the circular footprint, allowing sliding around
+// corners and one stair tread at a time. The ceiling is open everywhere.
+const R = .32
+function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: ArenaMap) {
+  if (!delta) return
+  const other = axis === 'x' ? 'z' : 'x'
+  p[axis] += delta
+  for (const b of map.solids) {
+    if (b.h <= high || !overlaps(p.x, p.z, b, R)) continue
+    const gap = Math.max(0, Math.abs(p[other] - b[other]) - (other === 'z' ? b.d : b.w) * .5)
+    const limit = Math.sqrt(Math.max(0, R * R - gap * gap)) + (axis === 'x' ? b.w : b.d) * .5
+    p[axis] = b[axis] - Math.sign(delta) * limit
+    if (axis === 'x') p.vx = 0
+    else p.vz = 0
+  }
+}
+export function move(p: Body, i: Input, ms: number, map = BREAKWATER) {
+  const duck = !!(i.keys & DUCK)
+  const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? 7.35 : 5.55) * (p.gun === 'knife' ? 1.095 : 1)
+  const scale = speed / Math.max(1, Math.hypot(i.f, i.x))
+  const s = Math.sin(i.yaw), c = Math.cos(i.yaw)
+  const dx = (i.f * s + i.x * c) * scale, dz = (-i.f * c + i.x * s) * scale
+  if ((i.keys & JUMP) && !(p.keys & JUMP) && p.grounded) {
+    p.vy = 7.2
+    p.grounded = false
+  }
+  for (let left = ms; left > 0; left -= 8) {
+    const dt = Math.min(left, 8) * .001
+    p.duck = clip(p.duck + (duck ? 1 : -1) * dt * 9, 0, 1)
+    const accel = Math.min(1, (p.grounded ? 34 : 7.5) * dt)
+    p.vx += (dx - p.vx) * accel
+    p.vz += (dz - p.vz) * accel
+    const high = p.y + (p.grounded ? .235 : 1e-6)
+    slide(p, 'x', p.vx * dt, high, map)
+    slide(p, 'z', p.vz * dt, high, map)
+    const floor = ground(p.x, p.z, high, R, map)
+    if (p.grounded && p.y - floor <= .235) {
+      p.y = floor
+      continue
+    }
+    p.grounded = false
+    p.y += (p.vy - 10.5 * dt) * dt
+    p.vy -= 21 * dt
+    if (p.y <= floor) {
+      p.y = floor
+      p.vy = 0
+      p.grounded = true
+    }
+  }
+}
+
+export function equip(p: Body, id: WeaponId, instant = false) {
+  if (p.gun === id && !instant) return
+  p.gun = id
+  p.aim = false
+  p.reload = 0
+  p.draw = instant ? 0 : WEAPONS[id].slot === PRIMARY ? 265 : 155
+}
+function reload(p: Body) {
+  const l = current(p), g = WEAPONS[p.gun]
+  if (l.reserve > 0 && l.mag < g.mag && !p.reload && !p.draw) {
+    p.reload = g.reload
+    p.aim = false
+  }
+}
+
+// Integrate exactly the same bounded slices for the server and the local
+// player. A command contains intent plus the view angles at the trigger edge.
+// It never supplies a position, ammo amount, muzzle origin or hit claim.
+export type Shot = { gun: WeaponId; aim: boolean }
+export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER): Shot | undefined {
+  if (!p.alive || p.life !== i.life || phase === 'end' || phase === 'result') return
+  p.yaw = wrap(i.yaw)
+  p.pitch = i.pitch
+  const edge = i.keys & ~p.keys
+  p.draw = Math.max(0, p.draw - i.ms)
+  p.wait = Math.max(-Math.min(17, i.ms), p.wait - i.ms)
+  if (p.reload > 0) {
+    p.reload = Math.max(0, p.reload - i.ms)
+    if (!p.reload) {
+      const l = current(p), count = Math.min(WEAPONS[p.gun].mag - l.mag, l.reserve)
+      l.mag += count
+      l.reserve -= count
+    }
+  }
+  if (i.slot) {
+    const next = p.belt[i.slot as Slot]
+    if (next) equip(p, next.id)
+  }
+  const gun = p.gun, g = WEAPONS[gun]
+  p.aim = !!(i.keys & AIM) && canScope(gun) && !p.draw && !p.reload
+  if (live(phase)) move(p, i, i.ms, map)
+  p.keys = canScope(gun) ? i.keys : i.keys & ~AIM
+  if (!live(phase)) return
+  if (edge & RELOAD) reload(p)
+  const l = current(p)
+  if (l.mag === 0) reload(p)
+  if (p.wait > 0 || p.draw || p.reload || !l.mag) return
+  if (!((g.auto ? i.keys : edge) & FIRE)) return
+  const shot = { gun, aim: p.aim }
+  // Carry a short overrun on a held automatic trigger for frame-independent RPM.
+  p.wait = g.cycle + (g.auto && !(edge & FIRE) ? Math.min(0, p.wait) : 0)
+  if (g.slot >= BOMB) {
+    delete p.belt[g.slot]
+    equip(p, (p.belt[PRIMARY] ?? p.belt[PISTOL])!.id)
+  } else if (gun !== 'knife') {
+    l.mag--
+    if (l.mag === 0) reload(p)
+  }
+  return shot
+}

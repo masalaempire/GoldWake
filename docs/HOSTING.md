@@ -1,0 +1,40 @@
+# Hosting Goldwake
+
+[Quick start](../README.md#run-locally) · [Server architecture](../PROJECTS.md#multiplayer) · [Player guide](PLAYING.md)
+
+For an independent server running both modes, use the [standalone Node build](#dedicated-server). For an offline game on a shared network, see the [LAN instructions](PLAYING.md#local-wi-fi-and-offline-play).
+
+## FPS servers
+
+Build with `npm run build` and start with `npm start`. Run `npm run test:fps` against that server, or set `GAME_URL=http://127.0.0.1:8787` for the local Cloudflare build. The FPS tests create separate private rooms. Cloudflare uses the `ARENAS` binding and v2 migration in `wrangler.jsonc`. Current matches live in memory with a 12-second reconnect window. Race saves and the `SEAS` binding are separate.
+
+The Cloudflare build defaults to the production Beijing host for online FPS rooms. Choose **NEA** when testing your own Worker. Beijing checks both the room and the website origin. Deploying the Worker alone does not update the dedicated host.
+
+To operate a separate regional server, set [the public endpoint and allowed HTTPS origins](../src/arena/beijing.ts) for your deployment. Rebuild both the Cloudflare client and the [dedicated server](../src/server/beijing.ts) with `npm run build:cloudflare` and `node scripts/build.mjs --beijing`. Run `node dist/beijing.cjs` behind your own TLS proxy. Forward `/fps-socket` to the loopback listener, preserving the Origin header and supporting both WebSocket and [relay upgrades](../src/server/beijing-relay.ts). Serve the browser assets through the Worker. See [checks and releases](../PROJECTS.md#checks-and-releases) before updating an active server.
+
+## Cloudflare Workers and Durable Objects
+
+The deployed Worker is `goldwake-seas`. Each invite code selects a separate `GoldwakeRace` Durable Object. The simulation runs at 30 steps per second while people are playing. The server sends nearby movement up to 30 times per second with up to 16 human players, and 15 times per second in busier races. Full rosters arrive three times per second. New clients request compact movement and loot updates. The race uses socket protocol 7. Compact movement updates reuse unchanged race details from the last full roster. The server controls collisions, boarding, crew changes, treasure, damage and scores. Your browser shows recoil, gun smoke and tracers immediately. For firearms the server can check moving targets and hull cover against up to 250 ms of recent positions. Hit markers still wait for confirmation.
+
+Brief connection drops get a 12-second seat reservation. Keep the tab open so it can reconnect. Leaving the race, reloading the page or closing the tab ends your session. The server periodically saves the race and each crew's current orders. When the last person leaves, bots keep racing. To avoid running a full simulation for every unused code, the Worker advances bot-only races based on elapsed time when someone visits or checks the harbor. After long absences, it rolls over complete 40-minute intervals and simulates the remaining interval. A connected player or a player with a reserved seat keeps live play running normally. Practice on the Cloudflare site runs entirely in the browser.
+
+Use Node 22.18 or newer and run these commands from the project folder.
+
+```sh
+npm ci
+npm run check
+npm test
+npm run dev:cloudflare
+```
+
+Open [the local game](http://127.0.0.1:8787/). In a second terminal, use `npm run test:cloudflare` for a three-player test in isolated seas covering crew takeover, replacement helpers and reconnection. Run `npm run test:realtime` locally for the 40- and 50-client checks. Use `npm run test:crews` for full online simulations, `MODE=sail npm run test:crews` for the first encounter and `npm run test:race` for practice simulations. Set `GAME_URL` to the URL of your own deployment to check it. The output distinguishes round-trip ping, input confirmation time and the gap between incoming updates.
+
+To publish your own instance, choose a unique Worker name in [wrangler.jsonc](../wrangler.jsonc), authenticate Wrangler with your Cloudflare account and run `npm run deploy:cloudflare`. This updates the Worker named in that file. The static assets come from `dist/cloudflare`. The Worker handles `/socket`, `/fps-socket`, `/fps-lan`, `/harbor` and `/health`. No custom DNS record is required by this configuration. Deployment credentials are separate from the project.
+
+## Dedicated server
+
+Run `node dist/server.cjs` with Node 22.18 or newer and open [the local harbor](http://127.0.0.1:4173/). The bundled server needs no npm install. To host on a trusted LAN, run `HOST=0.0.0.0 node dist/server.cjs` and use the host's LAN address in place of 127.0.0.1. Use **Invite friends** from that address. For internet hosting, use HTTPS with WebSocket forwarding or set `TLS_KEY_FILE` and `TLS_CERT_FILE`. Set `PORT` if needed. This server runs in-memory Colyseus rooms with up to 50 players per race.
+
+## Building the other targets
+
+After `npm ci`, run `npm run build` for the standalone Node server and its browser assets. With that server running, use `npm run test:net` and `npm run test:load`. The earlier HTTPS and D1 adapter remains under `src/edge` with its migration in `drizzle`. Its local commands are `npm run dev:site` and `npm run test:site`. See `dist/THIRD_PARTY.txt`, `dist/cloudflare/THIRD_PARTY.txt` and the font folders for credits.

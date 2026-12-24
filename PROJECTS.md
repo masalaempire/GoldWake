@@ -1,0 +1,101 @@
+# Goldwake architecture and feature guide
+
+Use the directory containing this file and [package.json](package.json) as the project root. Edit `src/`, `public/`, `scripts/`, and `tests/`. The build regenerates `dist/` and `.site-assets/`. ZIPs and text exports in the parent folder are snapshots.
+
+| Game | Browser entry | Simulation clock |
+| --- | --- | --- |
+| [FPS Arena](#fps-arena) at `/fps/` | [Lobby and game loop](src/arena/client/main.ts) · [HTML](public/fps/index.html) · [CSS](public/fps/arena.css) | [Arena](src/arena/game.ts) · 64 Hz · **milliseconds** |
+| [Pirate Gold Race](#pirate-gold-race) at `/` | [Menu and game loop](src/client/main.ts) · [HTML](public/index.html) · [CSS](public/style.css) | [Match](src/server/match.ts) · 30 Hz · **seconds** |
+
+Both games use TypeScript, Three.js, DOM controls, and esbuild. Each has its own weapons, physics, and network protocol. The race menu saves its query string in `sessionStorage` under `gw:harbor` and navigates to the FPS page. The FPS return link restores the race invitation.
+
+[Run locally](#run-locally) · [Multiplayer](#multiplayer) · [Checks and releases](#checks-and-releases) · [Player guide](docs/PLAYING.md) · [Hosting](docs/HOSTING.md) · [Overview](README.md)
+
+## Run locally
+
+Use Node.js **22.18+**. On a fresh checkout, install the locked dependencies with `npm ci`. The development commands build once and start a server. Rebuild after edits.
+
+| What you need | First terminal | Second terminal |
+| --- | --- | --- |
+| Standalone game, both modes, fully local | `npm run dev` on [4173](http://127.0.0.1:4173/) | `npm run test:fps` for FPS or `npm run test:net` for the race |
+| Local Cloudflare Worker and Durable Objects | `npm run dev:cloudflare` on [8787](http://127.0.0.1:8787/) | `npm run test:cloudflare` for the race or `GAME_URL=http://127.0.0.1:8787 npm run test:fps` for FPS |
+| Older race-only HTTP adapter | `npm run dev:site` on [4180](http://127.0.0.1:4180/) | `npm run test:site` |
+
+**For a quick FPS session**, open [the local arena](http://127.0.0.1:4173/fps/) on the standalone build. Create a private room, copy the invite into a second tab, and join opposite teams. Warm-up has free equipment. Press **G** as host to start with uneven teams. Use [Bomb Defusal](http://127.0.0.1:4173/fps/?game=defusal) to start on Foundry.
+
+**Select NEA for a local Worker room.** The Cloudflare build enables `ARENA_REGIONS` even under local Wrangler. Beijing and Auto can contact the live IP, and the Beijing host only accepts the production website origins.
+
+If Node is available without npm and `node_modules/` is already populated, use `node scripts/build.mjs` followed by `node dist/server.cjs`. Run individual tests with `node --test tests/arena-match.test.ts`.
+
+## FPS Arena
+
+Paths in this table are relative to [src/arena/](src/arena/). Elimination uses Breakwater. Bomb Defusal uses Foundry. Both use human players and share the same simulation.
+
+| Change | Start here | Check under `tests/` |
+| --- | --- | --- |
+| Price, damage, ammo, reload, zoom, equipment | `catalog.ts` owns `WEAPONS`, `GEAR`, and `SHOP`. `shop.ts` calculates offers, charges, trades, and refunds. `client/ui.ts` displays the armory. | `arena-match.test.ts`, `arena-net.ts` |
+| Movement, aiming, combat | `sim.ts` handles slots, movement and fire timing. `aim.ts` handles hit traces and recoil. `utility.ts` handles thrown explosives and smoke. | `arena-physics.test.ts`, `arena-aim.test.ts` |
+| Mode, team rules, scoring, round timers | `catalog.ts` defines modes and constants. In `game.ts`, follow `start`, `begin`, `objective`, `finish`, `advance`, and `sample`. The planted charge is separate from the throwable powder bomb. | `arena-defusal.test.ts`, `arena-match.test.ts` |
+| Map, cover, spawns, bombsites | `map.ts` defines `ArenaMap`, `BREAKWATER`, `FOUNDRY`, and `arenaMap(mode)`. `client/world.ts` and `client/maps/` build the scenes. `client/view.ts` selects the scene. | `arena-maps.test.ts`, `arena-physics.test.ts` |
+| Settings, keybinds, HUD, touch | `client/main.ts` wires the DOM. `client/bindings.ts` and `client/bind-editor.ts` manage saved bindings. `client/controls.ts` translates actions. `client/hud.ts` draws match information. | `arena-bindings.test.ts`, browser controls |
+| Lag, hit registration, reconnects | `client/connection.ts`, `client/prediction.ts`, `host.ts`, `inputs.ts`, `protocol.ts` and [multiplayer routes](#multiplayer) | `arena-direct.test.ts`, `arena-net.ts` |
+
+### Adding a feature
+
+- **Weapon.** Extend `GunId`, `WEAPONS`, and the relevant `SHOP` group in `catalog.ts`. Add the weapon pattern and geometry to `client/arms.ts` for both the held model and armory picture. The `zoom` field drives `canScope`, camera zoom, and touch availability. Check both free warm-up and paid rounds.
+- **Cover.** Define a solid in `map.ts` so movement, shots, line of sight, and grenade bounces agree. Build its visible details in `client/maps/breakwater.ts` or `client/maps/foundry.ts`. Several helpers default to Breakwater, so pass the selected map through new code paths.
+- **Mode.** Follow `ArenaMode` through the lobby, [invite codes and queues](#multiplayer), `Arena`, `Arena.sample`, and `View.setMode`. The current client treats an omitted snapshot mode as Elimination. Check that a copied invite opens the same mode and map for a second player.
+
+### Follow one shot
+
+1. `Controls` sends a sequenced input with a life ID and the time of the remote scene the player saw. `Prediction.apply` runs the same `drive` function as the host for immediate local feedback.
+2. `ArenaHost.message` in [host.ts](src/arena/host.ts) dispatches the input. `Arena.input` checks sequence, life, and elapsed-time budget. It resolves the shot immediately against bounded position history. The host decides hits, damage, and score.
+3. `Arena.advance` runs timers and hazards. `Arena.sample` produces a per-player snapshot. `self` includes private inventory, cash, and the last accepted input number. Remote players get packed poses. The roster is optional.
+4. `Prediction.accept` starts with the host state and replays unacknowledged inputs. Keep sounds, muzzle flashes, and UI notifications out of replay. `SceneClock` controls remote playback while the local camera follows the player's input.
+
+**When adding networked state**, trace [protocol.ts](src/arena/protocol.ts) in both directions. Update the type, producer, and consumer together. Packed poses and the local body use positional tuples, so check `pack`/`unpack` and `encode`/`decode`. Review `FPS_VERSION` for incompatible changes. Preserve per-player visibility and team chat filtering in `ArenaHost`.
+
+## Multiplayer
+
+[scripts/build.mjs](scripts/build.mjs) selects the browser transport at build time. [wrangler.jsonc](wrangler.jsonc) maps the Worker routes, asset directory, and Durable Object bindings. The production entry points are [the main site](https://goldwakeseas.simonlm.one/fps/) and [the Worker site](https://goldwake-seas.baiqi-qian.workers.dev/fps/).
+
+| FPS route | Where the authoritative `ArenaHost` runs | Connection path |
+| --- | --- | --- |
+| Beijing, the online default | [Dedicated Node server](src/server/beijing.ts) | [regions.ts](src/arena/client/regions.ts) opens direct WSS. If opening fails before joining, [connection.ts](src/arena/client/connection.ts) retries the same room via the website. |
+| Beijing via Cloudflare | Same Beijing process and queue | [Worker relay](src/cloudflare/beijing-relay.ts) connects over TLS to nginx. [Server relay](src/server/beijing-relay.ts) feeds the same [room selector](src/server/arena.ts) as direct clients. |
+| Cloudflare rooms, including NEA | `GoldwakeArena` in the `ARENAS` binding | [Worker](src/cloudflare/worker.ts) handles `/fps-socket`. Public matchmaking uses separate queue objects. Active matches live in memory. |
+| Website Local Wi-Fi | Host browser's [Web Worker](src/arena/client/local-worker.ts) | [LocalLink](src/arena/client/local.ts) and [LocalHost](src/arena/client/local-host.ts) use BroadcastChannel for same-profile tabs or WebRTC for peers. `/fps-lan` handles introductions and fallback traffic. |
+| Downloaded LAN package | Host laptop's standalone Node process | [Launcher](scripts/lan/host-lan.cjs) serves the site and `/fps-socket` on one private address. All players use that address. |
+
+**Invites.** Auto probes routes for a new room. Invites and reconnects reuse the assigned room and size. Check `arenaMode`, `withMode`, `roomKey`, `publicRoom`, and `quickRoom` in [catalog.ts](src/arena/catalog.ts) alongside [queue.ts](src/arena/queue.ts). Public `OPEN` requests resolve to a specific room. Keep the region prefix and the mode marker when constructing links. Local codes use a different format.
+
+**Two kinds of relay.** A Beijing relay still runs the game in Beijing. A Local Wi-Fi relay still runs it in the host tab. For LAN jitter, trace [direct.ts](src/arena/client/direct.ts), [inputs.ts](src/arena/inputs.ts), and [lan-log.ts](src/arena/client/lan-log.ts). WebRTC separates reliable game messages from unordered motion. Direct guests can resend overlapping input windows. Sequence checks prevent repeated shots.
+
+**Online connection failures.** A working `/health` confirms HTTP reachability. A game join also needs an accepted WebSocket upgrade, `hello`, and a first frame. Both Beijing routes use [isGameSite](src/arena/beijing.ts) to check exact HTTPS origins. A new hostname can load the page yet get 403 on both routes. See `tests/beijing.test.ts` and `tests/beijing-relay.test.ts`.
+
+## Pirate Gold Race
+
+Paths below are relative to [src/](src/). Start at [client/main.ts](src/client/main.ts). It imports `Fleet` through `./net.ts`. The build replaces that module for each hosted target.
+
+| Target | Browser and server |
+| --- | --- |
+| Cloudflare | `cloudflare/fleet.ts` → `/harbor` for public room selection → `/socket` → `GoldwakeRace` in `cloudflare/worker.ts` using `SEAS`. Invites select a sea directly. Practice runs in the browser. |
+| Standalone | `client/net.ts` → Colyseus `SeaRoom` in `server/room.ts`. `server/index.ts` also mounts the separate FPS WebSocket handler. |
+| Legacy site | `edge/fleet.ts` → HTTP `/race` → `edge/worker.ts` and `edge/lobby.ts` with the SQL schema in [drizzle/](drizzle/). This build omits FPS. |
+
+| Change | Files to follow |
+| --- | --- |
+| Sailing, banking, combat, scoring | `shared/world.ts` holds units and rules. `server/match.ts` owns `Match.input`, `act`, `step`, `bank`, damage, and results. |
+| Crews, bots, practice | `server/crew.ts`, `server/rivals.ts`, `server/sailor.ts`, `server/navigation.ts`, `server/practice.ts` |
+| Firearms and cannons | `shared/firearms.ts`, `shared/ballistics.ts`, `server/firearms.ts`, `shared/gunnery.ts`, `client/art/barrage.ts` |
+| Goldheart, ships, rendering, HUD | `shared/goldheart.ts`, `client/art/`, `client/stage.ts`, `client/voyage.ts`, `client/chart.ts`, `client/hud.ts` |
+| New controls, messages, or replicated fields | `client/input.ts` → `shared/protocol.ts` and `shared/socket.ts` → transport handler → `Match`. Return updates through `server/snapshots.ts`, `shared/wire.ts`, and `client/motion.ts`. |
+
+**Persistence.** The Worker stores race checkpoints under `race-v1`. Check `Match.checkpoint`, `Match.restore`, and `Rivals.checkpoint` when changing saved data. Preserve old saves and map migrations. Keep hidden treasure and other private state out of snapshots. The race socket `VERSION`, saved `mapVersion`, and arena `FPS_VERSION` serve different purposes.
+
+## Checks and releases
+
+- `npm run check` checks the main TypeScript project and Worker separately. `npm test` runs `tests/*.test.ts`. The multiplayer scripts in [package.json](package.json) need their matching servers. `test:cloudflare` exercises the race. `test:fps` uses private FPS rooms.
+- For FPS movement and aiming, run `node --test tests/arena-physics.test.ts tests/arena-aim.test.ts`. For race changes, start with `tests/match.test.ts`, `tests/network.test.ts`, or the corresponding feature tests. Keep load runs on local servers.
+- `npm run build` creates `dist/server.cjs`, `dist/web/`, and `dist/Goldwake-LAN.zip`. `npm run build:cloudflare` creates `dist/cloudflare/`, bundles the browser LAN worker, and rebuilds the standalone ZIP for download. `npm run deploy:cloudflare` publishes the Worker and assets to `goldwake-seas`.
+- **Beijing is a separate release.** For changes to the FPS simulation, catalog, protocol, or dedicated server, also run `node scripts/build.mjs --beijing`. The release artifact is `dist/beijing.cjs`. See [regional hosting](docs/HOSTING.md#fps-servers) for setup. A restart clears active matches. When deploying, check for players, keep a rollback copy, and coordinate the server and browser versions.

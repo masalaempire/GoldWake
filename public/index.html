@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#092632">
+<title>Goldwake · Pirate Gold Race</title>
+<link rel="icon" type="image/svg+xml" href="/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="preload" href="/fonts/pirata-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<canvas id="scene" aria-label="Goldwake 3D ocean" tabindex="-1"></canvas>
+<section id="harbor" aria-label="Harbor">
+  <div class="wash"></div><div class="grain"></div>
+  <header id="utilities">
+    <div class="net"><i></i><span id="network">Connecting…</span></div>
+    <div class="tools">
+      <button id="sound" title="Sound" aria-label="Sound" data-icon="sound"></button>
+      <button id="settings" title="Settings" aria-label="Settings" data-icon="gear"></button>
+      <button id="expand" title="Fullscreen" aria-label="Fullscreen" data-icon="expand"></button>
+    </div>
+  </header>
+  <div class="lobby">
+    <div class="brand">
+      <img src="/crest.svg" class="crest" width="320" height="125" alt="">
+      <h1><span>G</span>oldwake</h1>
+      <div class="subtitle"><i></i>Pirate Gold Race<i></i></div>
+    </div>
+    <form id="signup" autocomplete="off">
+      <label class="handle"><span data-icon="name"></span><input id="name" maxlength="18" aria-label="Pirate name" placeholder="Enter pirate name" spellcheck="false" autocomplete="off"><button id="roll" title="Random name" type="button" aria-label="Random name"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><g transform="rotate(15 12 12)"><rect x="4" y="4" width="16" height="16" rx="3"/><g stroke="none" fill="currentColor"><circle cx="8" cy="8" r="1.45"/><circle cx="16" cy="16" r="1.45"/><circle cx="16" cy="8" r="1.45"/><circle cx="8" cy="16" r="1.45"/><circle cx="12" cy="12" r="1.45"/></g></g></svg></button></label>
+      <button id="create" class="plank gold" type="submit"><span data-icon="ship"></span><b>Create ship</b><span data-icon="enter"></span></button>
+      <button id="join" class="plank" type="button"><span data-icon="crew"></span><b>Join crew</b><span id="crewNum"></span></button>
+      <button id="fpsMode" class="plank" type="button" hidden><span data-icon="sights"></span><b>FPS Mode</b><span data-icon="enter"></span></button>
+      <button id="practice" type="button" class="link"><span data-icon="compass"></span>Practice race</button>
+    </form>
+  </div>
+  <div class="swatches" aria-label="Choose sail color">
+    <button id="prevFlag" data-icon="chevron" aria-label="Previous sail color"></button>
+    <div><span id="flagIcon" data-icon="flag"></span><span id="flagName">Coral</span></div>
+    <button id="nextFlag" data-icon="chevron" aria-label="Next sail color"></button>
+  </div>
+  <footer><button id="help" class="link"><span data-icon="book"></span>How to play</button><button id="invite" class="link"><span data-icon="link"></span>Invite friends</button></footer>
+</section>
+<section id="hud" hidden>
+  <canvas id="guide"></canvas>
+  <button class="status panel" id="shipStatus" title="Crew and standings [Tab]">
+    <div class="ident"><span data-icon="flag" id="crewFlag"></span><b id="shipName"></b><span data-icon="crew"></span><span id="count"></span></div>
+    <div class="meter"><span data-icon="ship"></span><div><i id="hull"></i></div><small id="hpShip"></small></div>
+    <div class="cargo"><span data-icon="chest"></span><span class="cargoLabel">On deck</span><b id="cargo"></b><span id="raceTimer" title="Time left in this race"><span data-icon="timer"></span><time id="timeLeft">40:00</time></span></div>
+  </button>
+  <button class="ledger panel" id="score" title="Upgrades [B]">
+    <div class="bank"><span data-icon="trophy"></span><b id="bank"></b><span id="target"></span></div>
+    <div class="bar"><i id="progress"></i></div>
+    <div class="wallet"><span data-icon="coin"></span><b id="wallet"></b><kbd>B</kbd><span id="shopState">Upgrades</span></div>
+  </button>
+  <div id="log" aria-live="polite"></div>
+  <div id="hint"></div>
+  <div class="playerbar panel">
+    <div class="meter"><span data-icon="health"></span><div><i id="health"></i></div><small id="hp"></small></div>
+    <div id="belt"></div>
+  </div>
+  <div id="toolInfo"></div>
+  <div id="prompt"></div>
+  <div id="station"></div>
+  <div id="corner">
+    <div id="chatLines" role="log" aria-label="Race chat" aria-live="polite"></div>
+    <form id="chatForm" hidden autocomplete="off">
+      <button type="button" id="chatChannel" title="Switch between global and team chat">Global</button>
+      <input id="chatText" type="text" aria-label="Chat message" enterkeyhint="send">
+      <button type="submit">Send</button>
+    </form>
+    <div id="quick">
+      <button id="chatBtn" title="Enter for global chat, T for team chat">Chat</button>
+      <button id="chartBtn"><kbd>M</kbd>Chart</button>
+      <button id="crewBtn"><kbd>C</kbd>Crew</button>
+      <button id="pauseBtn"><kbd>Esc</kbd>Menu</button>
+    </div>
+  </div>
+  <div id="blood"></div>
+  <div id="death" hidden></div>
+</section>
+<dialog id="sheet"><article><button id="close" aria-label="Close" data-icon="cross"></button><h2 id="sheetTitle"></h2><div id="sheetBody"></div></article></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<div id="splash"><img src="/mark.svg" width="67" height="67" alt=""><p>Raising the sails…</p></div>
+<noscript>Goldwake requires JavaScript and WebGL 2.</noscript>
+<script type="module" src="/game.js"></script>
+</body></html>
