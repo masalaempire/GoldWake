@@ -2,6 +2,8 @@
 
 Use the directory containing this file and [package.json](package.json) as the project root. Edit `src/`, `public/`, `scripts/`, and `tests/`. The build regenerates `dist/` and `.site-assets/`. ZIPs and text exports in the parent folder are snapshots.
 
+**Start production changes in [masalaempire/GoldWake](https://github.com/masalaempire/GoldWake).** Commit changes through GitHub or push them from a local checkout. Use [the GitHub release workflow](#github-releases) for the live game. Leave the Cloudflare dashboard editor and manual Wrangler deployments out of routine releases.
+
 | Game | Browser entry | Simulation clock |
 | --- | --- | --- |
 | [FPS Arena](#fps-arena) at `/fps/` | [Lobby and game loop](src/arena/client/main.ts) · [HTML](public/fps/index.html) · [CSS](public/fps/arena.css) | [Arena](src/arena/game.ts) · 64 Hz · **milliseconds** |
@@ -95,7 +97,18 @@ Paths below are relative to [src/](src/). Start at [client/main.ts](src/client/m
 
 ## Checks and releases
 
+### GitHub releases
+
+1. Make changes in the repository and run the relevant checks below. Review the diff before merging or pushing to `main`, the production branch.
+2. Cloudflare Workers Builds is the deployment path from `main` to the existing `goldwake-seas` Worker. The connection belongs under **Settings → Builds** on that Worker. Use the repository root, build with `npm run check && npm test && npm run build:cloudflare`, then deploy with `npx wrangler deploy` only if the build succeeds.
+3. Check the build and active deployment against the GitHub commit. If no build appears, verify the repository connection, branch and build filters before trying another release. A successful push alone does not confirm a live update.
+4. Check [health](https://goldwakeseas.simonlm.one/health), [the harbor](https://goldwakeseas.simonlm.one/) and [FPS Arena](https://goldwakeseas.simonlm.one/fps/). For networking changes, join a separate race and a private NEA arena and confirm both receive game updates.
+
+Keep the Worker name, custom domain, `SEAS` and `ARENAS` bindings, and migration history intact. The Cloudflare build packages the browser clients and LAN download. **The dedicated Beijing server requires a separate manual release** for shared FPS changes. Coordinate incompatible protocol changes before merging to `main`.
+
+### Local checks and builds
+
 - `npm run check` checks the main TypeScript project and Worker separately. `npm test` runs `tests/*.test.ts`. The multiplayer scripts in [package.json](package.json) need their matching servers. `test:cloudflare` exercises the race. `test:fps` uses private FPS rooms.
 - For FPS movement and aiming, run `node --test tests/arena-physics.test.ts tests/arena-aim.test.ts`. For race changes, start with `tests/match.test.ts`, `tests/network.test.ts`, or the corresponding feature tests. Keep load runs on local servers.
-- `npm run build` creates `dist/server.cjs`, `dist/web/`, and `dist/Goldwake-LAN.zip`. `npm run build:cloudflare` creates `dist/cloudflare/`, bundles the browser LAN worker, and rebuilds the standalone ZIP for download. `npm run deploy:cloudflare` publishes the Worker and assets to `goldwake-seas`.
+- `npm run build` creates `dist/server.cjs`, `dist/web/`, and `dist/Goldwake-LAN.zip`. `npm run build:cloudflare` creates `dist/cloudflare/`, bundles the browser LAN worker, and rebuilds the standalone ZIP for download. The local `npm run deploy:cloudflare` command bypasses GitHub and publishes directly to the configured Worker.
 - **Beijing is a separate release.** For changes to the FPS simulation, catalog, protocol, or dedicated server, also run `node scripts/build.mjs --beijing`. The release artifact is `dist/beijing.cjs`. See [regional hosting](docs/HOSTING.md#fps-servers) for setup. A restart clears active matches. When deploying, check for players, keep a rollback copy, and coordinate the server and browser versions.
