@@ -3,7 +3,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type Profile } from '../shared/account.ts'
 
 export const SESSION_SECONDS = 30 * 24 * 60 * 60
-const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const cookieName = (secure: boolean) => secure ? '__Host-gw_session' : 'gw_local_session'
 
 export function sessionCookie(secure: boolean, token = '') {
@@ -18,9 +18,14 @@ export function sessionDigest(request: Request) {
 
 export async function profile(db: D1Database, session?: string, now = Date.now()) {
   if (!session) return null
-  return db.prepare(`SELECT username, kills, deaths, assists, headshots, coins
+  const row = await db.prepare(`SELECT username, kills, deaths, assists, headshots, coins,
+    EXISTS (SELECT 1 FROM account_owner WHERE account_id = accounts.id) AS owner
     FROM accounts JOIN sessions ON accounts.id = sessions.account_id
-    WHERE digest = ? AND expires_at > ?`).bind(session, now).first<Profile>()
+    WHERE digest = ? AND expires_at > ?`).bind(session, now).first<Profile & { owner: number }>()
+  if (!row) return null
+  const { owner, ...user } = row
+  if (owner === 1) user.admin = true
+  return user
 }
 
 // This operation runs in a dedicated Durable Object, outside the game loop.
@@ -46,7 +51,7 @@ export class AccountError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
-function readName(value: unknown) {
+export function readName(value: unknown) {
   const name = typeof value === 'string' ? value.normalize('NFKC').trim() : ''
   if (!/^[\p{L}\p{N}_-]{3,18}$/u.test(name)) throw new AccountError(400, USERNAME_HINT)
   return name
@@ -76,6 +81,18 @@ async function limit(db: D1Database, ip: string, name: string, register: boolean
 }
 
 type Credentials = { id: string; username_key: string; password_hash: string }
+
+export async function checkOwnerPassword(db: D1Database, derive: Derive, session: string, ip: string, value: unknown) {
+  const owner = await db.prepare(`SELECT a.id, a.username_key, a.password_hash FROM sessions s
+    JOIN account_owner o ON o.account_id = s.account_id JOIN accounts a ON a.id = o.account_id
+    WHERE s.digest = ? AND s.expires_at > ?`).bind(session, Date.now()).first<Credentials>()
+  if (!owner) throw new AccountError(403, 'Access denied.')
+  const password = readPassword(value)
+  await limit(db, ip, 'admin:' + owner.username_key, false, Date.now())
+  if (!await matches(derive, password, owner.password_hash)) throw new AccountError(401, 'Incorrect password.')
+  return owner.id
+}
+
 export type Action = 'register' | 'login' | 'password'
 export async function signIn(db: D1Database, derive: Derive, action: Action, body: Record<string, unknown>,
     ip: string, session?: string, now = Date.now()) {

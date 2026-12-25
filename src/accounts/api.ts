@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
 import { bridgeReady, playTicket, readReport, recordKill } from './progress.ts'
+import { manageAccount } from './admin.ts'
 
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, {
   status,
@@ -55,6 +56,9 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
     if (req.method !== 'POST' || !path.startsWith('/api/account/')) throw new AccountError(404, 'Unknown route.')
     const action = path.slice('/api/account/'.length)
     const body = object(await readBody(req))
+    const ip = req.headers.get('CF-Connecting-IP') ?? 'local'
+    if (action.startsWith('admin/'))
+      return json(await manageAccount(db, derive, session, ip, action.slice('admin/'.length), body))
     if (action === 'logout') {
       if (session) await db.prepare('DELETE FROM sessions WHERE digest = ?').bind(session).run()
       return json({ profile: null, beijing }, 200, sessionCookie(secure))
@@ -66,7 +70,7 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
     }
     if (action !== 'login' && action !== 'register' && action !== 'password')
       throw new AccountError(404, 'Unknown route.')
-    const result = await signIn(db, derive, action, body, req.headers.get('CF-Connecting-IP') ?? 'local', session)
+    const result = await signIn(db, derive, action, body, ip, session)
     return json({ profile: result.profile, beijing }, 200, sessionCookie(secure, result.token))
   } catch (e) {
     if (e instanceof AccountError) return json({ error: e.message }, e.status)

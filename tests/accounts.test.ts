@@ -16,7 +16,8 @@ import type { ArenaKill } from '../src/arena/progress.ts'
 // starting a Worker. tests/account-net.ts also runs against Wrangler.
 function database() {
   const sql = new DatabaseSync(':memory:')
-  sql.exec(readFileSync(new URL('../migrations/0001_accounts.sql', import.meta.url), 'utf8'))
+  for (const name of ['0001_accounts.sql', '0002_account_admin.sql'])
+    sql.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   function prepare(query: string) {
     const statement = sql.prepare(query)
     let args: (SQLInputValue | Record<string, SQLInputValue>)[] = []
@@ -26,6 +27,7 @@ function database() {
         return this
       },
       first() { return statement.get(...args as SQLInputValue[]) ?? null },
+      all() { return { results: statement.all(...args as SQLInputValue[]) } },
       run() { return { results: statement.all(...args as SQLInputValue[]) } },
     }
   }
@@ -205,5 +207,120 @@ test('Beijing validates short-lived tickets and signed reports and can retry a l
   await call('logout', {}, user)
   assert.equal(await bridge.record({ ...kill, id: crypto.randomUUID() }), 0)
   assert.equal(sql.prepare('SELECT kills FROM accounts').get()?.kills, 1)
+  sql.close()
+})
+
+async function managed() {
+  const { db, sql } = database(), call = client(db)
+  const make = async (username: string) => cookie(await call('register', { username, password, admin: true }))
+  const owner = await make('Gull'), player = await make('Marlin')
+  const grant = () => sql.exec(`INSERT INTO account_owner (slot, account_id)
+    SELECT 1, id FROM accounts WHERE username_key = 'gull'`)
+  const unlock = async () => {
+    const response = await call('admin/unlock', { password }, owner)
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  return { db, sql, call, make, owner, player, grant, unlock }
+}
+
+test('ownership requires the one pinned ID, never a username, guest alias or registration field', async () => {
+  const { db, sql, call, make, owner, player, grant, unlock } = await managed()
+  assert.equal((await profile(db, session(owner)))?.admin, undefined)
+  assert.equal((await call('admin/unlock', { password }, owner)).status, 403)
+  grant()
+  assert.throws(() => sql.exec("INSERT INTO account_owner SELECT 2, id FROM accounts WHERE username = 'Marlin'"))
+  assert.equal((await profile(db, session(owner)))?.admin, true)
+  assert.equal((await profile(db, session(player)))?.admin, undefined)
+  for (const token of ['', player]) {
+    const response = await call('admin/unlock', { password, username: 'Gull', admin: true }, token)
+    assert.equal(response.status, 403)
+  }
+  assert.equal((await call('admin/unlock', { password: password + '?' }, owner)).status, 401)
+  const { proof, target } = await unlock()
+  assert.equal(target.profile.username, 'Gull')
+  assert.deepEqual(Object.keys(target.profile).sort(), ['assists','coins','deaths','headshots','kills','username'])
+  assert.equal(sql.prepare('SELECT proof_digest FROM admin_grants').get()?.proof_digest === proof, false)
+  const forged = { username: 'Gull', version: target.version, proof, admin: true, values: { coins: 9000 } }
+  for (const token of ['', player]) {
+    assert.equal((await call('admin/lookup', forged, token)).status, 403)
+    assert.equal((await call('admin/save', forged, token)).status, 403)
+    assert.equal((await call('admin/lock', forged, token)).status, 403)
+  }
+  assert.equal((await call('admin/save', forged, owner, 'https://example.org')).status, 403)
+  assert.equal((await call('admin/save', forged, owner, '')).status, 403)
+  sql.exec("UPDATE accounts SET username = 'First', username_key = 'first' WHERE username_key = 'gull'")
+  assert.equal((await profile(db, session(owner)))?.admin, true)
+  const copy = await make('Gull')
+  assert.equal((await call('admin/unlock', { password }, copy)).status, 403)
+  sql.exec('DELETE FROM account_owner')
+  assert.equal((await call('admin/lookup', forged, owner)).status, 403)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM admin_grants').get()?.n, 0)
+  sql.close()
+})
+
+test('unlocks are short-lived, session-specific and revoked by closing, changing password or signing out', async () => {
+  const { sql, call, owner, grant, unlock } = await managed()
+  grant()
+  const second = cookie(await call('login', { username: 'Gull', password }))
+  const first = await unlock()
+  const lookup = (proof: string, token = owner) => call('admin/lookup', { username: 'Marlin', proof }, token)
+  assert.equal(first.validFor, 300000)
+  assert.equal((await lookup(first.proof, second)).status, 403)
+  assert.equal((await lookup('0'.repeat(64))).status, 403)
+  assert.equal((await lookup(first.proof)).status, 200)
+  const next = await unlock()
+  assert.equal((await lookup(first.proof)).status, 403)
+  assert.equal((await call('admin/lock', { proof: next.proof }, owner)).status, 200)
+  assert.equal((await lookup(next.proof)).status, 403)
+  const timeout = await unlock()
+  sql.exec('UPDATE admin_grants SET expires_at = 1')
+  assert.equal((await lookup(timeout.proof)).status, 403)
+  const passwordGrant = await unlock()
+  const rotated = cookie(await call('password', { password, newPassword: password + '2' }, owner))
+  assert.equal((await lookup(passwordGrant.proof)).status, 403)
+  assert.equal((await lookup(passwordGrant.proof, rotated)).status, 403)
+  const { proof } = await (await call('admin/unlock', { password: password + '2' }, rotated)).json()
+  assert.equal((await lookup(proof, rotated)).status, 200)
+  await call('logout', {}, rotated)
+  assert.equal((await lookup(proof, rotated)).status, 403)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM admin_grants').get()?.n, 0)
+  sql.close()
+})
+
+test('owner edits self and other players, with atomic history, validation and stale-match protection', async () => {
+  const { db, sql, call, owner, player, grant, unlock } = await managed()
+  grant()
+  const { proof, target } = await unlock()
+  const lookup = (username: string) => call('admin/lookup', { proof, username }, owner)
+  const save = (username: string, version: string, values: object) => call('admin/save', { proof, username, version, values }, owner)
+  const initial = { kills: 0, deaths: 0, assists: 0, headshots: 0, coins: 0 }
+  const updated = { kills: 8, deaths: 4, assists: 2, headshots: 5, coins: 42 }
+  assert.equal((await lookup('Unknown')).status, 404)
+  assert.equal((await save('Gull', target.version, { ...initial, coins: 250 })).status, 200)
+  assert.equal((await profile(db, session(owner)))?.coins, 250)
+  const other = await (await lookup('MARLIN')).json()
+  assert.equal(other.profile.username, 'Marlin')
+  assert.equal(other.history.length, 0)
+  assert.equal((await save('Marlin', target.version, updated)).status, 409)
+  for (const bad of [initial, { coins: 1 }, { ...updated, admin: true }, { ...updated, kills: -1 },
+    { ...updated, assists: 0.5 }, { ...updated, coins: '40' }, { ...updated, coins: 2**31 },
+    { ...updated, headshots: 9 }, { ...updated, password_hash: 'bad' }])
+    assert.equal((await save('Marlin', other.version, bad)).status, 400)
+  const change = await save('marlin', other.version, updated)
+  assert.equal(change.status, 200)
+  const saved = await change.json()
+  assert.deepEqual(saved.profile, { username: 'Marlin', ...updated })
+  assert.deepEqual(saved.history[0].previous, initial)
+  assert.deepEqual(saved.history[0].updated, updated)
+  assert.equal((await save('marlin', other.version, updated)).status, 409)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM arena_kills').get()?.n, 0)
+  await recordKill(db, { id: crypto.randomUUID(), mode: 'elimination', killer: session(player), headshot: true })
+  assert.equal((await save('marlin', saved.version, { ...updated, coins: 1 })).status, 409)
+  assert.deepEqual({ ...await profile(db, session(player)) }, {
+    username: 'Marlin', ...updated, coins: 42 + COINS_PER_KILL, kills: 9, headshots: 6,
+  })
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM account_edits').get()?.n, 2)
+  assert.equal((await profile(db, session(player)))?.admin, undefined)
   sql.close()
 })

@@ -1,5 +1,6 @@
 import { COINS_PER_KILL, MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type AccountState } from '../shared/account.ts'
 import { icon } from './icons.ts'
+import { adminPanel } from './admin.ts'
 
 type Page = 'login' | 'register' | 'profile' | 'password'
 const count = (n: number) => n.toLocaleString('en-US')
@@ -15,7 +16,7 @@ async function request<T>(action = '', body?: object): Promise<T> {
       ...(action && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
     }).catch(() => { throw Error(unavailable) })
     const data = await res.json().catch(() => { throw Error(unavailable) })
-    if (!res.ok) throw Error(data.error ?? unavailable)
+    if (!res.ok) throw Object.assign(Error(data.error ?? unavailable), { status: res.status })
     return data
   } finally { clearTimeout(timer) }
 }
@@ -64,10 +65,34 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
   const submit = get<HTMLButtonElement>('accountSubmit')
   let page: Page = 'login', state: AccountState = { profile: null, beijing: false }
   let busy = false, version = 0, failed = false
+  let admin: ReturnType<typeof adminPanel> | undefined
   const text = (id: string, s: string) => { get(id).textContent = s }
 
+  function leaveAdmin() {
+    if (!admin) return
+    admin.dispose()
+    admin = undefined
+  }
+  const manage = document.createElement('button')
+  manage.id = 'openAdmin'
+  manage.innerHTML = icon('gear') + 'Admin panel' + icon('chevron')
+  manage.onclick = () => {
+    if (!state.profile?.admin || admin) return
+    get('career').hidden = true
+    text('accountKicker', 'Goldwake · Owner')
+    text('accountTitle', 'Admin panel')
+    status.textContent = ''
+    admin = adminPanel(dialog, state.profile.username, request, () => {
+      show('profile')
+      manage.focus()
+      void refresh()
+    }, () => void refresh())
+  }
   function display() {
     const user = state.profile
+    if (user?.admin) {
+      if (!manage.isConnected) get('career').querySelector('.accountActions')!.before(manage)
+    } else manage.remove()
     text('accountLabel', user?.username ?? 'Sign in')
     button.classList.toggle('signedIn', !!user)
     get('accountBalance').hidden = !user
@@ -96,6 +121,7 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     }))
   }
   function show(which: Page) {
+    leaveAdmin()
     page = which
     const profile = page === 'profile', register = page === 'register', changing = page === 'password'
     const title = profile ? state.profile!.username : changing ? 'Change password' : register ? 'Create account' : 'Sign in'
@@ -127,7 +153,8 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     state = data
     failed = false
     display()
-    if (dialog.open && !busy && previous !== state.profile?.username) show(state.profile ? 'profile' : 'login')
+    if (dialog.open && !busy && (previous !== state.profile?.username || (admin && !state.profile?.admin)))
+      show(state.profile ? 'profile' : 'login')
     if (status.textContent === unavailable) status.textContent = ''
     onChange?.(state)
   }
@@ -176,13 +203,19 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     if (!state.profile) name.focus()
     void refresh()
   }
-  get('accountClose').onclick = () => dialog.close()
+  function closeDialog() {
+    leaveAdmin()
+    dialog.close()
+  }
+  get('accountClose').onclick = closeDialog
+  dialog.oncancel = () => leaveAdmin()
   dialog.addEventListener('click', e => {
     if (e.target !== dialog) return
     const box = dialog.getBoundingClientRect()
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) dialog.close()
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeDialog()
   })
-  dialog.onclose = () => form.reset()
+  dialog.onclose = () => { if (!dialog.open) { leaveAdmin(); form.reset() } }
+  window.addEventListener('pagehide', () => { if (admin) closeDialog() })
   get('accountSwitch').onclick = () => show(page === 'password' ? 'profile' : page === 'register' ? 'login' : 'register')
   get('changePassword').onclick = () => show('password')
   get('signOut').onclick = () => void change('logout')

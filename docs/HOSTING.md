@@ -47,6 +47,20 @@ To publish your own instance, choose a unique Worker name in [wrangler.jsonc](..
 
 **Public repository.** Commit the schema in `migrations/` and review the staged changes with `git diff --cached`. Keep account exports, passwords and hashes, private keys, session material and real player records outside the repository. Review all changes to code that can run in the production Worker before merging to `main`.
 
+### Account owner
+
+The [admin migration](../migrations/0002_account_admin.sql) starts with an empty `account_owner` table. Assign the single slot to the verified, existing account ID with direct database access. Never put a real owner ID, username or password in a migration. Existing installations keep their assignment across deployments. Removing the owner row revokes all its unlocks. Deleting and recreating a username never transfers ownership.
+
+To test on a separate local database, run `npm run dev:cloudflare`, register a disposable account named `TestOwner`, then run the following from another terminal. Use a regular second account to check denials.
+
+```sh
+npx wrangler d1 execute goldwake-accounts --local --command="INSERT INTO account_owner(slot,account_id) SELECT 1,id FROM accounts WHERE username_key='testowner'"
+```
+
+Refresh the lobby, open the owner profile, select **Admin panel** and enter the current password. The five-minute proof is private to the panel and tied to the login session. Closing the panel discards it. The Worker checks the active session, proof and current owner on protected reads and writes.
+
+Use **My account** or enter the exact account username and select **Find**. Set, add or remove coins and edit kills, deaths, assists and headshots. **Review changes** shows the old and new totals. **Save changes** records the edit and applies it in a single database statement. If a match or another editor changed the totals in the meantime, reload that player and review again. **Recent edits** shows the last five corrections. Match gold, gameplay receipts, passwords and account permissions are outside the editor.
+
 ## Dedicated server
 
 Run `node dist/server.cjs` with Node 22.18 or newer and open [the local harbor](http://127.0.0.1:4173/). The bundled server needs no npm install. To host on a trusted LAN, run `HOST=0.0.0.0 node dist/server.cjs` and use the host's LAN address in place of 127.0.0.1. Use **Invite friends** from that address. For internet hosting, use HTTPS with WebSocket forwarding or set `TLS_KEY_FILE` and `TLS_CERT_FILE`. Set `PORT` if needed. This server runs in-memory Colyseus rooms with up to 50 players per race.
