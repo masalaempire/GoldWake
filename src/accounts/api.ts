@@ -1,0 +1,76 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
+import { bridgeReady, playTicket, readReport, recordKill } from './progress.ts'
+
+const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, {
+  status,
+  headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+    ...(cookie && { 'Set-Cookie': cookie }) },
+})
+
+async function readBody(req: Request) {
+  const reader = req.body?.getReader()
+  if (!reader || req.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json')
+    throw new AccountError(415, 'Expected JSON.')
+  const decoder = new TextDecoder()
+  let size = 0, text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    size += value.byteLength
+    if (size > 4096) {
+      await reader.cancel()
+      throw new AccountError(413, 'Request too large.')
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+function object(text: string): Record<string, unknown> {
+  let body
+  try { body = JSON.parse(text) } catch { /* invalid */ }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AccountError(400, 'Invalid request.')
+  return body
+}
+
+export async function accountApi(req: Request, db: D1Database, derive: Derive, secret?: string) {
+  const url = new URL(req.url), secure = url.protocol === 'https:', path = url.pathname
+  const origin = req.headers.get('Origin')
+  try {
+    if (!secure && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      throw new AccountError(403, 'Use HTTPS to access accounts.')
+    if (path === '/api/arena/kill') {
+      // The dedicated server signs the exact body. Browser sessions cannot submit kills.
+      if (!bridgeReady(secret) || req.method !== 'POST' || origin) throw new AccountError(403, 'Forbidden.')
+      const kill = readReport(secret, await readBody(req), req.headers.get('X-Goldwake-Signature') ?? '')
+      if (!kill) throw new AccountError(403, 'Forbidden.')
+      return json({ coins: await recordKill(db, kill) })
+    }
+    if ((origin && origin !== url.origin) || (req.method === 'POST' && !origin) ||
+        req.headers.get('Sec-Fetch-Site') === 'cross-site') throw new AccountError(403, 'Wrong origin.')
+    const session = sessionDigest(req), beijing = bridgeReady(secret)
+    if (path === '/api/account' && req.method === 'GET') {
+      // A stale profile read from another tab must not clear a newer login.
+      return json({ profile: await profile(db, session), beijing })
+    }
+    if (req.method !== 'POST' || !path.startsWith('/api/account/')) throw new AccountError(404, 'Unknown route.')
+    const action = path.slice('/api/account/'.length)
+    const body = object(await readBody(req))
+    if (action === 'logout') {
+      if (session) await db.prepare('DELETE FROM sessions WHERE digest = ?').bind(session).run()
+      return json({ profile: null, beijing }, 200, sessionCookie(secure))
+    }
+    if (action === 'ticket') {
+      if (!beijing) throw new AccountError(503, 'Beijing progress is unavailable.')
+      if (!session || !await profile(db, session)) throw new AccountError(401, 'Please sign in again.')
+      return json({ ticket: playTicket(secret, session) })
+    }
+    if (action !== 'login' && action !== 'register' && action !== 'password')
+      throw new AccountError(404, 'Unknown route.')
+    const result = await signIn(db, derive, action, body, req.headers.get('CF-Connecting-IP') ?? 'local', session)
+    return json({ profile: result.profile, beijing }, 200, sessionCookie(secure, result.token))
+  } catch (e) {
+    if (e instanceof AccountError) return json({ error: e.message }, e.status)
+    // Driver errors can contain SQL parameters. Keep them out of responses and logs.
+    return json({ error: 'Accounts are temporarily unavailable. You can still play as a guest.' }, 503)
+  }
+}

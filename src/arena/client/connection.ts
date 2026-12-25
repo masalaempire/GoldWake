@@ -10,7 +10,7 @@ import type { Rules } from '../rules.ts'
 
 declare const ARENA_REGIONS: boolean
 export const cloud = ARENA_REGIONS
-type Selection = { mode?: ArenaMode; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string; rules?: Rules }
+type Selection = { mode?: ArenaMode; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string; rules?: Rules; ticket?: string }
 
 export function invite(code: string, size: Size) {
   const u = new URL('/fps/', location.href)
@@ -29,6 +29,7 @@ export class Connection {
   ping = 0
   id = 0
   connected = false
+  tracking = false
   url = ''
   room = ''
   hosting = false
@@ -68,6 +69,8 @@ export class Connection {
   onStatus: (text: string, error: boolean) => void = () => {}
   onFrame: (msg: Snapshot, reset: boolean) => void = () => {}
   onEffect: (msg: Effect) => void = () => {}
+  onCredit: (coins: number) => void = () => {}
+  playTicket?: () => Promise<string | undefined>
   onError: (message: string) => void = () => {}
   private ws?: GameSocket
   private attempt?: AbortController
@@ -101,6 +104,7 @@ export class Connection {
     this.ws = undefined
     this.resume = ''
     this.connected = false
+    this.tracking = false
     this.id = this.lost = this.ping = 0
     this.sent.clear()
     this.hitTimes = []
@@ -139,7 +143,9 @@ export class Connection {
     code ||= withMode(candidate('P'), mode)
     this.room = code
     this.url = invite(code, size)
-    this.attach({ ...params, code }, socket)
+    const ticket = cloud && beijingRoom(code) ? await this.playTicket?.() : undefined
+    if (attempt.signal.aborted) { socket?.close(); return }
+    this.attach({ ...params, code, ticket }, socket)
   }
   private attach(params: Selection, initial?: WebSocket, retry = 0) {
     const { name, side, code, size } = params
@@ -250,10 +256,12 @@ export class Connection {
         if (beijingRoom(m.room) !== beijingRoom(code) || northeastRoom(m.room) !== northeastRoom(code))
           return fail('Server region changed. Rejoin the original room.')
         params.code = m.room
+        delete params.ticket
         this.room = m.room
         this.url = invite(m.room, size)
         this.id = m.id
         this.resume = m.resume
+        this.tracking = !!m.tracking
         if (ws instanceof LocalLink && m.fastInputs) ws.enableInputs()
         this.lanLog?.add('Game joined')
         this.connected = true
@@ -262,6 +270,7 @@ export class Connection {
         return
       }
       if (m.t === 'ping') { this.send({ t: 'pong', nonce: m.nonce }); return }
+      if (m.t === 'credit') { if (this.tracking) this.onCredit(m.coins); return }
       if (m.t === 'frame') {
         // A fresh motion packet can beat the reliable roster over Wi-Fi.
         if (!this.connected || (first && !m.roster)) return
@@ -295,6 +304,7 @@ export class Connection {
       joined = true
       this.received = performance.now()
       ws.send(JSON.stringify({ t: 'join', v: FPS_VERSION, name, side, resume: this.resume,
+        ticket: this.resume ? undefined : params.ticket,
         rules: this.resume ? undefined : params.rules }))
     }
     if (ws.readyState === 1) hello()

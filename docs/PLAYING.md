@@ -97,6 +97,16 @@ Try Balanced or Low graphics if FPS is low. For consistently high ping, compare 
 
 In Local Wi-Fi and Private, choose up to five players per side. Use **Esc → Switch team** during warm-up. Once both sides have players, the host can press **G** or select **Start game** in the menu, including for 1v2 and 2v3. A full room starts automatically. Warm-up has free weapons, targets and respawns. The first buy phase resets gear and scores.
 
+### Accounts and coins
+
+On the Cloudflare game site, select **Sign in → Create account** in the harbor or arena. Pick a username (3–18 letters, numbers, underscores or hyphens) and a unique password (12–128 characters). Keep it safe. There is no email or forgotten-password reset. You can still play as a guest.
+
+Your lobby name is what other players see. You can change it freely. Your signed-in account keeps the stats. To check them, select your username or coin balance in the top bar. The profile shows kills, deaths, K/D, assists, headshots and headshot percentage. K/D displays a dash before your first kill or death and ∞ while you have kills with no deaths.
+
+Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, including private rooms with the mode's default settings. Kills against guests count. Warm-up, custom rules, self-kills, two players on the same account, Pirate Gold Race, local Wi-Fi and offline games earn no stats or coins. Check the arena menu for **Stats on** or **Stats off**. Account coins stay with you between matches. Buying equipment uses separate match gold.
+
+Your profile has **Change password** and **Sign out** controls. Changing your password requires the current one and signs out other devices. Sign out on shared computers. The main domain and the Worker address share the accounts database, but you sign in separately on each site.
+
 ### Custom lobbies
 
 Select **Private** or **Local Wi-Fi** and open **Lobby settings**. Leave the local code blank to host. During warm-up the host can also press **Esc** or tap the gear to change the lobby. Each change respawns everyone and resets warm-up scores. Guests can review the rules in the same menu. Once play starts, the rules stay locked until warm-up.

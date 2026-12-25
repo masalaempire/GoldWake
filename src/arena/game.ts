@@ -50,6 +50,7 @@ export class Arena {
   board = initial()
   players = new Map<number, Player>()
   events: Effect[] = []
+  onElimination?: (killer: number, victim: number, headshot: boolean, helper?: number) => void
   hazards: Throwable[] = []
   history = new History()
   revision = 0
@@ -320,6 +321,9 @@ export class Arena {
       if (this.board.phase === 'live') reward(assist, 150)
     }
     this.events.push({ t: 'kill', killer: entry(p), victim: entry(q), gun, head, assist: assist && entry(assist) })
+    // Decide eligibility before a round-winning shot can advance the phase.
+    if (this.board.phase === 'live' && !this.rules && p !== q)
+      this.onElimination?.(p.score.id, q.score.id, head, assist?.score.id)
     if (this.board.phase === 'warmup') q.respawn = this.now + 1800
   }
   private clearUse() {

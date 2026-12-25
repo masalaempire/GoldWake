@@ -5,9 +5,10 @@ import { arenaMode, beijingRoom, isSize, localRoom, quickRoom, roomKey } from '.
 import { fill, type Filling } from '../arena/queue.ts'
 import { BEIJING_UPGRADE, isGameSite } from '../arena/beijing.ts'
 import { attachRelay } from './beijing-relay.ts'
+import type { Progress } from '../arena/progress.ts'
 
 export const arenaRequest = (req: IncomingMessage) => req.url?.split('?')[0] === '/fps-socket'
-export function attachArena(server: Server, region: 'local' | 'beijing' = 'local') {
+export function attachArena(server: Server, region: 'local' | 'beijing' = 'local', progress?: Progress) {
   const beijing = region === 'beijing'
   const rooms = new Map<string, ArenaHost>()
   const publicRooms = new Map<string, Filling>()
@@ -40,7 +41,7 @@ export function attachArena(server: Server, region: 'local' | 'beijing' = 'local
       }
       const key = roomKey(code, size)
       if (localRoom(code) && !rooms.has(key) && url.searchParams.get('create') !== '1') return
-      const host = rooms.get(key) ?? new ArenaHost(size, code, () => rooms.delete(key))
+      const host = rooms.get(key) ?? new ArenaHost(size, code, () => rooms.delete(key), beijing ? progress : undefined)
       rooms.set(key, host)
       return host
     }

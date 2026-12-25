@@ -8,6 +8,7 @@
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fps/arena.css">
+<link rel="stylesheet" href="/account.css">
 </head>
 <body>
 <canvas id="world" tabindex="-1" aria-label="Breakwater first-person arena"></canvas>
@@ -15,6 +16,7 @@
   <header>
     <a class="brand" id="harbor" href="/"><span data-icon="chevron"></span><img src="/mark.svg" alt="">Goldwake</a>
     <div class="tools">
+      <button id="account" aria-haspopup="dialog" hidden></button>
       <button id="browse"><span data-icon="rifle"></span>Armory</button>
       <button id="prefs" aria-label="Settings" title="Settings"><span data-icon="gear"></span></button>
       <button id="display" aria-label="Fullscreen" title="Fullscreen"><span data-icon="expand"></span></button>
@@ -62,6 +64,7 @@
   <div class="mapTitle"><span data-icon="pin"></span><span id="mapLabel">Breakwater</span></div>
 </section>
 <section id="hud" aria-label="Arena" hidden>
+  <div id="coinCredit" role="status" hidden><span data-icon="coin"></span><span id="coinAmount"></span></div>
   <div id="haze" hidden></div>
   <div id="optic" hidden></div>
   <div id="hurt"></div><div id="bearing" hidden><i></i></div>

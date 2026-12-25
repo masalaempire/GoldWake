@@ -7,7 +7,7 @@ import type { Rules } from './rules.ts'
 
 export const FPS_VERSION = 3
 export type Order =
-  | { t: 'join'; v: number; name: string; resume?: string; side?: number; rules?: Rules }
+  | { t: 'join'; v: number; name: string; resume?: string; side?: number; rules?: Rules; ticket?: string }
   | { t: 'configure'; rules: Rules }
   | { t: 'input'; i: Input }
   | InputPacket
@@ -65,7 +65,8 @@ export type Snapshot = Board & {
   t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
 }
 export type Update = Snapshot | Effect
-  | { t: 'hello'; id: number; resume: string; size: number; resumed: boolean; room: string; fastInputs?: boolean }
+  | { t: 'hello'; id: number; resume: string; size: number; resumed: boolean; room: string; fastInputs?: boolean; tracking?: boolean }
+  | { t: 'credit'; coins: number }
   | { t: 'ping'; nonce: number }
   | { t: 'error'; message: string; fatal?: boolean; full?: boolean }
 

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { arenaRequest, attachArena } from './arena.ts'
 import { FPS_VERSION } from '../arena/protocol.ts'
+import { beijingProgress } from './beijing-progress.ts'
 
 // Only the FPS host runs here. nginx terminates TLS and the Cloudflare site
 // continues to serve pages, assets, LAN introductions and other regions.
@@ -12,5 +13,5 @@ const server = createServer((req, res) => {
 server.on('upgrade', (req, socket) => {
   if (!arenaRequest(req)) socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
 })
-attachArena(server, 'beijing')
+attachArena(server, 'beijing', beijingProgress(process.env.ARENA_SECRET))
 server.listen(4174, '127.0.0.1')

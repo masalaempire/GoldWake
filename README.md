@@ -21,6 +21,8 @@ Sail to Goldheart, hunt for buried chests and carry them back to your ship. Riva
 
 Join a public match from **1v1 to 5v5**, create a private room or play over local Wi-Fi. The arena is for human players. In a private room, press **I** to copy an invite and **G** to start once both sides have a player.
 
+On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill.
+
 | Mode | Default map | Standard rules |
 | --- | --- | --- |
 | [Elimination](https://goldwakeseas.simonlm.one/fps/) | Breakwater | One life per round. Win five rounds to take the match. |
@@ -51,6 +53,7 @@ This repository includes the browser clients, game simulations, multiplayer serv
 | --- | --- |
 | Pirate Gold Race | [Client and 3D art](src/client/) · [Shared rules](src/shared/) · [Match simulation](src/server/match.ts) |
 | FPS Arena | [Client and maps](src/arena/client/) · [Simulation](src/arena/game.ts) · [Match host](src/arena/host.ts) |
+| Player accounts | [Account menu](src/client/account.ts) · [Authentication and progress](src/accounts/) · [D1 setup](docs/HOSTING.md#player-accounts) |
 | Multiplayer | [Node server](src/server/index.ts) · [Dedicated FPS server](src/server/beijing.ts) · [Cloudflare Worker and Durable Objects](src/cloudflare/worker.ts) |
 | Packaging | [Build script](scripts/build.mjs) · [LAN launcher](scripts/lan/) · [Legacy HTTP adapter](src/edge/) |
 

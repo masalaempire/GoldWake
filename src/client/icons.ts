@@ -1,5 +1,6 @@
 // Single family of hand-drawn, 24-unit nautical interface marks.
 const paths:Record<string,string>={
+ account:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 7 0 0 1 16 0v1Z"/>',
  sights:'<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
  timer:'<circle cx="12" cy="12" r="9.2"/><path d="M12 6.4V12l3.9 2.9"/>',
  shot:'<circle cx="12" cy="8" r="4"/><circle cx="7.6" cy="16" r="4"/><circle cx="16.4" cy="16" r="4"/><path d="M2 21h20M11 7l1-1M6 15l1-1M15 15l1-1"/>',

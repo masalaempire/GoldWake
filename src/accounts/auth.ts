@@ -1,0 +1,128 @@
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import type { D1Database } from '@cloudflare/workers-types'
+import { MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type Profile } from '../shared/account.ts'
+
+export const SESSION_SECONDS = 30 * 24 * 60 * 60
+const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+const cookieName = (secure: boolean) => secure ? '__Host-gw_session' : 'gw_local_session'
+
+export function sessionCookie(secure: boolean, token = '') {
+  return cookieName(secure) + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+    (token ? SESSION_SECONDS : 0) + (secure ? '; Secure' : '')
+}
+export function sessionDigest(request: Request) {
+  const prefix = cookieName(new URL(request.url).protocol === 'https:') + '='
+  const raw = request.headers.get('Cookie')?.split(';').map(s => s.trim()).find(s => s.startsWith(prefix))?.slice(prefix.length)
+  return raw && /^[0-9a-f]{64}$/.test(raw) ? digest(raw) : undefined
+}
+
+export async function profile(db: D1Database, session?: string, now = Date.now()) {
+  if (!session) return null
+  return db.prepare(`SELECT username, kills, deaths, assists, headshots, coins
+    FROM accounts JOIN sessions ON accounts.id = sessions.account_id
+    WHERE digest = ? AND expires_at > ?`).bind(session, now).first<Profile>()
+}
+
+// This operation runs in a dedicated Durable Object, outside the game loop.
+export function scrypt(password: string, salt: string) {
+  return scryptSync(password, salt, 32, { N: 16384, r: 8, p: 5 }).toString('hex')
+}
+export type Derive = (password: string, salt: string) => Promise<string>
+
+async function passwordHash(derive: Derive, password: string) {
+  const salt = randomBytes(16).toString('hex')
+  return 's1$' + salt + '$' + await derive(password, salt)
+}
+async function matches(derive: Derive, password: string, hash?: string) {
+  const [version, salt, expected] = hash?.split('$') ?? []
+  // Do the same expensive work for an unknown account.
+  const value = await derive(password, salt || randomBytes(16).toString('hex'))
+  return version === 's1' && expected?.length === value.length &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(value))
+}
+
+export class AccountError extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+function readName(value: unknown) {
+  const name = typeof value === 'string' ? value.normalize('NFKC').trim() : ''
+  if (!/^[\p{L}\p{N}_-]{3,18}$/u.test(name)) throw new AccountError(400, USERNAME_HINT)
+  return name
+}
+function readPassword(value: unknown) {
+  const length = typeof value === 'string' ? Array.from(value).length : 0
+  if (typeof value !== 'string' || length < MIN_PASSWORD || length > MAX_PASSWORD)
+    throw new AccountError(400, `Use a password with ${MIN_PASSWORD}–${MAX_PASSWORD} characters.`)
+  return value
+}
+
+// Use shared, indexed counters across isolates. Expired buckets and sessions
+// are pruned on the next credentials request. No plaintext IPs are stored.
+async function limit(db: D1Database, ip: string, name: string, register: boolean, now: number) {
+  const bump = (key: string) => db.prepare(`
+    INSERT INTO auth_limits (bucket, attempts, expires_at) VALUES (?, 1, ?)
+    ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1
+    RETURNING attempts
+  `).bind(digest(key), now + 300000)
+  const [, , address, target] = await db.batch<{ attempts: number }>([
+    db.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').bind(now),
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+    bump('ip:' + ip), bump(register ? 'signup:' + ip : 'user:' + name),
+  ])
+  if (address.results[0].attempts > 40 || target.results[0].attempts > 10)
+    throw new AccountError(429, 'Too many attempts. Try again in five minutes.')
+}
+
+type Credentials = { id: string; username_key: string; password_hash: string }
+export type Action = 'register' | 'login' | 'password'
+export async function signIn(db: D1Database, derive: Derive, action: Action, body: Record<string, unknown>,
+    ip: string, session?: string, now = Date.now()) {
+  const changing = action === 'password', register = action === 'register'
+  const password = readPassword(body.password)
+  const username = changing ? '' : readName(body.username)
+  const old = changing ? await db.prepare(`
+    SELECT id, username_key, password_hash FROM accounts JOIN sessions ON accounts.id = sessions.account_id
+    WHERE digest = ? AND expires_at > ?`).bind(session ?? '', now).first<Credentials>() : null
+  if (changing && !old) throw new AccountError(401, 'Sign in again to change your password.')
+  const key = old?.username_key ?? username.toLowerCase()
+  await limit(db, ip, key, register, now)
+
+  const statements = []
+  let id: string, hash: string
+  if (register) {
+    id = crypto.randomUUID()
+    hash = await passwordHash(derive, password)
+    statements.push(db.prepare(`INSERT INTO accounts (id, username, username_key, password_hash, created_at)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(username_key) DO NOTHING`).bind(id, username, key, hash, now))
+  } else {
+    const saved = old ?? await db.prepare('SELECT id, username_key, password_hash FROM accounts WHERE username_key = ?')
+      .bind(key).first<Credentials>()
+    const correct = await matches(derive, password, saved?.password_hash)
+    if (!saved || !correct) throw new AccountError(401, changing ? 'Incorrect current password.' : 'Incorrect username or password.')
+    id = saved.id
+    hash = saved.password_hash
+    if (changing) {
+      hash = await passwordHash(derive, readPassword(body.newPassword))
+      statements.push(db.prepare(`UPDATE accounts SET password_hash = ? WHERE id = ? AND password_hash = ?
+        AND EXISTS (SELECT 1 FROM sessions WHERE digest = ? AND account_id = ? AND expires_at > ?)`)
+        .bind(hash, id, saved.password_hash, session, id, now))
+      statements.push(db.prepare(`DELETE FROM sessions WHERE account_id = ?
+        AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND password_hash = ?)`).bind(id, id, hash))
+    }
+  }
+
+  // Guard against a concurrent signup or password change. A failed check
+  // must never issue a session or displace an existing login.
+  const token = randomBytes(32).toString('hex'), next = digest(token)
+  statements.push(db.prepare(`INSERT INTO sessions (digest, account_id, expires_at)
+    SELECT ?, id, ? FROM accounts WHERE id = ? AND password_hash = ?`)
+    .bind(next, now + SESSION_SECONDS * 1000, id, hash))
+  if (session && !changing) statements.push(db.prepare(`DELETE FROM sessions WHERE digest = ?
+    AND EXISTS (SELECT 1 FROM sessions WHERE digest = ?)`).bind(session, next))
+  await db.batch(statements)
+  const user = await profile(db, next, now)
+  if (!user) throw new AccountError(409, register ? 'That username is taken.' : 'Account changed. Please sign in again.')
+  return { token, profile: user }
+}

@@ -1,0 +1,127 @@
+// Two real sessions, a real local Worker and its D1 database. Never create
+// test accounts or enter a matchmaking queue on a deployed game.
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import { WebSocket } from 'ws'
+import { candidate } from '../src/cloudflare/routes.ts'
+import { decode, FPS_VERSION, type Order, type Snapshot, type Update } from '../src/arena/protocol.ts'
+import { FIRE } from '../src/arena/sim.ts'
+import { TICK } from '../src/arena/catalog.ts'
+import { COINS_PER_KILL, type AccountState } from '../src/shared/account.ts'
+
+const base = new URL(process.env.GAME_URL ?? 'http://127.0.0.1:8787')
+assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Run the accounts test on local Wrangler only')
+const room = candidate('N')
+
+async function until(done: () => unknown, message: string, timeout = 5000) {
+  const end = Date.now() + timeout
+  while (!done()) {
+    if (Date.now() > end) throw Error('Timed out waiting for ' + message)
+    await wait(10)
+  }
+}
+
+class Player {
+  username = 'gw_' + randomBytes(5).toString('hex')
+  password = randomBytes(20).toString('hex')
+  cookie = ''
+  ws?: WebSocket
+  frame?: Snapshot
+  hello?: Extract<Update, { t: 'hello' }>
+  credits: number[] = []
+  seq = 0
+
+  async account(action = '') {
+    const res = await fetch(base.origin + '/api/account' + (action ? '/' + action : ''), {
+      redirect: 'error', method: action ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Origin: base.origin, Cookie: this.cookie },
+      body: action ? JSON.stringify(action === 'logout' ? {} : { username: this.username, password: this.password }) : undefined,
+    })
+    assert.equal(res.status, 200, 'account ' + action)
+    const cookie = res.headers.get('Set-Cookie')
+    if (cookie) {
+      assert.match(cookie, /HttpOnly/)
+      this.cookie = cookie.split(';')[0]
+    }
+    return (await res.json() as AccountState).profile
+  }
+  send(msg: Order) { this.ws!.send(JSON.stringify(msg)) }
+  async join(resume?: string) {
+    const url = new URL('/fps-socket?room=' + room + '&size=5', base)
+    url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.frame = this.hello = undefined
+    const ws = this.ws = new WebSocket(url, { origin: base.origin, headers: { Cookie: this.cookie } })
+    // Two identical display names must still earn credit independently.
+    ws.on('open', () => this.send({ t: 'join', v: FPS_VERSION, name: 'Same name', resume }))
+    ws.on('message', raw => {
+      const msg = decode(raw.toString())
+      if (msg.t === 'ping') this.send({ t: 'pong', nonce: msg.nonce })
+      if (msg.t === 'frame') this.frame = msg
+      if (msg.t === 'hello') this.hello = msg
+      if (msg.t === 'credit') this.credits.push(msg.coins)
+      if (msg.t === 'error') assert.fail(msg.message)
+    })
+    await until(() => this.frame && this.hello?.tracking, 'signed-in join')
+  }
+  input(x: number, keys = 0, yaw = 0) {
+    const { at, self } = this.frame!
+    this.send({ t: 'input', i: { n: ++this.seq, life: self.body.life, x, f: 0, keys,
+      yaw, pitch: 0, slot: 0, seen: at, ms: TICK } })
+  }
+}
+
+const a = new Player(), b = new Player()
+async function duel() {
+  const players = [a,b]
+  for (let i = 0; i < 140 && players.some(p => p.frame!.self.body.x < 8.95); i++) {
+    for (const p of players) p.input(p.frame!.self.body.x < 8.95 ? 1 : 0)
+    await wait(16)
+  }
+  for (let i = 0; i < 12; i++) {
+    for (const p of players) p.input(0)
+    await wait(16)
+  }
+  const from = a.frame!.self.body, to = b.frame!.self.body
+  assert.ok(from.x > 8.5 && to.x > 8.5)
+  a.input(0, FIRE, Math.atan2(to.x - from.x, from.z - to.z))
+  await until(() => !b.frame!.self.body.alive, 'lethal hit')
+}
+try {
+  assert.equal(await a.account(), null)
+  const before = await a.account('register')
+  assert.equal(before?.coins, 0)
+  await b.account('register')
+  await a.join()
+  await b.join()
+  await duel()
+  assert.equal(a.frame?.phase, 'warmup')
+  assert.deepEqual(await a.account(), before)
+  assert.equal((await b.account())?.deaths, 0)
+  a.send({ t: 'start' })
+  await until(() => a.frame?.phase === 'buy', 'buy phase')
+  const first = b.hello!
+  b.ws!.close(4010)
+  await until(() => b.ws!.readyState === WebSocket.CLOSED, 'disconnect')
+  await b.join(first.resume)
+  assert.equal(b.hello?.resumed, true)
+  assert.equal(b.hello?.id, first.id)
+  await until(() => a.frame?.phase === 'live', 'live round', 17000)
+  await duel()
+  await until(() => a.frame?.phase === 'result' && a.credits.length > 0, 'round result and committed reward')
+  assert.deepEqual(a.credits, [COINS_PER_KILL])
+  assert.deepEqual(b.credits, [])
+  assert.equal(a.frame?.self.cash, 3900)
+  const after = await a.account()
+  assert.deepEqual(after, { username: a.username, kills: 1, deaths: 0, assists: 0, headshots: 1, coins: COINS_PER_KILL })
+  assert.deepEqual(await b.account(), { username: b.username, kills: 0, deaths: 1, assists: 0, headshots: 0, coins: 0 })
+  await a.account('logout')
+  assert.equal(await a.account(), null)
+  assert.deepEqual(await a.account('login'), after)
+  console.log('Account registration, warm-up exclusion, private FPS, reconnect, private coin credit and saved stats passed.')
+} finally {
+  for (const p of [a,b]) {
+    if (p.ws?.readyState === 1) { p.send({ t: 'leave' }); p.ws.close(1000) }
+    if (p.cookie) await p.account('logout')
+  }
+}

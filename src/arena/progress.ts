@@ -1,0 +1,25 @@
+import type { ArenaMode } from './catalog.ts'
+
+// Only a trusted online host installs a writer. Participants are opaque session
+// digests, never browser-supplied account IDs, names or stat totals.
+export type ArenaKill = {
+  id: string
+  mode: ArenaMode
+  killer?: string
+  victim?: string
+  helper?: string
+  headshot: boolean
+}
+export type Progress = {
+  ticket?: (value: string) => string | undefined
+  record: (kill: ArenaKill) => Promise<number>
+}
+
+// Keep the original event ID even if a response was lost after commit.
+export async function retryWrite(write: () => Promise<number>) {
+  for (const delay of [0, 350, 1500]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+    try { return await write() } catch { /* a slow database must not stall the round */ }
+  }
+  throw Error('Arena progress unavailable')
+}

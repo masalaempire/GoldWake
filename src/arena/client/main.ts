@@ -1,5 +1,6 @@
 import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
+import { accountMenu, coinsLabel } from '../../client/account.ts'
 import { SIZES, arenaMode, beijingRoom, northeastRoom, mapName, teamName, withMode, isSize, localCode, localRoom, publicRoom, readLocalCode, roomKey, type ArenaMode, type Side, type Size } from '../catalog.ts'
 import type { Snapshot } from '../protocol.ts'
 import { defaults, formatRounds, halftime, sameRules, type Rules } from '../rules.ts'
@@ -15,6 +16,8 @@ import { Replay } from './replay.ts'
 import { $, Armory, hide, icons, lineup, seconds, text, toast } from './ui.ts'
 import { View } from './view.ts'
 
+declare const ARENA_REGIONS: boolean
+
 function start() {
   icons()
   const sound = new ArenaSound(), net = new Connection()
@@ -27,6 +30,7 @@ function start() {
   const action = $<HTMLButtonElement>('play'), side = $<HTMLSelectElement>('side')
   const hostIP = $<HTMLInputElement>('hostIP')
   const pin = $<HTMLInputElement>('localCode'), region = $<HTMLSelectElement>('region')
+  let regionSelected = false, coinTimer = 0, recentCoins = 0
   region.value = 'BJ'
   const link = $<HTMLInputElement>('link'), say = $<HTMLInputElement>('say')
   const playerName = localStorage.getItem('gw:name') || 'Finch ' + Math.floor(100 + 900 * Math.random())
@@ -60,6 +64,20 @@ function start() {
     }
   })
   const check = $<HTMLButtonElement>('checkLAN')
+  const account = ARENA_REGIONS ? accountMenu(state => {
+    if (joining || frame) return
+    if (!regionSelected && state.profile && !state.beijing) region.value = 'NEA'
+    if (!$('matchHint').classList.contains('error')) updateLobby()
+  }) : undefined
+  net.playTicket = account?.playTicket
+  net.onCredit = coins => {
+    if (!frame) return
+    recentCoins += coins
+    text('coinAmount', '+' + coinsLabel(recentCoins))
+    hide('coinCredit', false)
+    clearTimeout(coinTimer)
+    coinTimer = window.setTimeout(() => { recentCoins = 0; hide('coinCredit', true) }, 2300)
+  }
   let lanHint = ''
   check.onclick = async () => {
     check.disabled = true
@@ -118,10 +136,17 @@ function start() {
       : 'Tabs connect locally. Other devices try Wi-Fi first, then Relay. Keep the host tab open.') : 'Connect to the same server on your Wi-Fi.') :
       !open ? '1–' + (invited ? size : 5) + ' per side. The host can start with uneven teams.' :
       'Warm up for free while ' + (size === 1 ? 'your opponent joins.' : 'both teams fill.'))
+    if (account?.user && !local) {
+      if (draft && !sameRules(draft, defaults(matchMode))) text('matchHint', 'Custom rules · Stats and coins are off.')
+      else if (!account.beijing && (invited ? beijingRoom(code) : region.value === 'BJ'))
+        text('matchHint', 'Beijing progress is offline. Choose NEA to save stats and coins.')
+      else if (open) text('matchHint', 'Stats and coins count after warm-up.')
+    }
     for (const b of document.querySelectorAll<HTMLElement>('[data-size]')) b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size))
     for (const b of document.querySelectorAll<HTMLElement>('[data-code]')) b.setAttribute('aria-pressed', String(b.dataset.code === code))
   }
   pin.oninput = updateLobby
+  region.onchange = () => { regionSelected = true; updateLobby() }
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]'))
     b.onclick = () => {
       matchMode = b.dataset.mode as ArenaMode
@@ -201,7 +226,8 @@ function start() {
     link.value = net.url
     const group = lineup(net.roster)
     const host = frame.host === net.id
-    text('roomInfo', net.route + (net.local ? ' · ' + net.pin : '') + (!net.inviteReady ? ' · Invites offline' : ''))
+    const tracking = account?.user ? net.local || !net.tracking || frame.rules ? ' · Stats off' : ' · Stats on' : ''
+    text('roomInfo', net.route + (net.local ? ' · ' + net.pin : '') + (!net.inviteReady ? ' · Invites offline' : '') + tracking)
     $<HTMLButtonElement>('copy').disabled = net.local && !net.inviteReady
     text('onTeam', teamName(frame.mode ?? 'elimination', frame.self.body.side) + (host ? ' · Host' : '') + ' · ' + group.format)
     hide('swap', frame.phase !== 'warmup')
@@ -309,6 +335,10 @@ function start() {
     frame = undefined
     show('')
     net.leave()
+    clearTimeout(coinTimer)
+    recentCoins = 0
+    hide('coinCredit', true)
+    void account?.refresh()
     replay.reset()
     view.clear()
     hud.reset()
@@ -316,6 +346,7 @@ function start() {
     hide('front', false)
     hide('lost', true)
     action.disabled = false
+    $<HTMLButtonElement>('account').disabled = false
     entry.inert = false
     history.replaceState(null, '', '/fps/')
     invited = false
@@ -421,6 +452,7 @@ function start() {
     sound.unlock()
     entry.inert = true
     action.disabled = true
+    $<HTMLButtonElement>('account').disabled = true
     ctl.paused = false
     ctl.lock()
     hud.inputSize = capacity
@@ -476,6 +508,8 @@ function start() {
       ctl.active = true
       hide('cancelJoin', true)
       hide('front', true); hide('hud', false)
+      if (account?.user && !net.local && !net.tracking) toast('Playing as a guest. Stats and coins are off for this game.')
+      else if (net.tracking && f.rules) toast('Custom rules · Stats and coins are off.')
       history.replaceState(null, '', net.url)
     }
     if (reconnect && net.relayed) toast('Using Relay. Open ' + (touch ? 'Menu' : 'Esc') + ' → Show LAN log for details.')

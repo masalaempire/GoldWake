@@ -11,9 +11,26 @@ import { arenaMode, beijingRoom, isSize, localRoom, northeastRoom, quickRoom, ro
 import { Introductions } from '../arena/introductions.ts'
 import { fill, type Filling } from '../arena/queue.ts'
 import { ArenaHost } from '../arena/host.ts'
+import { retryWrite } from '../arena/progress.ts'
+import { accountApi } from '../accounts/api.ts'
+import { profile, scrypt, sessionDigest } from '../accounts/auth.ts'
+import { recordKill } from '../accounts/progress.ts'
 import { relayBeijing } from './beijing-relay.ts'
 
-type Env = { SEAS: DurableObjectNamespace<GoldwakeRace>; ARENAS: DurableObjectNamespace<GoldwakeArena>; ASSETS: Fetcher }
+type Env = {
+  SEAS: DurableObjectNamespace<GoldwakeRace>
+  ARENAS: DurableObjectNamespace<GoldwakeArena>
+  PASSWORDS: DurableObjectNamespace<GoldwakePasswords>
+  ACCOUNTS: D1Database
+  ARENA_SECRET?: string
+  ASSETS: Fetcher
+}
+
+// Isolate the memory-hard password work from the 64 Hz hosts and the
+// front-door Worker's CPU budget. This object keeps no credentials.
+export class GoldwakePasswords extends DurableObject<Env> {
+  derive(password: string, salt: string) { return scrypt(password, salt) }
+}
 type Ticket = { id: number; resume: string }
 type Session = Ticket & {
   stream?: CompactStream
@@ -57,6 +74,9 @@ function race(env: Env, id: string, country?: string) {
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/api/'))
+      return accountApi(request, env.ACCOUNTS, (password, salt) =>
+        env.PASSWORDS.get(env.PASSWORDS.newUniqueId()).derive(password, salt), env.ARENA_SECRET)
     if (url.pathname === '/health')
       return Response.json({
         game: 'Goldwake',
@@ -132,7 +152,7 @@ export class GoldwakeArena extends DurableObject<Env> {
       return picked.code
     })
   }
-  fetch(req: Request) {
+  async fetch(req: Request) {
     const url = new URL(req.url)
     if (url.pathname === '/fps-lan') {
       const [client, server] = Object.values(new WebSocketPair())
@@ -150,8 +170,16 @@ export class GoldwakeArena extends DurableObject<Env> {
     const params = url.searchParams
     const size = Number(params.get('size')), code = params.get('room') ?? ''
     if (!isSize(size) || !roomKey(code, size)) return new Response('Invalid arena', { status: 400 })
+    const session = req.headers.get('Origin') === url.origin ? sessionDigest(req) : undefined
+    const signedIn = session && await profile(this.env.ACCOUNTS, session).catch(() => null)
     const [client, server] = Object.values(new WebSocketPair())
-    const host = this.host ??= new ArenaHost(size, code, () => { this.host = undefined })
+    const host = this.host ??= new ArenaHost(size, code, () => { this.host = undefined }, {
+      record: kill => {
+        const task = retryWrite(() => recordKill(this.env.ACCOUNTS, kill))
+        this.ctx.waitUntil(task)
+        return task
+      },
+    })
     server.accept()
     server.addEventListener('message', event => host.message(server, event.data))
     server.addEventListener('close', event => {
@@ -159,7 +187,7 @@ export class GoldwakeArena extends DurableObject<Env> {
       if (server.readyState === 2) server.close(1000, 'Closed')
     })
     server.addEventListener('error', () => host.close(server))
-    host.open(server)
+    host.open(server, signedIn ? session : undefined)
     return new Response(null, { status: 101, webSocket: client })
   }
 }

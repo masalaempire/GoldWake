@@ -9,10 +9,12 @@ import {Controls,el,html,label,isTouch} from './input.ts'
 import type {Sheet} from './input.ts'
 import {colorCss,icon} from './icons.ts'
 import {Sound} from './sound.ts'
+import {accountMenu} from './account.ts'
 import {cleanName} from '../shared/protocol.ts'
 import {CRESTS,SHIPS,TARGET,RACE_DURATION,atBase,clamp,raceClock,raceSecondsLeft,upgrades,upgradeCost,sailSpeed} from '../shared/world.ts'
 import type {Ship} from '../shared/world.ts'
 declare const ARENA_ENABLED: boolean
+declare const ACCOUNTS_ENABLED: boolean
 
 const gear = {
   swim:{icon:'water', stat:(_s:Ship,t:number)=>(3.85*(1+.18*t)).toFixed(1)+' m/s',label:'Personal swim speed'},
@@ -28,6 +30,7 @@ function start(){
   const chat=new Chat(ctl,net)
   view.onFootstep=(deck,volume)=>sound.play(deck?'plank':'walk',volume)
   const modal=el<HTMLDialogElement>('sheet'),handle=el<HTMLInputElement>('name')
+  if(ACCOUNTS_ENABLED)accountMenu()
   const settings=()=>'<div class="settings">'+
     '<label>Sound effects<button class="small" id="soundToggle">'+(sound.enabled?'On':'Off')+'</button></label>'+
     '<label>Look sensitivity<input id="aim" type="range" min=".3" max="2.6" step=".1" value="'+ctl.sensitivity+'"></label>'+

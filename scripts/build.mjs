@@ -37,7 +37,7 @@ for(const [font,w] of fonts){
   copyFileSync('node_modules/@fontsource/'+font+'/LICENSE',web+'/fonts/'+font+'-LICENSE.txt')
 }
 builds.push(await build({...opts,entryPoints:['src/client/main.ts'],outfile:web+'/game.js',
-  define:{ARENA_ENABLED:String(!edge)},
+  define:{ARENA_ENABLED:String(!edge),ACCOUNTS_ENABLED:String(durable)},
   plugins:(edge||durable)?[{name:'managed-host',setup(ctx){ctx.onResolve({filter:/^\.\/net\.ts$/},()=>({path:path.resolve(durable?'src/cloudflare/fleet.ts':'src/edge/fleet.ts')}))}}]:[],
   platform:'browser',format:'esm',target:['chrome110','firefox115','safari16.4'],minify:true}))
 if(!edge)builds.push(await build({...opts,entryPoints:['src/arena/client/main.ts'],outfile:web+'/fps/arena.js',
@@ -71,6 +71,7 @@ if(durable){
     '/*','  X-Content-Type-Options: nosniff','  Referrer-Policy: no-referrer','  X-Robots-Tag: noindex',
     '/fonts/*','  Cache-Control: public, max-age=2592000, immutable',
     '/game.js','  Cache-Control: no-cache',
+    '/account.css','  Cache-Control: no-cache',
     '/fps/*','  Cache-Control: no-cache',
     '/','  Cache-Control: no-cache',''
   ].join('\n'))

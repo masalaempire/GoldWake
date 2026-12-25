@@ -6,8 +6,21 @@ dist/
 *.key
 *.pem
 .env*
+*.env
 .wrangler/
 .dev.vars*
+# Keep local account databases and exports out of the public repository.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.sql
+*.sql.gz
+!migrations/*.sql
+!drizzle/*.sql
 .openai/
 HANDOFF.md
 /scripts/beijing/

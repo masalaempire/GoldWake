@@ -8,17 +8,26 @@
   "assets": {
     "directory": "./dist/cloudflare",
     "binding": "ASSETS",
-    "run_worker_first": ["/socket", "/health", "/harbor", "/fps-socket", "/fps-lan"]
+    "run_worker_first": ["/socket", "/health", "/harbor", "/fps-socket", "/fps-lan", "/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "ACCOUNTS",
+      "database_name": "goldwake-accounts",
+      "database_id": "0eb6f127-b02e-45be-939e-dc2c25127dad"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "SEAS", "class_name": "GoldwakeRace" },
-      { "name": "ARENAS", "class_name": "GoldwakeArena" }
+      { "name": "ARENAS", "class_name": "GoldwakeArena" },
+      { "name": "PASSWORDS", "class_name": "GoldwakePasswords" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GoldwakeRace"] },
-    { "tag": "v2", "new_sqlite_classes": ["GoldwakeArena"] }
+    { "tag": "v2", "new_sqlite_classes": ["GoldwakeArena"] },
+    { "tag": "v3", "new_sqlite_classes": ["GoldwakePasswords"] }
   ],
   "observability": { "enabled": false }
 }

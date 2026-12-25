@@ -1,7 +1,8 @@
 import { Arena } from './game.ts'
 import { readInputs } from './inputs.ts'
 import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
-import { TICK, arenaMode, publicRoom, type Size } from './catalog.ts'
+import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
+import type { Progress } from './progress.ts'
 
 export interface Peer {
   readyState: number
@@ -14,6 +15,7 @@ export interface Peer {
 type Connection = {
   id: number; token: string; seen: number; credit: number; updated: number
   ping: number; nonce: number; revision: number
+  session?: string
 }
 export const GRACE_MS = 12000
 
@@ -24,25 +26,47 @@ export class ArenaHost {
   game: Arena
   private peers = new Map<Peer, Connection>()
   private grace = new Map<string, { id: number; expire: number }>()
+  private sessions = new Map<number, string>()
+  private progress?: Progress
   private serial = 0
   private last = 0
   private next = 0
   private timer?: ReturnType<typeof setTimeout>
   private onEmpty: () => void
   private room: string
-  constructor(size: Size, room: string, onEmpty = () => {}) {
+  constructor(size: Size, room: string, onEmpty = () => {}, progress?: Progress) {
     this.game = new Arena(size, !publicRoom(room), arenaMode(room))
     this.room = room
     this.onEmpty = onEmpty
+    if (progress && !localRoom(room)) {
+      this.progress = progress
+      this.game.onElimination = (killer, victim, headshot, helper) => {
+        void this.saveKill(progress, killer, victim, headshot, helper)
+      }
+    }
+  }
+  private async saveKill(progress: Progress, id: number, target: number, headshot: boolean, assist?: number) {
+    const killer = this.sessions.get(id), victim = this.sessions.get(target)
+    const helper = assist ? this.sessions.get(assist) : undefined
+    if (!killer && !victim && !helper) return
+    try {
+      const coins = await progress.record({ id: crypto.randomUUID(), mode: this.game.mode, killer, victim, helper, headshot })
+      if (coins && killer) for (const [peer, seat] of this.peers)
+        if (seat.id === id) this.send(peer, { t: 'credit', coins })
+    } catch {
+      for (const [peer, seat] of this.peers)
+        if (this.sessions.has(seat.id) && (seat.id === id || seat.id === target || seat.id === assist))
+          this.refuse(peer, 'Could not confirm this elimination in your account.')
+    }
   }
   get count() { return this.peers.size }
   get seats() {
     return this.game.board.phase === 'end' ? this.game.size * 2 : this.game.players.size
   }
-  open(ws: Peer) {
+  open(ws: Peer, session?: string) {
     const now = Date.now()
     if (this.count >= 24) return ws.close(4004, 'Arena busy')
-    this.peers.set(ws, { id: 0, token: '', seen: now, credit: 150, updated: now, ping: 0, nonce: 0, revision: -1 })
+    this.peers.set(ws, { id: 0, token: '', seen: now, credit: 150, updated: now, ping: 0, nonce: 0, revision: -1, session })
     if (this.timer === undefined) {
       this.last = now
       this.next = now + TICK
@@ -87,11 +111,14 @@ export class ArenaHost {
       const err = this.game.join(id, m.name, m.side, m.rules)
       if (err) return this.refuse(ws, err, true, this.game.players.size >= this.game.size * 2)
       c.id = id
+      // A reconnect keeps the original seat's identity, even across routes.
+      const session = c.session ?? (typeof m.ticket === 'string' ? this.progress?.ticket?.(m.ticket) : undefined)
+      if (session && this.progress) this.sessions.set(id, session)
     } else this.game.online(c.id, true)
     this.game.inputRoute(c.id, ws.direct === true)
     c.token = crypto.randomUUID()
     this.send(ws, { t: 'hello', id: c.id, resume: c.token, size: this.game.size, resumed, room: this.room,
-      ...(ws.direct && { fastInputs: true }) })
+      ...(ws.direct && { fastInputs: true }), ...(this.sessions.has(c.id) && { tracking: true }) })
     this.ping(ws, c, now)
     this.send(ws, this.game.sample()(c.id, true))
   }
@@ -175,8 +202,10 @@ export class ArenaHost {
     if (!c) return
     this.peers.delete(ws)
     if (!c.id) return
-    if (intentional) this.game.remove(c.id)
-    else {
+    if (intentional) {
+      this.sessions.delete(c.id)
+      this.game.remove(c.id)
+    } else {
       this.game.online(c.id, false)
       this.grace.set(c.token, { id: c.id, expire: Date.now() + GRACE_MS })
     }
@@ -197,6 +226,7 @@ export class ArenaHost {
     for (const [token, s] of this.grace) {
       if (s.expire > now) continue
       g.remove(s.id)
+      this.sessions.delete(s.id)
       this.grace.delete(token)
     }
     if (!this.count && !this.grace.size) {

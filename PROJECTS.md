@@ -20,7 +20,7 @@ Use Node.js **22.18+**. On a fresh checkout, install the locked dependencies wit
 | What you need | First terminal | Second terminal |
 | --- | --- | --- |
 | Standalone game, both modes, fully local | `npm run dev` on [4173](http://127.0.0.1:4173/) | `npm run test:fps` for FPS or `npm run test:net` for the race |
-| Local Cloudflare Worker and Durable Objects | `npm run dev:cloudflare` on [8787](http://127.0.0.1:8787/) | `npm run test:cloudflare` for the race or `GAME_URL=http://127.0.0.1:8787 npm run test:fps` for FPS |
+| Local Cloudflare Worker, Durable Objects and D1 | `npm run dev:cloudflare` on [8787](http://127.0.0.1:8787/) | `npm run test:accounts` for signed-in FPS, `npm run test:cloudflare` for the race or `GAME_URL=http://127.0.0.1:8787 npm run test:fps` for guests |
 | Older race-only HTTP adapter | `npm run dev:site` on [4180](http://127.0.0.1:4180/) | `npm run test:site` |
 
 **For a quick FPS session**, open [the local arena](http://127.0.0.1:4173/fps/) on the standalone build. Create a private room, copy the invite into a second tab, and join opposite teams. Warm-up has free equipment. Press **G** as host to start with uneven teams. Use [Bomb Defusal](http://127.0.0.1:4173/fps/?game=defusal) to start on Foundry.
@@ -38,6 +38,7 @@ Paths in this table are relative to [src/arena/](src/arena/). Elimination defaul
 | Price, damage, ammo, reload, zoom, equipment | `catalog.ts` owns `WEAPONS`, `GEAR`, and `SHOP`. `shop.ts` calculates offers, charges, trades, and refunds. `client/ui.ts` displays the armory. | `arena-match.test.ts`, `arena-net.ts` |
 | Movement, aiming, combat | `sim.ts` handles slots, movement and fire timing. `recoil.ts` drives automatic weapon climb and drift. `aim.ts` handles hit traces and Long rifle hip-fire spread. `utility.ts` handles thrown explosives and smoke. | `arena-physics.test.ts`, `arena-aim.test.ts`, `arena-spread.test.ts` |
 | Mode, team rules, scoring, round timers | `catalog.ts` defines modes and constants. In `game.ts`, follow `start`, `begin`, `objective`, `finish`, `advance`, and `sample`. The planted charge is separate from the throwable powder bomb. | `arena-defusal.test.ts`, `arena-match.test.ts` |
+| Accounts, career stats and coins | [Shared menu](src/client/account.ts), [account API](src/accounts/api.ts), [auth](src/accounts/auth.ts) and [D1 migration](migrations/0001_accounts.sql). Follow `Arena.damage` → `ArenaHost.saveKill` → [recordKill](src/accounts/progress.ts). | `accounts.test.ts`, `arena-progress.test.ts`, `account-net.ts` |
 | Map, cover, spawns, bombsites | `map.ts` defines `ArenaMap`, `BREAKWATER`, `FOUNDRY`, and `arenaMap(mode, map)`. `client/world.ts` and `client/maps/` build the scenes. `client/view.ts` selects the scene. | `arena-maps.test.ts`, `arena-physics.test.ts` |
 | Private and local rules | `rules.ts` validates a complete selection. `game.ts` accepts it from the creator on join or the host during warm-up. Follow `client/lobby-settings.ts`, `client/prediction.ts`, `sim.ts`, and `shop.ts` for editing, prediction and enforcement. | `arena-custom.test.ts`, `arena-net.ts` |
 | Round replay and match MVP | `game.ts` selects the round play and freezes the MVP. `client/replay.ts` retains recent public frames and the plant, independently of hit rewind. `client/view.ts` renders the recorded view and `client/hud.ts` shows the awards. | `arena-replay.test.ts`, `arena-custom.test.ts` |
@@ -75,6 +76,8 @@ Paths in this table are relative to [src/arena/](src/arena/). Elimination defaul
 
 **Two kinds of relay.** A Beijing relay still runs the game in Beijing. A Local Wi-Fi relay still runs it in the host tab. For LAN jitter, trace [direct.ts](src/arena/client/direct.ts), [inputs.ts](src/arena/inputs.ts), and [lan-log.ts](src/arena/client/lan-log.ts). WebRTC separates reliable game messages from unordered motion. Direct guests can resend overlapping input windows. Sequence checks prevent repeated shots.
 
+**Online accounts.** Only the Cloudflare build enables the menu. The Worker verifies the cookie on same-origin FPS upgrades. For Beijing, the browser includes a short-lived play ticket in the join message. [The dedicated host](src/server/beijing-progress.ts) verifies it and signs outgoing kill reports for the Worker. No account ID or credential belongs in an invite, snapshot or roster. The active session stays with a seat through reconnects. D1 rechecks sessions on credit and records each event ID once. Keep `COINS_PER_KILL` in [shared/account.ts](src/shared/account.ts) independent of the armory and race economies. See [account setup](docs/HOSTING.md#player-accounts) for deployment.
+
 **Online connection failures.** A working `/health` confirms HTTP reachability. A game join also needs an accepted WebSocket upgrade, `hello`, and a first frame. Both Beijing routes use [isGameSite](src/arena/beijing.ts) to check exact HTTPS origins. A new hostname can load the page yet get 403 on both routes. See `tests/beijing.test.ts` and `tests/beijing-relay.test.ts`.
 
 ## Pirate Gold Race
@@ -101,7 +104,7 @@ Paths below are relative to [src/](src/). Start at [client/main.ts](src/client/m
 
 ### GitHub releases
 
-1. Make changes in the repository and run the relevant checks below. Review the diff before merging or pushing to `main`, the production branch.
+1. Make changes in the repository and run the relevant checks below. For account changes, check [D1 migrations and Beijing configuration](docs/HOSTING.md#player-accounts) before release. Review the diff before merging or pushing to `main`, the production branch.
 2. Cloudflare Workers Builds is the deployment path from `main` to the existing `goldwake-seas` Worker. The connection belongs under **Settings → Builds** on that Worker. Use the repository root, build with `npm run check && npm test && npm run build:cloudflare`, then deploy with `npx wrangler deploy` only if the build succeeds.
 3. Check the build and active deployment against the GitHub commit. If no build appears, verify the repository connection, branch and build filters before trying another release. A successful push alone does not confirm a live update.
 4. Check [health](https://goldwakeseas.simonlm.one/health), [the harbor](https://goldwakeseas.simonlm.one/) and [FPS Arena](https://goldwakeseas.simonlm.one/fps/). For networking changes, join a separate race and a private NEA arena and confirm both receive game updates.

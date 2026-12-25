@@ -450,6 +450,9 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 @media(max-height:620px){
   #front main{max-height:calc(100% - 62px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;top:56%}
 }
+@media(max-height:620px) and (max-aspect-ratio:4/5),(min-height:580px) and (max-height:620px) and (max-width:620px){
+  #front main{top:auto;bottom:5%;max-height:calc(95% - 68px)}
+}
 
 /* Private and Local Wi-Fi room controls */
 #lobbyShortcut{display:flex;align-items:center;gap:.56em;padding:.52em .75em;border:1px solid var(--rule);
@@ -486,7 +489,7 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #customTip{background:var(--slab);color:var(--tide);border-radius:3px;font-weight:600;font-size:.91em;text-align:center;
   padding:.3em .75em;width:max-content;max-width:64vw}
 #customTip:empty{display:none}
-#hud.replaying>:not(#clutch,#haze,#optic,#reticle,#readout),#hud.replaying #stats{display:none}
+#hud.replaying>:not(#clutch,#haze,#optic,#reticle,#readout,#coinCredit),#hud.replaying #stats{display:none}
 #clutch{position:absolute;inset:0;background:linear-gradient(#00101ec9,transparent 21%,transparent 69%,#00101ecc);
   border-block:clamp(5px,1.35vh,18px) solid #03121c}
 .replayTop,.replayCard{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center}
