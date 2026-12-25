@@ -5,7 +5,7 @@ import type { Body, Input, Pose } from './sim.ts'
 import type { InputPacket } from './inputs.ts'
 import type { Rules } from './rules.ts'
 
-export const FPS_VERSION = 3
+export const FPS_VERSION = 4
 export type Order =
   | { t: 'join'; v: number; name: string; resume?: string; side?: number; rules?: Rules; ticket?: string }
   | { t: 'configure'; rules: Rules }
@@ -28,7 +28,7 @@ export type Clutch = Entry & {
 }
 export type MVP = Entry & { kills: number; assists: number; damage: number; objectives: number }
 export type Effect =
-  | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number; at?: number; aim?: boolean }
+  | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number; at?: number; aim?: boolean; soft?: boolean }
   | { t: 'hit'; to: number; damage: number; head: boolean; kill: boolean; n: number }
   | { t: 'hurt'; to: number; from: Vec; gun: WeaponId; name: string; guest?: true; damage: number; hp: number }
   | { t: 'kill'; killer: Entry; victim: Entry; gun: WeaponId; head: boolean; assist?: Entry }
@@ -80,6 +80,7 @@ type LocalRow = [
   x: number, y: number, z: number, vx: number, vy: number, vz: number, grounded: boolean,
   yaw: number, pitch: number, duck: number, aim: boolean, reload: number, wait: number, draw: number,
   seed: number, count: number, age: number, rise: number, sideOffset: number, sweep: number,
+  burst: number, stowedAda: Body['stowedAda'],
 ]
 type WireFrame = Omit<Snapshot, 'self'> & { self: LocalRow }
 export function encode(m: Update): string {
@@ -91,6 +92,7 @@ export function encode(m: Update): string {
     ack, cash, purchases, p.id, p.life, p.side, p.hp, p.armor, p.helmet, p.gun, belt, p.keys,
     p.x, p.y, p.z, p.vx, p.vy, p.vz, p.grounded, p.yaw, p.pitch, p.duck, p.aim, p.reload, p.wait, p.draw,
     p.spray.seed, p.spray.count, p.spray.age, p.spray.rise, p.spray.side, p.spray.sweep,
+    p.burst, p.stowedAda,
   ]
   return JSON.stringify({ ...m, self } satisfies WireFrame)
 }
@@ -99,11 +101,11 @@ export function decode(data: string): Update {
   if (m.t !== 'frame') return m
   const [ack, cash, purchases, id, life, side, hp, armor, helmet, gun, ammo, keys,
     x, y, z, vx, vy, vz, grounded, yaw, pitch, duck, aim, reload, wait, draw,
-    seed, count, age, rise, sideOffset, sweep] = m.self
+    seed, count, age, rise, sideOffset, sweep, burst, stowedAda] = m.self
   const belt: Body['belt'] = {}
   for (const [slot, id, mag, reserve] of ammo) belt[slot as keyof typeof belt] = { id, mag, reserve }
   const body: Body = { id, life, side, hp, armor, helmet, gun, belt, keys, alive: hp > 0,
     x, y, z, vx, vy, vz, grounded, yaw, pitch, duck, aim, reload, wait, draw,
-    spray: { seed, count, age, rise, side: sideOffset, sweep } }
+    spray: { seed, count, age, rise, side: sideOffset, sweep }, burst, stowedAda }
   return { ...m, self: { body, ack, cash, purchases } }
 }

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { History, MAX_REWIND, pellet, trace } from '../src/arena/aim.ts'
+import { History, MAX_REWIND, shotRay, trace } from '../src/arena/aim.ts'
+import { random } from '../src/shared/world.ts'
 import { kick } from '../src/arena/recoil.ts'
 import { TICK, WEAPONS, isGun, type WeaponId } from '../src/arena/catalog.ts'
 import { Arena } from '../src/arena/game.ts'
@@ -14,6 +15,9 @@ const shooter = (x = 9, z = 16) => ({ ...fresh(1, 1, 0, 0), x, z })
 const target = (x = 9, z = -16) => ({ ...fresh(2, 2, 1, 0), x, z })
 const shot = (gun: WeaponId = 'flint', aim = false) => ({ gun, aim })
 
+const centered = (p: Pose, s: ReturnType<typeof shot>, players: Pose[], practice = false) =>
+  trace(p, s, players, practice, undefined, false, () => 0)
+
 test('center rays align with the camera, including the scoped Long rifle', () => {
   const c = new PerspectiveCamera()
   for (const yaw of [-3.14, -1.7, 0, .38, 1.42, 3.14]) for (const pitch of [-1.54, -.2, 0, .7, 1.54]) {
@@ -23,38 +27,45 @@ test('center rays align with the camera, including the scoped Long rifle', () =>
       c.updateProjectionMatrix()
       c.updateMatrixWorld()
       const center = new Vector3(0, 0, -.5).unproject(c).normalize()
-      const v = pellet(yaw, pitch, 0)
+      const v = shotRay(yaw, pitch, 0)
       close(center.x, v.x)
       close(center.y, v.y)
       close(center.z, v.z)
     }
   }
   for (const gun of Object.keys(WEAPONS) as WeaponId[]) {
-    if (!isGun(gun) || gun === 'blunder') continue
-    for (const aim of gun === 'long' ? [true] : [true, false]) {
-      const hit = trace(shooter(), shot(gun, aim), [target()]).hits.get(2)
+    if (!isGun(gun) || WEAPONS[gun].pellets > 1) continue
+    for (const aim of [true, false]) {
+      // Fix the spread sample at the center to isolate hit-box geometry.
+      const hit = centered(shooter(), shot(gun, aim), [target()]).hits.get(2)
       assert.equal(hit?.head, true)
       assert.equal(hit.damage, WEAPONS[gun].head)
     }
   }
 })
 
-test('one exact central pellet and two fixed balanced rings, even with a stale aim flag', () => {
-  const rays = Array.from({ length: 9 }, (_, j) => pellet(0, 0, j))
-  assert.deepEqual(rays[0], direction(0, 0))
-  close(rays.reduce((s, v) => s + v.x, 0), 0)
-  close(rays.reduce((s, v) => s + v.y, 0), 0)
-  for (const v of rays) close(Math.hypot(v.x, v.y, v.z), 1)
-  assert.deepEqual(rays[7], pellet(0, 0, 7))
-  assert.deepEqual(trace(shooter(), shot('blunder', true), []), trace(shooter(), shot('blunder'), []))
-  for (const gun of Object.keys(WEAPONS) as WeaponId[]) {
-    assert.equal(kick(gun, true, 0), kick(gun, false, 0) * (gun === 'long' || gun === 'harrier' ? .66 : 1))
+test('scatterguns roll nine bounded pellets per shell and ignore a stale scope flag', () => {
+  for (const id of ['blunder', 'gale'] as const) {
+    const gun = WEAPONS[id]
+    const run = (seed: number, aim: boolean) =>
+      trace(shooter(), shot(id, aim), [], false, undefined, false, random(seed))
+    const a = run(1, true), b = run(2, false)
+    assert.deepEqual(a, run(1, false))
+    assert.notDeepEqual(a.impacts, b.impacts)
+    const radial = a.impacts.map(v => Math.hypot(v.x - a.origin.x, v.y - a.origin.y) / (a.origin.z - v.z))
+    assert.equal(radial.length, 9)
+    assert.ok(radial[0] > 0 && radial[0] < .24 * gun.spread)
+    assert.ok(radial.slice(1, 5).every(r => r >= .4 * gun.spread && r <= .6 * gun.spread))
+    assert.ok(radial.slice(5).every(r => r >= .8 * gun.spread && r <= gun.spread))
+    const result = trace(shooter(9, 2), shot(id), [target(9, 1)])
+    assert.equal(result.impacts.length, 9)
+    assert.equal(result.hits.size, 1)
+    assert.equal(result.hits.get(2)?.damage, gun.head * 9)
+    assert.equal(trace(shooter(), shot(id), [target()]).hits.size, 0)
   }
-  const result = trace(shooter(9, 2), shot('blunder'), [target(9, 1)])
-  assert.equal(result.impacts.length, 9)
-  assert.equal(result.hits.size, 1)
-  assert.equal(result.hits.get(2)?.damage, 21 * 9)
-  assert.equal(trace(shooter(), shot('blunder'), [target()]).hits.size, 0)
+  for (const gun of Object.keys(WEAPONS) as WeaponId[]) {
+    assert.equal(kick(gun, true, 0), kick(gun, false, 0) * (WEAPONS[gun].zoom > 1 ? .66 : 1))
+  }
 })
 
 test('cover wins before a target, including point-blank, parallel and near-vertical rays', () => {
@@ -76,7 +87,7 @@ test('cover wins before a target, including point-blank, parallel and near-verti
 test('nearest enemy, elevation, crouch and armor-height cover use the actual target stance', () => {
   const p = shooter(), near = { ...target(9, 5), id: 3 }
   const friend = { ...target(9, 8), side: p.side, id: 4 }
-  const hit = (targets: Pose[]) => [...trace(p, shot(), targets).hits.values()]
+  const hit = (targets: Pose[]) => [...centered(p, shot(), targets).hits.values()]
   assert.equal(hit([target(), near, friend])[0].id, 3)
   assert.equal(hit([near, target()]).length, 1)
   assert.equal(hit([{ ...near, alive: false }, target()])[0].id, 2)

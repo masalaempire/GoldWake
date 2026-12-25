@@ -173,6 +173,9 @@ h1{font-size:5.72em;letter-spacing:-.029em;line-height:1.11;transform:skew(-6deg
 .weapon{justify-content:space-between;gap:1em;text-transform:uppercase}
 .weapon strong{font-size:1.23em;display:block;line-height:1.08;letter-spacing:.038em}
 .weapon small{font-size:.79em;color:var(--soft);letter-spacing:.09em}
+#steadyPair{display:inline-flex;gap:.14em;margin-left:.46em;transform:skew(-12deg)}
+#steadyPair i{width:.28em;height:.65em;background:var(--gold);border-radius:2px 2px 0 0}
+#steadyPair[data-left="0"] i,#steadyPair[data-left="1"] i:last-child{background:#ffffff30}
 #ammo{gap:.48em;color:var(--soft);font-family:Cond,sans-serif}
 #ammo b{color:var(--text)}#reserve{padding-left:.41em;border-left:1px solid #dce4df59}
 #belt{padding:0 .24em;gap:.15em}
@@ -273,25 +276,28 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
   #bindingDialog .bottom .primary{padding-block:.25em}
   #bindNote{min-height:2.75em;margin-top:.25em}
 }
-#shop .panel{width:min(100%,1050px);font-size:clamp(14px,1.78vh,18px)}
+#shop .panel{width:min(100%,1240px);font-size:clamp(14px,1.84vh,17px)}
 #funds{margin-left:auto;font:700 1.7em Cond,sans-serif;display:flex;align-items:center;gap:.38em;color:var(--gold)}
 #funds .icon{width:.93em}
-#stock{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:.82em}
+#categories{display:none}
+#stock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.72em}
 #stock h3{font-size:.93em;color:var(--soft);letter-spacing:.14em;padding-bottom:.46em;border-bottom:1px solid var(--rule)}
-#stock button{width:100%;display:flex;align-items:center;text-align:left;gap:.88em;height:4.55em;
-  padding:.35em .76em;border:1px solid transparent;border-radius:3px;background:#d4f4ff0c;margin-top:.32em}
-#stock button img{width:42%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 3px #0004)}
-#stock b{font-size:1.19em;letter-spacing:.015em;display:block}
-#stock small{display:block;color:var(--gold);letter-spacing:.035em;font-size:.88em}
+#stock button{width:100%;display:flex;align-items:center;text-align:left;gap:.65em;height:4.9em;
+  padding:.35em .63em;border:1px solid transparent;border-radius:3px;background:#d4f4ff0c;margin-top:.38em}
+#stock button img{width:44%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 3px #0004)}
+#stock b{font-size:1.16em;letter-spacing:.015em;line-height:1.1;display:block}
+#stock small{display:block;color:var(--gold);letter-spacing:.035em;font-size:.86em;line-height:1.12;margin-top:.26em}
 #stock .own{background:#4ed6c619}#stock .own small{color:var(--tide)}
 #stock .poor small{color:#ec9c88}
 #stock .chosen{border-color:var(--gold);background:#ffdf7817}
 #stock section:last-child button img{width:34%}
-#details{display:flex;align-items:center;gap:1.23em;margin-top:1.28em;border-block:1px solid var(--rule);padding:.77em .18em;min-height:6.87em}
-#details h3{color:var(--gold);font-size:1.35em;letter-spacing:.04em}
-#details p{color:var(--soft);font-size:.94em;text-wrap:pretty}
-#details>div:first-child{flex:1}
-#details .specs{display:flex;gap:1.32em}
+#details{display:flex;align-items:center;gap:1.4em;margin-top:1.12em;border-block:1px solid var(--rule);padding:.75em .18em;min-height:7.5em}
+#armoryArt{width:20%;height:5.95em;object-fit:contain;filter:drop-shadow(0 6px 5px #00131aaa)}
+#description{flex:1}
+#itemTitle{display:inline;color:var(--gold);font-size:1.46em;letter-spacing:.04em;line-height:1.1}
+#itemType{font-size:.89em;letter-spacing:.085em;margin-left:.82em;white-space:nowrap}
+#itemDetail{color:var(--soft);font-size:.94em;text-wrap:pretty;margin-top:.28em}
+#itemStats{display:flex;gap:1.38em}
 .specs span{display:grid;justify-items:center;gap:.2em}
 .specs small{color:var(--soft);font-size:.79em;letter-spacing:.09em}
 .specs b{font-size:1.32em}
@@ -312,18 +318,44 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 @media(max-width:960px),(max-height:670px){
   .layer{padding:2.5vh 2.5vw}
   .panel{font-size:14px;padding:1em 1.3em;max-height:95dvh}
-  #shop .panel{width:100%;font-size:14px}#stock button{height:3.86em;padding:.2em .48em;gap:.61em}
-  #details{min-height:0;gap:.77em;margin-top:.8em}
-  #details .specs{gap:.91em}
+  #shop .panel{width:100%;font-size:14px}
+  #stock button{height:4.3em;padding:.22em .5em;gap:.52em}
+  #details{min-height:0;gap:.8em;margin-top:.8em}
+  #itemStats{gap:.94em}
   .panelHead{margin-bottom:.74em}
 }
+@media(min-width:961px) and (max-width:1180px){
+  #shop .panel{font-size:14px;padding-inline:1.17em}
+  #stock{gap:.5em}
+  #stock button{padding-inline:.4em;gap:.42em}
+  #stock button img{width:40%}
+}
+@media(max-width:960px){
+  #categories{display:grid;grid-template-columns:repeat(5,1fr);gap:.3em;margin-bottom:.66em}
+  #categories button{font:700 1.04em Cond,sans-serif;letter-spacing:.035em;text-transform:uppercase;
+    background:#d4f4ff0e;color:var(--soft);min-height:2.5em;border-bottom:2px solid transparent}
+  #categories button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#ffdf7817}
+  #stock{display:block}
+  #stock h3,#stock section:not(.selected){display:none}
+  #stock section.selected{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em}
+  #stock button{margin:0}
+  #stock b{font-size:1.1em}
+  #stock button img{width:40%}
+}
+@media(max-width:760px) and (min-height:561px){
+  #stock section.selected{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #stock button{height:5.25em}
+  #details{display:grid;grid-template-columns:30% 1fr;gap:1em}
+  #armoryArt{width:100%;height:5.4em}
+  #itemStats{grid-column:1/-1;justify-content:space-around}
+}
 @media(max-width:680px){
-  #shop .panel{font-size:14px}#stock{grid-template-columns:1fr 1fr;gap:.62em}
-  #stock section:last-child{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;column-gap:.62em}
-  #stock section:last-child h3{grid-column:span 2}
-  #stock button{height:3.78em;font-size:.86em;gap:.32em}#stock b{font-size:1.13em}
-  #stock button img{width:38%}#details{flex-direction:column;align-items:stretch}
-  #details .specs{justify-content:space-between;font-size:.9em}
+  #categories button{font-size:.94em;letter-spacing:0;min-height:3.24em}
+  #stock button{padding:.36em;gap:.32em}
+  #stock button img{width:38%}
+  #itemType{display:block;margin:.18em 0 0;white-space:normal}
+  #itemStats{font-size:.93em}
+  .shopFoot{font-size:.96em}
   .panel{padding:1em}.panelHead h2{font-size:1.95em}
   #table th,#table td{padding:.32em}
   #table td:first-child,#table th:first-child{width:36%}
@@ -408,20 +440,35 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
   #shop .panelHead>div{display:flex;align-items:baseline;gap:1em;flex-direction:row-reverse}
   #shop .panelHead h2{font-size:1.62em}
   #shop .panelHead small{font-size:.94em}
-  #stock{grid-template-columns:1fr 1.18fr 1fr;gap:.76em}
-  #stock section:last-child{grid-column:auto;display:block}
-  #stock h3{padding-bottom:.18em}
-  #stock button{height:9.5vh;min-height:30px;margin-top:.25em;font-size:1em;gap:.7em}
-  #stock button img{width:32%}
-  #stock button div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex:1}
-  #stock b{font-size:1.08em;line-height:1}
-  #stock small{font-size:.83em;text-align:right;line-height:1}
-  #details{margin-top:.5em;padding:.45em 0;flex-direction:row;align-items:center;font-size:.93em;min-height:4.4em}
-  #details h3{font-size:1.1em;line-height:1.1}
-  #details .specs{font-size:1em}
-  #details .specs b{font-size:1.13em}
+  #categories{margin-bottom:.44em}
+  #categories button{min-height:2.52em}
+  #stock button{height:clamp(43px,16vh,75px);font-size:1em;gap:.44em}
+  #stock b{line-height:1}
+  #stock small{font-size:.9em;line-height:1}
+  #details{margin-top:.5em;padding:.45em 0;gap:.7em;font-size:.96em;min-height:5.2em}
+  #armoryArt{width:16%;height:4.6em}
+  #itemTitle{font-size:1.3em}
+  #itemType{margin-left:.48em}
+  #itemStats{gap:.8em}
+  #itemStats b{font-size:1.2em}
   .shopFoot{margin-top:.51em}
   .shopFoot .primary{padding:.3em 1.24em}
+}
+
+@media(max-width:609px) and (max-height:560px){
+  #stock section.selected{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #details{display:grid;grid-template-columns:28% 1fr}
+  #armoryArt{width:100%}
+  #itemStats{grid-column:1/-1;justify-content:space-between}
+}
+@media(max-width:380px){
+  #shop .panel{padding:.75em}
+  #categories button{line-height:1.04;letter-spacing:0}
+  #stock b{font-size:1em}
+  #stock button img{width:35%}
+  #categories button{font-size:.85em}
+  #itemStats{gap:.38em}
+  .shopFoot .primary{padding:.52em .95em}
 }
 
 /* Bomb Defusal */

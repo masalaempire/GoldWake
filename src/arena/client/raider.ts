@@ -21,6 +21,7 @@ export class Raider {
   side: Side
   born = 0
   fired = 0
+  softShot = false
   private map = BREAKWATER
   constructor(id: number, side: Side, map = BREAKWATER) {
     this.map = map
@@ -102,7 +103,7 @@ export class Raider {
     this.shade.position.y = floor - p.y + .016
     this.shade.scale.setScalar(1 / (1 + (p.y - floor) * .45))
     this.torso.position.y = -.54 * p.duck
-    const recoil = Math.max(0, 1 - (now - this.fired) / 160)
+    const recoil = Math.max(0, 1 - (now - this.fired) / 160) * (this.softShot ? .04 : 1)
     this.arms.rotation.x = p.pitch * .82 + recoil * (isGun(p.gun) ? .19 : -.55)
     this.grip.rotation.x = p.pitch * .18
     const angle = air ? .52 : Math.sin(this.walk) * Math.min(1, step * 25) * .59

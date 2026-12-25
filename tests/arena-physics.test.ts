@@ -47,12 +47,12 @@ test('diagonal speed is normalized, sniper scope and crouching take priority ove
   assert.ok(distance(0, AIM | RUN) < distance(0, 0))
   assert.ok(distance(0, DUCK | RUN) < distance(0, AIM))
 })
-test('the Harrier and Long rifle can scope, other weapons ignore aim input', () => {
+test('only weapons with optics accept scope input and switching cancels zoom', () => {
   for (const id of Object.keys(WEAPONS) as WeaponId[]) {
     const p = start()
     arm(p, id)
     const q = copyBody(p)
-    const zoom = id === 'long' ? 4 : id === 'harrier' ? 2 : 1
+    const zoom = id === 'long' ? 4 : id === 'kite' ? 3 : id === 'harrier' || id === 'ada' ? 2 : 1
     assert.equal(WEAPONS[id].zoom, zoom)
     run(p, 12, { keys: RUN | AIM, f: 1 })
     run(q, 12, { keys: RUN, f: 1 })
@@ -61,7 +61,7 @@ test('the Harrier and Long rifle can scope, other weapons ignore aim input', () 
     const shot = drive(p, input({ keys: FIRE | AIM }), 'live')
     assert.equal(shot?.aim, zoom > 1)
   }
-  for (const id of ['long', 'harrier'] as const) {
+  for (const id of ['long', 'harrier', 'ada', 'kite'] as const) {
     const p = start()
     arm(p, id)
     drive(p, input({ keys: AIM }), 'live')
@@ -114,11 +114,16 @@ test('randomized full-speed, diagonal, jump and crouch movement never enters sol
   }
 })
 test('fixed weapon cycles across input frequency, no burst boost from redundant zero-time commands', () => {
-  for (const id of ['corsair', 'riptide'] as const) for (const hz of [40, 60, 64, 120]) {
+  for (const id of ['corsair', 'riptide', 'ada', 'bastion', 'wisp', 'gale'] as const) for (const hz of [40, 60, 64, 120]) {
     const p = start()
     arm(p, id)
-    const shots = run(p, hz, { keys: FIRE, ms: 1000 / hz })
-    assert.equal(shots.length, Math.ceil(1000 / WEAPONS[id].cycle))
+    // The first input fires at t=0. The final sample precedes one second
+    // by one tick, which can put a late cycle just beyond this interval.
+    const step = 1000 / hz, cycle = WEAPONS[id].cycle
+    for (let n = 0; n < hz; n++) {
+      drive(p, input({ n: n + 1, keys: FIRE, ms: step }), 'live')
+      assert.equal(WEAPONS[id].mag - current(p).mag, 1 + Math.floor(n * step / cycle), id + ' at ' + hz + ' Hz')
+    }
     run(p, 1, { keys: FIRE, ms: 64 })
     assert.ok(run(p, 200, { keys: FIRE, ms: 0 }).length <= 1)
   }

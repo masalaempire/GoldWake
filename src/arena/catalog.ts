@@ -70,39 +70,65 @@ export function roomKey(code: string, size: number) {
 
 export const PRIMARY = 1, PISTOL = 2, KNIFE = 3, BOMB = 4, SMOKE = 5
 export type Slot = 1 | 2 | 3 | 4 | 5
-export type GunId = 'flint' | 'fin' | 'twin' | 'blunder' | 'riptide' | 'harrier' | 'corsair' | 'long'
+// Use the same firearm list for the shop, fixed-loadout lobbies and models.
+export const GUN_GROUPS = [
+  { name: 'Sidearms', items: ['flint', 'fin', 'mako', 'twin'] },
+  { name: 'Close range', items: ['blunder', 'wisp', 'riptide', 'gale'] },
+  { name: 'Rifles & LMG', items: ['trident', 'corsair', 'ada', 'bastion'] },
+  { name: 'Precision', items: ['mariner', 'harrier', 'kite', 'long'] },
+] as const
+export type GunId = typeof GUN_GROUPS[number]['items'][number]
 export type WeaponId = GunId | 'knife' | 'bomb' | 'smoke'
 export type Item = WeaponId | 'vest' | 'helmet'
 type Product = { name: string; price: number; detail: string; label: string }
 export type Weapon = Product & {
   slot: Slot; mag: number; reserve: number; reload: number; cycle: number; auto: boolean
   damage: number; head: number; range: number; pellets: number; zoom: number; kick: number
+  spread: number // Radius of the standing hip-fire cone at one metre.
+  burst?: { rounds: number; cooldown: number }
 }
+type Options = Partial<Pick<Weapon, 'auto' | 'pellets' | 'zoom' | 'range' | 'burst'>>
 const gun = (slot: 1 | 2, name: string, price: number, label: string, detail: string,
   mag: number, reserve: number, reload: number, cycle: number, damage: number, head: number,
-  kick: number, auto = false, pellets = 1): Weapon =>
-  ({ slot, name, price, label, detail, mag, reserve, reload, cycle, damage, head, zoom: 1, kick, auto,
-     pellets, range: pellets > 1 ? 20 : 85 })
+  kick: number, spread: number, options: Options = {}): Weapon =>
+  ({ slot, name, price, label, detail, mag, reserve, reload, cycle, damage, head, kick, spread,
+     zoom: 1, auto: false, pellets: 1, range: 85, ...options })
 const tool = (slot: Slot, name: string, price: number, label: string, detail: string): Weapon =>
   ({ slot, name, price, label, detail, mag: 1, reserve: 0, reload: 0, cycle: 440, auto: false,
-     damage: 0, head: 0, range: 0, pellets: 1, zoom: 1, kick: 0 })
+     damage: 0, head: 0, range: 0, pellets: 1, zoom: 1, kick: 0, spread: 0 })
 export const WEAPONS: Record<WeaponId, Weapon> = {
   flint: gun(PISTOL, 'Flintlock', 0, 'Single shot', 'One precise shot. Reloads after every trigger pull.',
-    1, 18, 910, 400, 60, 108, .039),
+    1, 18, 910, 400, 60, 108, .039, .0035),
   fin: gun(PISTOL, 'Blackfin', 400, 'Semi-auto', 'Light recoil and a fast draw. Good for follow-up shots.',
-    12, 48, 1130, 158, 32, 76, .021),
+    12, 48, 1130, 158, 32, 76, .021, .009),
+  mako: gun(PISTOL, 'Mako', 700, 'Heavy revolver', 'Six hard-hitting rounds. Let the sights settle between shots.',
+    6, 30, 1810, 330, 51, 115, .061, .0065),
   twin: gun(PISTOL, 'Twinlock', 850, 'Double barrel', 'Two quick shots. Take cover for the long reload.',
-    2, 22, 1850, 214, 56, 112, .048),
-  blunder: gun(PRIMARY, 'Blunderbuss', 1100, 'Scattergun', 'Nine pellets in a fixed pattern. Best within 8 m.',
-    2, 20, 1540, 575, 17, 21, .078, false, 9),
+    2, 22, 1850, 214, 56, 112, .048, .0045),
+  blunder: gun(PRIMARY, 'Blunderbuss', 1100, 'Scattergun', 'Nine pellets per shot. Crouch to tighten the pattern.',
+    5, 20, 1540, 575, 17, 21, .078, .102, { pellets: 9, range: 20 }),
+  wisp: gun(PRIMARY, 'Wisp', 1450, 'Suppressed SMG', 'Quiet, rapid fire with a short reach. Best in tight passages.',
+    24, 96, 1320, 65, 17, 39, .009, .015, { auto: true, range: 48 }),
   riptide: gun(PRIMARY, 'Riptide', 1750, 'Automatic SMG', 'A short climb, then sideways drift. Pull down at first, then steer against the sway.',
-    30, 90, 1460, 75, 20, 46, .013, true),
-  harrier: { ...gun(PRIMARY, 'Harrier', 1900, 'Semi-auto rifle', '2× scope. Pace your shots for precise follow-ups.',
-    8, 40, 1640, 265, 54, 135, .037), zoom: 2 },
+    30, 90, 1460, 75, 20, 46, .013, .011, { auto: true }),
+  gale: gun(PRIMARY, 'Gale', 2150, 'Auto shotgun', 'Hold fire to clear a doorway. Eight shells and a long reload.',
+    8, 32, 2300, 330, 11, 16, .046, .087, { auto: true, pellets: 9, range: 17 }),
+  trident: gun(PRIMARY, 'Trident', 2050, 'Burst rifle', 'One pull fires three rounds. Release and tap again for another burst.',
+    24, 72, 1750, 68, 29, 64, .009, .0075, { burst: { rounds: 3, cooldown: 320 } }),
   corsair: gun(PRIMARY, 'Corsair', 2250, 'Automatic carbine', 'Heavy climb and sideways drift. Crouch or fire short bursts at range.',
-    25, 75, 1790, 100, 33, 103, .023, true),
-  long: { ...gun(PRIMARY, 'Long rifle', 3500, 'Sniper rifle', 'Wide hip-fire spread. Use the 4× scope for pinpoint shots. Slow to reload.',
-    1, 16, 1710, 750, 106, 180, .087), zoom: 4 },
+    25, 75, 1790, 100, 34, 103, .023, .008, { auto: true }),
+  ada: gun(PRIMARY, 'Ada', 2450, 'Heavy assault rifle', 'Almost no recoil for two shots. Shot three kicks hard. Pause for 1 second to reset.',
+    30, 90, 2150, 90, 30, 60, .072, .006, { auto: true, zoom: 2 }),
+  bastion: gun(PRIMARY, 'Bastion', 3200, 'Light machine gun', 'A 64-round drum for sustained fire. Crouch to keep your shots together.',
+    64, 128, 3600, 107, 27, 76, .018, .017, { auto: true }),
+  mariner: gun(PRIMARY, 'Mariner', 1500, 'Lever-action rifle', 'Accurate iron sights. A heavy hit followed by a slow lever cycle.',
+    6, 36, 1550, 510, 70, 132, .058, .0045),
+  harrier: gun(PRIMARY, 'Harrier', 1900, 'Semi-auto rifle', '2× scope. Pace your shots for precise follow-ups.',
+    8, 40, 1640, 265, 54, 135, .037, .012, { zoom: 2 }),
+  kite: gun(PRIMARY, 'Kite', 2850, 'Scout rifle', 'A 3× scope and five rounds. Work the bolt between shots.',
+    5, 20, 2210, 950, 83, 165, .071, .038, { zoom: 3 }),
+  long: gun(PRIMARY, 'Long rifle', 3500, 'Sniper rifle', 'Wide hip-fire spread. Use the 4× scope for pinpoint shots. Slow to reload.',
+    1, 16, 1710, 750, 106, 180, .087, .056, { zoom: 4 }),
   knife: { ...tool(KNIFE, 'Boarding knife', 0, 'Melee', 'Slash within 2.2 m. Move faster with the knife drawn.'),
     damage: 56, head: 100, range: 2.2, auto: true },
   bomb: tool(BOMB, 'Powder bomb', 400, 'Explosive', 'Bounces off walls. Bursts after 1.5 s. Cover blocks the blast. Can hurt you.'),
@@ -113,9 +139,8 @@ export const GEAR: Record<'helmet' | 'vest', Product> = {
   helmet: { name: 'Steel helm', price: 300, label: 'Head protection', detail: 'Absorbs up to 40 damage from a single headshot, then breaks.' },
 }
 export const CATALOG: Record<Item, Product> = { ...WEAPONS, ...GEAR }
-export const SHOP: { name: string; items: Item[] }[] = [
-  { name: 'Sidearms', items: ['flint', 'fin', 'twin'] },
-  { name: 'Primary', items: ['blunder', 'riptide', 'harrier', 'corsair', 'long'] },
+export const SHOP: readonly { name: string; items: readonly Item[] }[] = [
+  ...GUN_GROUPS,
   { name: 'Equipment', items: ['vest', 'helmet', 'bomb', 'smoke'] },
 ]
 export const isItem = (id: unknown): id is Item => typeof id === 'string' && Object.hasOwn(CATALOG, id)

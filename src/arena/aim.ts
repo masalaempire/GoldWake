@@ -1,4 +1,4 @@
-import { WEAPONS, lerp, wrap } from './catalog.ts'
+import { WEAPONS, canScope, clip, lerp, wrap } from './catalog.ts'
 import { BREAKWATER, at, direction, wallDistance, type Vec } from './map.ts'
 import { eyeHeight, eyes, type Pose, type Shot } from './sim.ts'
 
@@ -67,31 +67,44 @@ function offsetRay(yaw: number, pitch: number, angle: number, radius: number): V
   return { x: k * (h * Math.sin(yaw) + right * Math.cos(yaw)),
     z: k * (-h * Math.cos(yaw) + right * Math.sin(yaw)), y: k * (Math.sin(pitch) + up * Math.cos(pitch)) }
 }
-export function pellet(yaw: number, pitch: number, j: number): Vec {
-  if (!j) return direction(yaw, pitch)
-  return offsetRay(yaw, pitch, j * Math.PI / 2 + (j > 4 ? Math.PI / 4 : 0), .102 * (j > 4 ? 1 : .51))
+// Radius in the sight plane at one metre. The server and crosshair use
+// the same continuous crouch amount. Only a fitted optic can tighten the cone.
+export function shotSpread(shot: Shot, duck: number) {
+  const g = WEAPONS[shot.gun]
+  const stance = 1 - clip(duck, 0, 1) * (g.pellets > 1 ? .55 : .68)
+  const optic = shot.aim && canScope(shot.gun) ? (shot.gun === 'long' ? 0 : .08) : 1
+  return g.spread * stance * optic
 }
 
-// Tangent of the Long rifle's hip-fire half-angle (about 3.2 degrees).
-export const LONG_SPREAD = .056
-export function longHipFire(shot: Shot) { return shot.gun === 'long' && !shot.aim }
-
-// Only the host samples this disk. One percent land exactly on the dot.
-// Use sqrt for uniform area, avoiding a bias toward the center.
-export function longRay(yaw: number, pitch: number, random = Math.random) {
+// Only the host samples the disk. Square root gives uniform area and the
+// Long rifle keeps its existing one-percent chance of a centered hip shot.
+export function shotRay(yaw: number, pitch: number, radius: number, random = Math.random, centerChance = 0) {
+  if (!radius) return direction(yaw, pitch)
   const r = random()
-  if (r < .01) return direction(yaw, pitch)
-  return offsetRay(yaw, pitch, random() * Math.PI * 2, LONG_SPREAD * Math.sqrt((r - .01) / .99))
+  if (r <= centerChance) return direction(yaw, pitch)
+  return offsetRay(yaw, pitch, random() * Math.PI * 2, radius * Math.sqrt((r - centerChance) / (1 - centerChance)))
+}
+
+// Rotate the shell as a whole, then vary the angle and radius of each
+// pellet within its sector. Keep one pellet near the aim point.
+function pellet(yaw: number, pitch: number, j: number, cone: number, spin: number, random: () => number) {
+  if (!j) return shotRay(yaw, pitch, cone * .23, random)
+  const angle = spin + j * Math.PI / 2 + (j > 4 ? Math.PI / 4 : 0) + (random() - .5) * .48
+  const radius = j > 4 ? .8 + random() * .2 : .4 + random() * .2
+  return offsetRay(yaw, pitch, angle, radius * cone)
 }
 export type Hit = { id: number; life: number; head: boolean; damage: number }
 export type Impact = Vec & { kind: 'wall' | 'body' | 'air' | 'target' }
 
-export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = false, map = BREAKWATER, headsOnly = false) {
+export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = false, map = BREAKWATER, headsOnly = false, random = Math.random) {
   const g = WEAPONS[shot.gun], o = eyes(shooter)
   const hits = new Map<number, Hit>(), impacts: Impact[] = []
   const targets = players.filter(p => p.alive && p.side !== shooter.side && p.id !== shooter.id)
+  const cone = shotSpread(shot, shooter.duck)
+  const spin = g.pellets > 1 ? random() * Math.PI * 2 : 0
   for (let j = 0; j < g.pellets; j++) {
-    const v = longHipFire(shot) ? longRay(shooter.yaw, shooter.pitch) : pellet(shooter.yaw, shooter.pitch, j)
+    const v = g.pellets > 1 ? pellet(shooter.yaw, shooter.pitch, j, cone, spin, random) :
+      shotRay(shooter.yaw, shooter.pitch, cone, random, shot.gun === 'long' ? .01 : 0)
     const wall = wallDistance(o, v, map)
     let d = Math.min(wall, g.range), victim: Pose | undefined, head = false
     for (const target of targets) {

@@ -44,12 +44,19 @@ export class Armory {
   private selected: Item = 'flint'
   private signature = ''
   private buttons = new Map<Item, HTMLButtonElement>()
+  private categories = new Map<HTMLElement, HTMLButtonElement>()
   buy: (id: Item) => void = () => {}
   constructor(pictures: Record<Item, string>, bindings: Bindings) {
     this.bindings = bindings
     for (const group of SHOP) {
       const section = document.createElement('section')
       section.innerHTML = '<h3>' + group.name + '</h3>'
+      const category = document.createElement('button')
+      category.textContent = group.name === 'Equipment' ? 'Gear' : group.name === 'Rifles & LMG' ? 'Rifles' : group.name
+      category.setAttribute('aria-label', group.name)
+      category.onclick = () => this.inspect(group.items[0])
+      this.categories.set(section, category)
+      $('categories').append(category)
       for (const item of group.items) {
         const b = document.createElement('button')
         b.dataset.item = item
@@ -67,8 +74,20 @@ export class Armory {
   private inspect(id: Item) {
     this.buttons.get(this.selected)!.classList.remove('chosen')
     this.selected = id
-    this.buttons.get(id)!.classList.add('chosen')
+    const choice = this.buttons.get(id)!
+    choice.classList.add('chosen')
+    for (const [section, category] of this.categories) {
+      const active = choice.parentElement === section
+      section.classList.toggle('selected', active)
+      category.setAttribute('aria-pressed', String(active))
+    }
+    const source = choice.querySelector('img')!.src
+    const art = $<HTMLImageElement>('armoryArt')
+    if (art.src !== source) art.src = source
     const item = CATALOG[id]
+    text('itemTitle', item.name)
+    text('itemType', item.label)
+    text('itemDetail', item.detail)
     let stats = ''
     if (id !== 'vest' && id !== 'helmet' && id !== 'smoke' && id !== 'bomb') {
       const g = WEAPONS[id], mult = g.pellets > 1 ? g.pellets + '×' : ''
@@ -77,13 +96,14 @@ export class Armory {
       const values = [
         ['Body', damage === 'heads' ? '0' : damage === 'lethal' ? 'KO' : mult + g.damage],
         ['Head', damage === 'lethal' ? 'KO' : mult + g.head], ['Magazine', this.rules?.infinite ? '∞' : g.mag],
-        showReload ? ['Reload', g.reload / 1000 + 's'] : ['RPM', Math.round(60000 / g.cycle)],
+        g.burst ? ['Burst', g.burst.rounds] : showReload ? ['Reload', g.reload / 1000 + 's'] : ['RPM', Math.round(60000 / g.cycle)],
         g.zoom > 1 ? ['Scope', g.zoom + '×'] : ['Range', g.range + ' m'],
       ]
-      stats = '<div class="specs">' + values.map(([label, value]) =>
-        '<span><small>' + label + '</small><b>' + value + '</b></span>').join('') + '</div>'
+      stats = values.map(([label, value]) =>
+        '<span><small>' + label + '</small><b>' + value + '</b></span>').join('')
     }
-    $('details').innerHTML = '<div><h3>' + item.label + '</h3><p>' + item.detail + '</p></div>' + stats
+    $('itemStats').innerHTML = stats
+    hide('itemStats', !stats)
   }
   show(f?: Snapshot) {
     this.signature = ''
@@ -115,7 +135,8 @@ export class Armory {
       b.classList.toggle('poor', !!(open && info?.error && !info.owned))
     }
     const buy = this.bindings.label('buy')
-    text('shopHint', !f ? 'Select a weapon to see its stats. ' +
+    text('shopHint', !f && matchMedia('(pointer: coarse)').matches ? 'Tap a weapon for stats. Tap Buy in warm-up or buy time to equip it.' :
+      !f ? 'Select a weapon to see its stats. ' +
       (buy === '—' ? 'Open the shop' : 'Press ' + buy) + ' in warm-up or buy time to equip it.' :
       warm ? 'Try any loadout. Your free gear resets at round one.' :
       open ? 'Select to buy. Select a purchase again for a full refund.' : 'Purchases open before the next round.')

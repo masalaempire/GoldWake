@@ -11,10 +11,18 @@ type Pattern = { front: number; grip: number; radius: number; wood: number; trim
 const patterns: Record<GunId, Pattern> = {
   flint:   { front: .43,  grip: 0,    radius: .047, wood: 0x99502b, trim: gold, sight: .121 },
   fin:     { front: .31,  grip: 0,    radius: .038, wood: 0x0b697a, trim: edge, sight: .116 },
+  mako:    { front: .465, grip: 0,    radius: .042, wood: 0xebce91, trim: 0xc78736, sight: .152 },
   twin:    { front: .365, grip: 0,    radius: .035, wood: 0x782e25, trim: gold, sight: .115 },
   blunder: { front: .71,  grip: .33,  radius: .061, wood: 0x974223, trim: gold, sight: .192 },
+  wisp:    { front: .65,  grip: .3,   radius: .032, wood: 0x553b73, trim: 0x84d9d2, sight: .143 },
   riptide: { front: .59,  grip: .365, radius: .041, wood: 0x125365, trim: gold, sight: .133 },
+  gale:    { front: .845, grip: .406, radius: .054, wood: 0xb94c21, trim: 0xe0b95a, sight: .15 },
+  trident: { front: .765, grip: .375, radius: .036, wood: 0x11667b, trim: 0xf8bd55, sight: .193 },
+  ada:     { front: .89,  grip: .445, radius: .047, wood: 0x8b2c2c, trim: 0xf7b84d, sight: .205 },
+  bastion: { front: .972, grip: .505, radius: .052, wood: 0x4b633b, trim: 0xefad44, sight: .174 },
+  mariner: { front: .965, grip: .447, radius: .037, wood: 0xaf5828, trim: 0xe2ad55, sight: .128 },
   harrier: { front: .925, grip: .46,  radius: .039, wood: 0x804623, trim: edge, sight: .182 },
+  kite:    { front: 1.04, grip: .49, radius: .034, wood: 0x286999, trim: 0xb6d8dd, sight: .194 },
   corsair: { front: .815, grip: .438, radius: .043, wood: 0x964523, trim: gold, sight: .138 },
   long:    { front: 1.12, grip: .52,  radius: .046, wood: 0x643124, trim: gold, sight: .202 },
 }
@@ -25,7 +33,7 @@ function firearm(b: Batch, id: GunId) {
   const { front: f, radius: r, wood, trim, sight: h, grip } = patterns[id]
   const long = !!grip, auto = WEAPONS[id].auto, twin = id === 'twin'
   const width = twin ? .154 : long ? .129 : .113
-  const col = id === 'fin' || id === 'riptide' ? black : iron
+  const col = id === 'fin' || id === 'riptide' || id === 'wisp' || id === 'ada' ? black : iron
   const bore = (x: number, y: number, from: number, to: number, size: number, c: number, end = size) =>
     b.tube([x, y, -from], [x, y, -to], size, c, 12, end)
   // Beveled wood or enamel fore-end with inset inlay and a cheek stock.
@@ -33,7 +41,14 @@ function firearm(b: Batch, id: GunId) {
   b.box([0, -.005, -end / 2 + .031], [width, .099, end + .097], wood)
   b.box([0, .023, -end / 2 + .034], [width + .004, .014, end + .094], trim)
   b.box([0, -.052, -end / 2 + .034], [width - .017, .019, end + .09], shaded(wood, .62))
-  if (long) {
+  if (id === 'wisp' || id === 'kite') {
+    const z = id === 'wisp' ? .272 : .356
+    b.tube([0, .008, .036], [0, -.037, z], .022, trim)
+    b.tube([0, -.105, .04], [0, -.155, z], .021, iron)
+    b.box([0, -.092, z], [.108, .188, .042], wood)
+    b.box([0, -.092, z + .025], [.115, .188, .019], black)
+    if (id === 'kite') b.box([0, -.005, .231], [.105, .055, .185], wood, [-.13, 0, 0])
+  } else if (long) {
     b.box([0, -.063, .177], [.128, .143, .34], wood, [-.31, 0, 0])
     b.box([0, -.117, .323], [.145, .192, .033], black, [-.14, 0, 0])
     b.box([0, -.108, .292], [.15, .174, .018], trim, [-.14, 0, 0])
@@ -80,7 +95,7 @@ function firearm(b: Batch, id: GunId) {
         b.box([u, -.005, -grip - j * .026 + .071], [.008, .076, .012], leather, [-.28, 0, 0])
     }
   }
-  if (auto || id === 'harrier' || id === 'fin') {
+  if (auto || id === 'harrier' || id === 'fin' || id === 'trident' || id === 'kite') {
     const height = id === 'fin' ? .073 : .091, length = id === 'fin' ? .269 : .328
     b.box([0, .058, .06 - length / 2], [width + .006, height, length], col)
     b.box([0, .058 + height / 2, .06 - length / 2], [width * .78, .014, length], black)
@@ -88,14 +103,38 @@ function firearm(b: Batch, id: GunId) {
     b.box([0, .066, .068], [width * .78, .046, .015], black)
     b.box([0, .066, .077], [.049, .009, .005], trim)
     if (long) {
-      const len = id === 'harrier' ? .128 : id === 'corsair' ? .217 : .267
-      b.box([0, -.053 - len / 2, -.206], [.092, len, .108], black, [-.171, 0, 0])
-      b.box([0, -.042 - len, -.206 - len * .085], [.105, .03, .124], trim, [-.171, 0, 0])
+      if (id !== 'bastion' && id !== 'gale') {
+        const len = id === 'harrier' || id === 'kite' ? .128 : id === 'corsair' ? .217 : .267
+        const depth = id === 'wisp' ? .067 : id === 'ada' ? .142 : .108
+        const angle = id === 'wisp' ? .23 : id === 'trident' ? -.32 : -.171
+        b.box([0, -.053 - len / 2, -.206], [.092, len, depth], black, [angle, 0, 0])
+        b.box([0, -.042 - len, -.206 + len * Math.sin(angle) * .5], [.105, .03, depth + .016], trim, [angle, 0, 0])
+        if (id === 'ada' || id === 'trident') for (const x of [-.048, .048])
+          for (const z of [-.024, .024]) b.box([x, -.19, -.206 + z], [.01, .18, .012], iron, [angle, 0, 0])
+      }
       b.box([-.036, .034, -.213], [.112, .048, .083], iron)
       b.tube([-.083, .044, -.196], [-.132, .063, -.196], .014, edge)
       b.gem([-.132, .063, -.196], [.019, .022, .026], trim)
       for (let j = 0; j < 4; j++) bore(0, .054, f - .108 - j * .027, f - .124 - j * .027, r * 1.1, iron)
     }
+  } else if (id === 'mako') {
+    // Oversized fluted cylinder, brass frame and polished underlug.
+    bore(0, .029, -.014, .142, .088, black)
+    for (const z of [-.015, .128]) bore(0, .029, z, z + .016, .091, trim)
+    for (let j = 0; j < 6; j++) {
+      const a = Math.PI * j / 3
+      bore(Math.cos(a) * .067, .029 + Math.sin(a) * .067, .003, .121, .027, edge)
+    }
+    b.box([0, .119, -.146], [.092, .02, .324], trim)
+    b.box([0, .003, -.299], [.09, .061, .29], iron)
+    b.box([0, .104, .074], [.031, .087, .03], black, [.47, 0, 0])
+  } else if (id === 'mariner') {
+    bore(0, -.021, .126, f - .034, .024, iron)
+    b.box([0, .026, -.098], [.147, .122, .252], trim)
+    for (const x of [-.075, .075]) b.gem([x, .018, -.098], [.009, .046, .092], leather)
+    for (const z of [grip + .05, f - .145]) b.box([0, .022, -z], [.105, .15, .021], black)
+    b.line([[0, -.064, -.106], [0, -.178, -.1], [0, -.261, .075],
+      [0, -.216, .145], [0, -.065, .067]], .013, gold, 10)
   } else {
     // External striker, flint, latch and ramrod on the powder weapons.
     const x = -width * .57
@@ -107,9 +146,57 @@ function firearm(b: Batch, id: GunId) {
     bore(0, -.032, .15, f - .063, .014, gold)
     for (const z of [.16, end - .023]) b.box([0, -.003, -z], [width + .017, .116, .025], gold)
   }
-  if (id === 'harrier') {
+  if (id === 'wisp') {
+    bore(0, .054, .383, f, .058, black)
+    for (let j = 0; j < 4; j++) bore(0, .054, .4 + j * .064, .412 + j * .064, .06, j === 0 ? trim : iron)
+    bore(0, .054, f, f + .004, .035, iron)
+    bore(0, .054, f + .004, f + .006, .02, 0x071321)
+    b.box([0, -.094, -.341], [.091, .127, .072], wood, [-.26, 0, 0])
+  } else if (id === 'gale') {
+    bore(0, -.046, .155, f - .073, .043, black)
+    bore(0, -.046, f - .126, f - .073, .046, trim)
+    b.box([0, -.012, -.435], [.16, .161, .26], wood)
+    for (let j = 0; j < 6; j++) b.box([0, -.03, -.36 - j * .032], [.167, .14, .012], wrap)
+    for (let j = 0; j < 4; j++) {
+      const z = .021 - j * .057
+      b.tube([-.087, -.039, z], [-.087, .079, z], .025, 0xbe3428, 8)
+      b.tube([-.087, .066, z], [-.087, .09, z], .027, gold, 8)
+    }
+  } else if (id === 'trident') {
+    b.line([[0, .09, .038], [0, .145, -.011], [0, .145, -.233], [0, .07, -.307]], .024, black, 8)
+    for (let j = 0; j < 3; j++) b.box([0, .021, -.226 - .029 * j], [.142, .123, .013], trim, [-.33, 0, 0])
+    bore(0, .054, .498, .657, .049, wood)
+  } else if (id === 'ada') {
+    // A slab-sided shroud with two sighting marks that echo the HUD.
+    b.box([0, .052, -.424], [.151, .142, .364], wood)
+    b.box([0, .124, -.412], [.097, .019, .406], black)
+    for (let j = 0; j < 7; j++) b.box([0, .078, -.356 - j * .035], [.156, .034, .022], black)
+    for (const z of [.263, .307]) b.box([0, .044, -z], [.162, .159, .018], trim, [-.22, 0, 0])
+    bore(0, .054, .731, f, .067, black)
+    for (let j = 0; j < 3; j++) bore(0, .054, .743 + j * .049, .763 + j * .049, .069, edge)
+    bore(0, .054, f, f + .003, .037, 0x060e18)
+  } else if (id === 'bastion') {
+    const axle = (from: number, to: number, radius: number, color: number) =>
+      b.tube([from, -.154, -.251], [to, -.154, -.251], radius, color, 16)
+    axle(-.114, .114, .134, black)
+    for (const s of [-1, 1]) {
+      axle(s * .114, s * .124, .123, trim)
+      axle(s * .124, s * .129, .108, wood)
+      axle(s * .129, s * .134, .044, iron)
+      b.tube([s * .048, .014, -.715], [s * .1, -.153, -.898], .013, black)
+      b.box([s * .1, -.154, -.898], [.044, .027, .062], iron)
+    }
+    b.box([0, .046, -.351], [.17, .154, .315], wood)
+    for (let j = 0; j < 6; j++) bore(0, .054, .581 + j * .025, .596 + j * .025, .079, iron)
+    for (let j = 0; j < 6; j++) {
+      const x = -.085 - .017 * Math.sin(j * .65), y = .069 - j * .028
+      bore(x, y, .19, .316, .013, gold)
+    }
+  }
+  if (id === 'harrier' || id === 'ada') {
     // Compact 2× optic mounted to the receiver, with a recessed eyepiece.
     b.box([0, .116, -.106], [.081, .019, .265], black)
+    if (id === 'ada') b.box([0, .139, -.106], [.095, .037, .207], iron)
     bore(0, h, -.031, .248, .042, iron)
     for (const z of [.03, .194]) {
       b.box([0, .138, -z], [.075, .039, .033], black)
@@ -125,6 +212,19 @@ function firearm(b: Batch, id: GunId) {
     bore(0, h, .283, .284, .047, 0x103644)
     b.tube([0, h + .036, -.111], [0, h + .061, -.111], .022, black, 10)
     b.tube([0, h + .06, -.111], [0, h + .065, -.111], .023, gold, 10)
+  } else if (id === 'kite') {
+    for (const z of [.029, .262]) {
+      b.box([0, .14, -z], [.062, .091, .032], black)
+      bore(0, h, z - .021, z + .021, .057, trim)
+    }
+    bore(0, h, -.088, .388, .044, black)
+    bore(0, h, .294, .411, .046, wood, .071)
+    bore(0, h, -.096, -.038, .057, iron)
+    bore(0, h, -.099, -.088, .059, trim)
+    bore(0, h, -.101, -.099, .046, 0x0b3043)
+    b.gem([-.016, h + .011, .102], [.019, .008, .002], glow)
+    b.tube([-.06, .067, .018], [-.143, .098, .068], .015, trim)
+    b.rock([-.143, .098, .068], [.037, .037, .037], wood)
   } else if (id === 'long') {
     for (const z of [-.08, -.33]) b.box([0, .132, z], [.065, .09, .042], black)
     bore(0, h, -.09, .453, .054, black)

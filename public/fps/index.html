@@ -109,7 +109,7 @@
     <div class="purse"><span data-icon="coin"></span><span id="money"></span><button id="shopBtn"><kbd id="buyKey"></kbd> Buy</button><button id="inviteBtn"><span data-icon="link"></span><kbd id="inviteKey"></kbd> Invite</button></div>
   </div>
   <div id="right">
-    <div class="weapon"><div><strong id="weaponName"></strong><small id="mode"></small></div>
+    <div class="weapon"><div><strong><span id="weaponName"></span><span id="steadyPair" hidden aria-hidden="true"><i></i><i></i></span></strong><small id="mode"></small></div>
       <div id="ammo"><b id="mag"></b><span id="reserve"></span></div></div>
     <div id="belt"></div>
   </div>
@@ -142,8 +142,13 @@
       <div><small id="buyLabel">Breakwater</small><h2>Armory</h2></div>
       <span id="funds"></span><button id="closeShop" class="close" data-icon="cross" aria-label="Close armory"></button>
     </div>
+    <div id="categories" role="group" aria-label="Armory categories"></div>
     <div id="stock"></div>
-    <div id="details"></div>
+    <div id="details">
+      <img id="armoryArt" alt="">
+      <div id="description"><h3 id="itemTitle"></h3><small id="itemType"></small><p id="itemDetail"></p></div>
+      <div class="specs" id="itemStats"></div>
+    </div>
     <div class="shopFoot"><span id="shopHint"></span><button id="done" class="primary">Done</button></div>
   </div>
 </section>
@@ -199,8 +204,9 @@
     </div>
     <div id="metrics"></div>
     <details id="guide"><summary>Controls &amp; rules</summary><div id="keys"></div>
-      <p>The Riptide climbs briefly, then sways sideways. The Corsair climbs farther. Pull against the recoil or pause between bursts to steady your aim.</p>
-      <p>The Long rifle scatters shots when fired from the hip. Use its 4× scope for pinpoint accuracy. The Harrier has a 2× scope. Switching weapons cancels zoom.</p>
+      <p>Every gun spreads shots from the hip. Crouch to tighten the crosshair. Use the 2× scope on Ada or Harrier, 3× on Kite or 4× on the Long rifle.</p>
+      <p>Ada’s two gold marks show how many steady shots remain. The third kicks hard. Stop firing for one second to reset. Trident fires three rounds per tap.</p>
+      <p>Riptide climbs briefly, then sways sideways. Corsair climbs farther. Pull against the recoil or pause between bursts.</p>
       <p id="elimRules">Eliminate the other team to win. At time, more survivors win, then more combined health. A tie is a draw.</p>
       <p id="defuseRules" hidden>Terrorists plant at A or B. Hold Use to plant, recover a dropped charge or defuse. The charge detonates after 40 seconds. Counter-Terrorists win by defusing, preventing the plant until time expires, or eliminating the attackers before the plant.</p>
       <p id="matchRules"></p>

@@ -286,7 +286,7 @@ function start() {
     }
     $('match').title = 'Scoreboard · ' + b.describe('score')
     const rows = touch ? [
-      ['Move', 'Left stick'], ['Look', 'Drag'], ['Run', 'Outer stick'], ['Rifle scope', 'Tap Scope'], ['Shoot', 'Hold Fire'], ['Slots', 'Tap belt'], ['Objective', 'Hold Use / tap Drop'],
+      ['Move', 'Left stick'], ['Look', 'Drag'], ['Run', 'Outer stick'], ['Crouch', 'Tap Duck'], ['Rifle scope', 'Tap Scope'], ['Shoot', 'Tap or hold Fire'], ['Slots', 'Tap belt'], ['Objective', 'Hold Use / tap Drop'],
     ] : [
       ['Move', [b.label('forward'), b.label('left'), b.label('back'), b.label('right')].join(' ')],
       ['Sprint', b.describe('sprint')], ['Crouch', b.describe('crouch')], ['Jump', b.describe('jump')],
@@ -413,7 +413,7 @@ function start() {
     if (a === 'spectate') view.cycle()
   }
   ctl.menu = menu
-  ctl.onShot = (p, shot) => view.fire(p, shot)
+  ctl.onShot = shot => view.fire(shot)
   ctl.onChange = (p, reload) => reload ? sound.reload(p.reload) : sound.click()
   shop.buy = item => {
     if (!frame || !['warmup', 'buy'].includes(frame.phase)) return

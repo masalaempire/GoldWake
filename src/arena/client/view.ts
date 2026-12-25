@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { Batch, cached, unlit } from '../../client/art/batch.ts'
-import { longHipFire } from '../aim.ts'
 import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
-import { arenaMap, at, blocked, BREAKWATER, direction, distance, ground, wallDistance, type ArenaMap, type Vec } from '../map.ts'
+import { arenaMap, blocked, BREAKWATER, distance, ground, type ArenaMap, type Vec } from '../map.ts'
 import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
 import { CLOUD_RADIUS, cloudBetween } from '../utility.ts'
 import type { Effect, Hazard, Snapshot } from '../protocol.ts'
@@ -192,15 +191,10 @@ export class View {
     }
     this.tracer(start, end)
   }
-  fire(p: Pose, shot: Shot) {
+  fire(shot: Shot) {
     this.flashAt = performance.now()
-    this.kick = 1
+    this.kick = shot.soft ? .04 : 1
     this.sound.shot(shot.gun)
-    if (!this.replaying && isGun(shot.gun) && !longHipFire(shot)) {
-      const o = eyes(p), v = direction(p.yaw, p.pitch)
-      const d = Math.min(wallDistance(o, v, this.map), WEAPONS[shot.gun].range)
-      this.gunTracer(o, at(o, v, d), shot.aim)
-    }
   }
   event(e: Effect, self: number) {
     if (e.t === 'burst') {
@@ -212,19 +206,23 @@ export class View {
     }
     if (e.t !== 'shot') return
     if (e.id === self) {
-      // Use the recorded hit for replays and for unpredictable hip shots.
-      if (isGun(e.gun) && e.impacts.length && (this.replaying || longHipFire({ gun: e.gun, aim: !!e.aim })))
-        this.gunTracer(e.origin, e.impacts[0], !!e.aim)
+      // Predict the flash immediately. Tracers follow the server's actual
+      // impact points for live fire, spectating and replays.
+      if (isGun(e.gun)) for (let j = 0; j < e.impacts.length; j += 4)
+        this.gunTracer(e.origin, e.impacts[j], !!e.aim)
     } else {
       this.sound.shot(e.gun, e.origin)
       const actor = this.fighters.get(e.id)
-      if (actor) actor.fired = performance.now()
+      if (actor) {
+        actor.fired = performance.now()
+        actor.softShot = !!e.soft
+      }
       if (isGun(e.gun) && e.impacts.length) {
         const start = v3(e.origin), dir = v3(e.impacts[0]).sub(start).normalize()
         start.addScaledVector(dir, .67)
         start.y -= .15
-        this.tracer(start, e.impacts[0])
-        this.effect(muzzle(), start, 1, 75)
+        for (let j = 0; j < e.impacts.length; j += 4) this.tracer(start, e.impacts[j])
+        if (e.gun !== 'wisp') this.effect(muzzle(), start, 1, 75)
       }
     }
     for (const pt of e.impacts) {
@@ -294,7 +292,7 @@ export class View {
       hip * -.045 + tilt * -.71 + slash * 1.2)
     support.position.set(-.038 * tilt, -.122 * tilt, tilt * .153)
     support.rotation.x = -.265 * tilt
-    this.flash.visible = gun && now - this.flashAt < 56
+    this.flash.visible = gun && p.gun !== 'wisp' && now - this.flashAt < 56
     if (this.flash.visible && isGun(p.gun)) {
       this.flash.position.set(...barrel(p.gun)).multiplyScalar(scale).applyEuler(root.rotation).add(root.position)
       this.flash.rotation.copy(root.rotation)
@@ -341,7 +339,7 @@ export class View {
     this.sound.head = pos
     this.sound.yaw = yaw
     if (replay) for (const e of replay.events) {
-      if (e.t === 'shot' && e.id === p.id) this.fire(p, { gun: e.gun, aim: !!e.aim })
+      if (e.t === 'shot' && e.id === p.id) this.fire({ gun: e.gun, aim: !!e.aim, soft: e.soft })
       this.event(e, p.id)
     }
     this.scoped = this.zoom > 1.6

@@ -1,7 +1,8 @@
 import { icon } from '../../client/icons.ts'
 import { playerHtml } from '../../client/names.ts'
 import { playerLabel } from '../../shared/protocol.ts'
-import { LONG_SPREAD, longHipFire } from '../aim.ts'
+import { shotSpread } from '../aim.ts'
+import { ADA_RESET } from '../recoil.ts'
 import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
@@ -142,7 +143,12 @@ export class Hud {
     text('reserve', infinite ? '∞' : l.reserve)
     hide('ammo', !isGun(p.gun))
     text('weaponName', g.name)
-    text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' : g.label)
+    const ada = p.gun === 'ada', steady = Math.max(0, 2 - p.spray.count)
+    hide('steadyPair', !ada)
+    if (ada) $('steadyPair').dataset.left = String(steady)
+    const status = ada && p.spray.count ? (steady ? '1 steady shot' : 'Reset in ' +
+      (Math.ceil((ADA_RESET - p.spray.age) / 100) / 10).toFixed(1) + 's') : g.label
+    text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' : status)
     const signature = this.input.bindings.revision + p.gun + Object.values(p.belt).map(l => l.id).join(',')
     if (this.belt === signature) return
     this.belt = signature
@@ -358,9 +364,8 @@ export class Hud {
     hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
     $('reticle').className = view.scoped ? 'scope' : ''
     const sight = clip?.actor ?? view.spectator ?? p
-    const gap = longHipFire(sight) ? .5 * innerHeight * LONG_SPREAD / Math.tan(view.camera.fov * Math.PI / 360) :
-      sight.gun === 'blunder' ? 20 : 4
-    $('reticle').style.setProperty('--gap', Math.round(gap) + 'px')
+    const radius = .5 * innerHeight * shotSpread(sight, sight.duck) / Math.tan(view.camera.fov * Math.PI / 360)
+    $('reticle').style.setProperty('--gap', (isGun(sight.gun) ? Math.max(2, radius) : 4).toFixed(1) + 'px')
     hide('crossHit', !this.damageAt || now - this.damageAt > (this.kill ? 310 : 173))
     hide('damage', !this.damageAt || now - this.damageAt > 620)
     hide('load', !p.reload || !p.alive)

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { LONG_SPREAD, longRay, trace } from '../src/arena/aim.ts'
+import { shotRay, shotSpread, trace } from '../src/arena/aim.ts'
 import { TICK, WEAPONS } from '../src/arena/catalog.ts'
 import { Prediction } from '../src/arena/client/prediction.ts'
 import { Replay } from '../src/arena/client/replay.ts'
@@ -23,7 +23,7 @@ function automatic(gun: 'riptide' | 'corsair', seed = 12127489) {
   return p
 }
 
-test('the opening shot is centered, then a sustained burst climbs and sweeps both ways at any tick rate', () => {
+test('recoil starts at zero, then a sustained burst climbs and sweeps both ways at any tick rate', () => {
   for (const id of ['riptide', 'corsair'] as const) {
     function burst(seed: number, hz = 64, duck = false) {
       const p = automatic(id, seed)
@@ -55,7 +55,8 @@ test('the opening shot is centered, then a sustained burst climbs and sweeps bot
   }
 })
 
-test('the Riptide stays inside the practice ring and countering either automatic keeps the entire mag on center', () => {
+test('countering automatic recoil leaves just the hip-fire cone, with matching predicted and host poses', t => {
+  t.mock.method(Math, 'random', random(4312))
   for (const gun of ['riptide', 'corsair'] as const) for (const compensate of [false, true]) {
     const arena = new Arena(2)
     arena.join(1, 'Anchor')
@@ -82,11 +83,14 @@ test('the Riptide stays inside the practice ring and countering either automatic
     assert.equal(shots.length, WEAPONS[gun].mag)
     assert.equal(shots[0].impacts[0].kind, 'target')
     const radii = shots.map(e => Math.hypot(e.impacts[0].x, e.impacts[0].y - 1.62))
-    if (compensate) assert.ok(radii.every(r => r < 1e-6))
-    else if (gun === 'riptide') {
-      assert.equal(hits.length, shots.length)
-      assert.ok(radii.every(r => r < .47))
-      assert.ok(radii.at(-1)! > .35)
+    const cone = 11 * WEAPONS[gun].spread
+    if (compensate) {
+      assert.ok(radii.every(r => r <= cone + 1e-6))
+      assert.ok(radii.some(r => r > cone * .75))
+    } else if (gun === 'riptide') {
+      assert.ok(hits.length > shots.length / 2)
+      assert.ok(radii.every(r => r < .47 + cone))
+      assert.ok(radii.some(r => r > .35))
     } else assert.ok(hits.length > 0 && hits.length < shots.length / 2)
   }
 })
@@ -115,7 +119,7 @@ test('tap fire settles, short gaps retain kick, and switching or reloading clear
   assert.equal(before.belt[1]?.mag, WEAPONS.riptide.mag)
 })
 
-test('Riptide drift stays inside the ring on both spawns, even with unlimited ammo', () => {
+test('Riptide recoil is bounded separately from spread on both spawns, even with unlimited ammo', () => {
   const rng = random(9527)
   const rules = { ...defaults('elimination'), infinite: true }
   for (let k = 0; k < 64; k++) {
@@ -126,7 +130,7 @@ test('Riptide drift stays inside the ring on both spawns, even with unlimited am
     for (let n = 1; n <= 500; n++) {
       const shot = drive(p, input(p, n, { yaw }), 'live', undefined, rules)
       if (!shot) continue
-      const pt = trace(p, shot, [], true).impacts[0]
+      const pt = trace(p, shot, [], true, undefined, false, () => 0).impacts[0]
       assert.equal(pt.kind, 'target')
       assert.ok(Math.hypot(pt.x, pt.y - 1.62) < .47)
       if (p.spray.count >= 5) assert.ok(Math.abs(pt.y - 2.005) < .001)
@@ -137,7 +141,8 @@ test('Riptide drift stays inside the ring on both spawns, even with unlimited am
   }
 })
 
-test('a clutch replay shows the actual automatic firing angle and reuses the authoritative impact', () => {
+test('a clutch replay shows the actual automatic firing angle and reuses the authoritative impact', t => {
+  t.mock.method(Math, 'random', () => .04)
   const a = new Arena(1, true)
   a.join(1, 'Shooter', 0, { ...defaults('elimination'), loadout: 'riptide', damage: 'lethal', rounds: 1 })
   a.join(2, 'Opponent', 1)
@@ -172,13 +177,13 @@ test('hip fire samples a bounded circular disk with a rare exact center, even wh
     const yaw = 2.95, center = direction(yaw, pitch)
     let exact = 0, inner = 0, bias = 0
     for (let j = 0; j < 10000; j++) {
-      const v = longRay(yaw, pitch, rng)
+      const v = shotRay(yaw, pitch, WEAPONS.long.spread, rng, .01)
       assert.ok(Math.abs(Math.hypot(v.x, v.y, v.z) - 1) < 1e-10)
       if (v.x === center.x && v.y === center.y && v.z === center.z) exact++
       const dot = center.x * v.x + center.y * v.y + center.z * v.z
       const radius = Math.sqrt(Math.max(0, 1 / (dot * dot) - 1))
-      assert.ok(dot > 0 && radius <= LONG_SPREAD + 1e-8)
-      if (radius <= LONG_SPREAD / 2) inner++
+      assert.ok(dot > 0 && radius <= WEAPONS.long.spread + 1e-8)
+      if (radius <= WEAPONS.long.spread / 2) inner++
       bias += Math.cos(yaw) * v.x + Math.sin(yaw) * v.z
     }
     assert.ok(exact > 65 && exact < 135)

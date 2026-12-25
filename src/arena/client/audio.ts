@@ -66,12 +66,23 @@ export class ArenaSound {
   shot(id: WeaponId, src?: Vec) {
     if (id === 'knife') return this.play(1230, 430, 195, .36, true, src)
     if (id === 'smoke' || id === 'bomb') return this.play(2420, 570, 230, .25, true, src)
-    const g = WEAPONS[id], bass = id === 'blunder' || id === 'long' ? 1.38 : g.auto ? .71 : .93
+    if (id === 'wisp') {
+      this.play(1570, 410, 75, .32, true, src)
+      this.play(280, 96, 97, .16, false, src)
+      return
+    }
+    const g = WEAPONS[id], bass = g.pellets > 1 || id === 'long' ? 1.38 :
+      id === 'ada' || id === 'mako' ? 1.18 : id === 'bastion' || id === 'mariner' ? 1.07 :
+      id === 'kite' ? 1.24 : g.burst ? .78 : g.auto ? .71 : .93
     const scale = .92 + Math.random() * .12
     this.play(g.auto ? 4420 : 3250, 690, 103 * bass, .83, true, src)
     this.play(232 * scale / bass, 53, 269 * bass, .47 * bass, false, src)
     this.play(736 / bass, 90, 440 * bass, 1.28 * bass, true, src, 5)
     this.play(2830, 1030, 155, .19, true, src, 79 * bass)
+    if (id === 'kite' || id === 'mariner') {
+      this.play(2630, 730, 94, .33, true, src, g.cycle * .42)
+      this.play(1920, 940, 68, .3, true, src, g.cycle * .7)
+    }
   }
   reload(ms: number) {
     this.play(3110, 1420, 95, .41, true, undefined, 120)

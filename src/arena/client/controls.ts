@@ -1,4 +1,4 @@
-import { automatic, kick } from '../recoil.ts'
+import { hasSpray, kick } from '../recoil.ts'
 import { TICK, WEAPONS, canScope, clip, wrap } from '../catalog.ts'
 import { AIM, DROP, DUCK, FIRE, JUMP, RELOAD, RUN, USE, live, move, type Body, type Input, type Shot } from '../sim.ts'
 import type { Connection } from './connection.ts'
@@ -29,7 +29,7 @@ export class Controls {
   sensitivity = Number(localStorage.getItem('gw:fps:mouse') ?? localStorage.getItem('gw:aim')) || 1
   scope = Number(localStorage.getItem('gw:fps:scope')) || 1
   menu: (a: MenuAction) => void = () => {}
-  onShot: (p: Body, shot: Shot, n: number) => void = () => {}
+  onShot: (shot: Shot) => void = () => {}
   onChange: (p: Body, reload: boolean) => void = () => {}
   private seq = 0
   private sent = 0
@@ -276,8 +276,8 @@ export class Controls {
     const shot = this.prediction.apply(i)
     if (gun !== p.gun) this.syncScope(p)
     if (shot) {
-      this.onShot(p, shot, i.n)
-      if (!automatic(shot.gun)) {
+      this.onShot(shot)
+      if (!hasSpray(shot.gun)) {
         const rise = Math.min(1.54 - this.rawPitch, kick(shot.gun, shot.aim, p.duck))
         this.rawPitch += rise
         this.recovery += rise

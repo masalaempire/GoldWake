@@ -1,6 +1,6 @@
-import { DEFUSE_HALF, DEFUSE_ROUND_TIME, DEFUSE_WIN, ROUND_TIME, WIN_SCORE, defaultMap, type ArenaMode, type MapId } from './catalog.ts'
+import { GUN_GROUPS, DEFUSE_HALF, DEFUSE_ROUND_TIME, DEFUSE_WIN, ROUND_TIME, WIN_SCORE, defaultMap, type ArenaMode, type MapId } from './catalog.ts'
 
-export const loadouts = ['shop', 'knife', 'flint', 'fin', 'twin', 'blunder', 'riptide', 'harrier', 'corsair', 'long'] as const
+export const loadouts = ['shop', 'knife', ...GUN_GROUPS.flatMap(group => group.items)] as const
 export const timers = [15, 30, 45, 60, 75, 90, 115, 150, 180] as const
 export type Rules = {
   map: MapId

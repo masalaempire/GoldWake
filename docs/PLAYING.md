@@ -156,9 +156,22 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | Plant, defuse or pick up charge / drop charge | E / H (Bomb Defusal) |
 | All chat, team chat, invite, settings | Enter, T, I, Esc or P |
 
-The **Riptide** climbs for the first four shots, then drifts left and right at the same height. Pull down slightly at first, then steer against each sweep. The **Corsair** climbs farther. Crouch to reduce recoil or pause for half a second to let either gun settle. To practice, aim at the center of the round target directly ahead of the middle Breakwater spawn. An untouched Riptide burst stays inside that circle at this distance.
+### Weapon handling
 
-The **Long rifle** has a 4× scope. Hip shots scatter inside the wide crosshair, with a 1% chance of landing exactly on the dot. Scoped shots follow the center of the sight. The **Harrier** has a 2× scope. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it while holding either rifle. Drag to look, use the left stick to move, and tap the belt to change weapons.
+Every gun has hip-fire spread. The crosshair tightens as you crouch. At a full crouch, the radius shrinks by 68% for single-projectile guns and 55% for shotguns. Crouching also reduces recoil. Try firing standing and crouched at the round target opposite the middle spawn on Breakwater.
+
+**Ada** deals 30 body damage or 60 on a headshot before armor. The two gold marks beside its name show the steady shots you have left. Fire a pair, then pause for a full second. The third shot kicks up and sideways if you fire too soon. Each shot restarts the timer, including single taps. Switching away and back won't reset it early.
+
+The **Riptide** climbs briefly, then sweeps side to side. The **Corsair** climbs farther and deals 34 body damage. Pull against the recoil or pause for half a second to let either gun settle. **Trident** fires a three-round burst per tap. Release the trigger before the next burst.
+
+Hold **right click** or **Q** for the 2× scope on Ada and Harrier, 3× on Kite or 4× on the Long rifle. The scope tightens spread by 92% on Ada, Harrier and Kite. The scoped Long rifle shoots exactly along the sight. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it, drag to look, use the left stick to move and tap the belt to switch.
+
+| Armory section | Weapons |
+| --- | --- |
+| Sidearms | Flintlock, Blackfin, Mako six-shot revolver, Twinlock |
+| Close range | Five-shot Blunderbuss, Wisp suppressed SMG, Riptide SMG, Gale automatic shotgun |
+| Rifles & LMG | Trident burst rifle, Corsair automatic carbine, Ada heavy assault rifle, Bastion light machine gun |
+| Precision | Mariner lever-action rifle, Harrier semi-auto rifle, Kite scout rifle, Long rifle |
 
 Use **Armory** in the lobby for prices and weapon stats. The arena settings show frame rate, round-trip ping, input and shot confirmation, and the 95th percentile gap between updates.
 

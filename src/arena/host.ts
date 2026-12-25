@@ -87,7 +87,7 @@ export class ArenaHost {
     }
   }
   private async join(ws: Peer, c: Connection, m: Extract<Order, { t: 'join' }>) {
-    // Older clients send aim already adjusted by their own recoil model.
+    // Older clients cannot decode burst state or render the expanded catalog.
     if (m.v !== FPS_VERSION)
       return this.refuse(ws, 'Refresh Goldwake to join this arena.', true)
     const now = Date.now()
