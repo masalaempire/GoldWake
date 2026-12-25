@@ -12,6 +12,24 @@ import { Rivals } from '../src/server/rivals.ts'
 import { snapshots } from '../src/server/snapshots.ts'
 import { GOLD, neutral, TICK } from '../src/shared/world.ts'
 
+test('a guest stays marked across crew changes, chat, race restores and compact snapshots', () => {
+  const game = new Match(), fleet = new Rivals(game, undefined, 0)
+  assert.equal(fleet.join(1, { name: 'Marlin', flag: 1, ship: 0 }, true), '')
+  assert.equal(fleet.join(2, { name: 'Marlin', flag: 2, ship: 0 }), '')
+  const ship = game.players.get(2)!.team
+  assert.equal(fleet.join(1, { name: 'SomeoneElse', flag: 2, ship }), '')
+  const restored = Match.restore(game.checkpoint())
+  const stream = new CompactStream(), decoder = new Decoder()
+  for (const full of [true, false]) {
+    const frame = decoder.read(stream.encode(snapshots(restored)(1, full, -1)))
+    assert.equal(frame.players.find(p => p.id === 1)?.name, 'Marlin')
+    assert.equal(frame.players.find(p => p.id === 1)?.guest, true)
+    assert.equal(frame.players.find(p => p.id === 2)?.guest, undefined)
+  }
+  restored.chat(1, { channel: 'team', text: 'Ahoy!' })
+  assert.ok(restored.events.some(e => e.type === 'chat' && e.sender === 'Marlin' && e.guest && e.target === 2))
+})
+
 test('shared links retain one location hint, including after copying or case folding', () => {
   for (const key of Object.keys(routes) as (keyof typeof routes)[]) {
     const code = candidate(key)

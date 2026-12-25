@@ -8,7 +8,8 @@ import {el,label,html,isTouch} from './input.ts'
 import type {Controls} from './input.ts'
 import {colorCss,icon,tools} from './icons.ts'
 import type {Voyage} from './voyage.ts'
-import type {Frame,Effect} from '../shared/protocol.ts'
+import {playerLabel,type Frame,type Effect} from '../shared/protocol.ts'
+import {safe} from './names.ts'
 import {absPos,angle,atBase,BANK_RADIUS,bearing,clamp,CRESTS,dist,home,interact,ISLANDS,ROLES,SHIPS,STATIONS,TARGET} from '../shared/world.ts'
 import type {Pirate,Point,Ship} from '../shared/world.ts'
 
@@ -19,8 +20,7 @@ const projected=new T.Vector3()
 export function shipColor(s:Ship|undefined){return colorCss(CRESTS[s?.flag??0].color)}
 const ag=(k:string,x:number)=>el(k).style.width=clamp(x,0,100)+'%'
 const coin=icon('coin')
-const labelName=(s:string)=>s.replace(/[<>&"']/g,ch=>'&#'+ch.charCodeAt(0)+';')
-export const safe=labelName
+export {safe}
 const steer='<strong>W</strong> Ahead &nbsp; <strong>S</strong> Reverse &nbsp; <strong>A D</strong> Turn &nbsp; <strong>Space</strong> Stop'
 const height=(n:number)=>Math.round(n)+' m'
 const directions=(a:number)=>Math.round(((a*180/Math.PI)%360+360)%360)
@@ -122,7 +122,7 @@ export class HUD{
     if(a?.kind==='station'){
       const occ=f.players.find(u=>u.team===p.team&&u.station===a.target)
       cue=occ?.bot&&a.target===1?'Take helm from '+occ.name:
-        occ?STATIONS[a.target-1].name+' · '+occ.name:'Use '+STATIONS[a.target-1].name.toLowerCase()
+        occ?STATIONS[a.target-1].name+' · '+playerLabel(occ):'Use '+STATIONS[a.target-1].name.toLowerCase()
     }else if(a?.kind==='board')cue='Move closer to board '+SHIPS[shipById(f,a.target)?.slot??0]+' · '+gold(this.cargo.get(a.target)??0)+' gold'
     else if(a?.kind==='pickup')cue='Pick up '+gold(f.loot?.find(l=>l.id===a.target)?.value??0)+' gold'
     else if(a?.kind==='drop')cue=p.deck?'Place on deck':'Set down treasure'
@@ -163,7 +163,7 @@ export class HUD{
       if(!p.station&&this.controls.fallback&&f.t-this.gameStart<8)hint='Drag to look · F to act'
       else if(own&&!this.seenShip&&f.t-this.gameStart<27&&!p.station){
         const pilot=f.players.find(u=>u.team===s.id&&u.station===1)
-        hint=pilot?pilot.name+' is steering':'Take the helm to sail for '+island.name
+        hint=pilot?playerLabel(pilot)+' is steering':'Take the helm to sail for '+island.name
       }
       else if(p.station===1){
         if(load&&portDistance>BANK_RADIUS)hint='Follow the gold marker home · '+height(Math.max(0,portDistance-BANK_RADIUS))+' to bank'
@@ -232,7 +232,7 @@ export class HUD{
     for(const [id,u] of this.v.crew){
       if(p.id===id||!u.obj.root.visible)continue
       const pos=u.obj.root.position
-      if(dist(loc,pos)<(u.pose.team===p.team?42:12))show(pos,pos.y+2.53,u.pose.name,u.pose.team===p.team?'#86ffde':'#ffc4a7',true)
+      if(dist(loc,pos)<(u.pose.team===p.team?42:12))show(pos,pos.y+2.53,playerLabel(u.pose),u.pose.team===p.team?'#86ffde':'#ffc4a7',true)
     }
     let rival:Ship|undefined,range=155
     const tags:{ship:Ship;d:number}[]=[]

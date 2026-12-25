@@ -4,11 +4,14 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
+import { once } from 'node:events'
 import { candidate } from '../src/cloudflare/routes.ts'
 import { decode, FPS_VERSION, type Order, type Snapshot, type Update } from '../src/arena/protocol.ts'
 import { FIRE } from '../src/arena/sim.ts'
 import { TICK } from '../src/arena/catalog.ts'
-import { COINS_PER_KILL, type AccountState } from '../src/shared/account.ts'
+import { COINS_PER_KILL, NAME_RESERVED, type AccountState } from '../src/shared/account.ts'
+import { VERSION, type Message } from '../src/shared/socket.ts'
+import { Decoder } from '../src/shared/wire.ts'
 
 const base = new URL(process.env.GAME_URL ?? 'http://127.0.0.1:8787')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Run the accounts test on local Wrangler only')
@@ -29,6 +32,7 @@ class Player {
   ws?: WebSocket
   frame?: Snapshot
   hello?: Extract<Update, { t: 'hello' }>
+  shownName = ''
   credits: number[] = []
   seq = 0
 
@@ -52,17 +56,26 @@ class Player {
     url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
     this.frame = this.hello = undefined
     const ws = this.ws = new WebSocket(url, { origin: base.origin, headers: { Cookie: this.cookie } })
-    // Two identical display names must still earn credit independently.
-    ws.on('open', () => this.send({ t: 'join', v: FPS_VERSION, name: 'Same name', resume }))
+    this.shownName = ''
+    // A modified client cannot override its username at join or reconnect.
+    ws.on('open', () => this.send({ t: 'join', v: FPS_VERSION, name: 'Fake name', resume }))
     ws.on('message', raw => {
       const msg = decode(raw.toString())
       if (msg.t === 'ping') this.send({ t: 'pong', nonce: msg.nonce })
-      if (msg.t === 'frame') this.frame = msg
+      if (msg.t === 'frame') {
+        this.frame = msg
+        const self = msg.roster?.find(p => p.id === this.hello?.id)
+        if (self) {
+          this.shownName = self.name
+          assert.equal(self.guest, undefined)
+        }
+      }
       if (msg.t === 'hello') this.hello = msg
       if (msg.t === 'credit') this.credits.push(msg.coins)
       if (msg.t === 'error') assert.fail(msg.message)
     })
     await until(() => this.frame && this.hello?.tracking, 'signed-in join')
+    assert.equal(this.shownName, this.username)
   }
   input(x: number, keys = 0, yaw = 0) {
     const { at, self } = this.frame!
@@ -72,6 +85,63 @@ class Player {
 }
 
 const a = new Player(), b = new Player()
+
+async function checkNames() {
+  const sea = randomBytes(5).toString('hex')
+  const address = (path: string) => new URL(path, base).href.replace(/^http/, 'ws')
+  const race = (cookie = '') => {
+    const ws = new WebSocket(address('/socket?sea=' + sea), { origin: base.origin, headers: { Cookie: cookie } })
+    const decoder = new Decoder()
+    let id = 0, error = '', resume = ''
+    ws.on('message', raw => {
+      const msg = JSON.parse(raw.toString()) as Message
+      if (msg.t === 'hello') resume = msg.resume
+      if (msg.t === 'world') id = decoder.read(msg.f).self
+      if (msg.t === 'no') error = msg.error
+    })
+    ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', v: VERSION, compact: true })))
+    return {
+      ws, get ready() { return !!resume }, get me() { return decoder.people.get(id) }, get error() { return error },
+      join(name: string) { ws.send(JSON.stringify({ t: 'crew', join: { name, flag: 1, ship: 0, guest: false } })) },
+    }
+  }
+  const guest = race(), late = race()
+  let signed: ReturnType<typeof race> | undefined
+  try {
+    await until(() => guest.ready && late.ready, 'two harbors before signup')
+    guest.join(a.username)
+    await until(() => guest.me, 'guest aboard before signup')
+    assert.equal(guest.me?.guest, true)
+    assert.equal((await a.account('register'))?.coins, 0)
+    late.join(a.username.toUpperCase())
+    await until(() => late.error, 'name check at crew selection')
+    assert.equal(late.error, NAME_RESERVED)
+    assert.equal(!!late.me, false)
+    late.join('Lucky Marlow')
+    await until(() => late.me, 'guest can retry on the same socket')
+    assert.equal(late.me?.guest, true)
+    signed = race(a.cookie)
+    await until(() => signed?.ready, 'signed harbor')
+    signed.join('SomeoneElse')
+    await until(() => signed?.me, 'signed captain')
+    assert.equal(signed.me?.name, a.username)
+    assert.equal(signed.me?.guest, undefined)
+    assert.equal(guest.me?.name, a.username)
+    assert.equal(guest.me?.guest, true)
+    const arena = new WebSocket(address('/fps-socket?room=' + room + '&size=5'), { origin: base.origin })
+    await once(arena, 'open')
+    const reply = once(arena, 'message')
+    arena.send(JSON.stringify({ t: 'join', v: FPS_VERSION, name: a.username.toUpperCase(), guest: false }))
+    const result = decode((await reply)[0].toString())
+    arena.close()
+    assert.ok(result.t === 'error' && result.fatal && result.message === NAME_RESERVED)
+  } finally {
+    for (const peer of [guest, late, signed]) if (peer?.ws.readyState === 1) {
+      peer.ws.send(JSON.stringify({ t: 'bye' }))
+      peer.ws.close(1000)
+    }
+  }
+}
 async function duel() {
   const players = [a,b]
   for (let i = 0; i < 140 && players.some(p => p.frame!.self.body.x < 8.95); i++) {
@@ -89,7 +159,8 @@ async function duel() {
 }
 try {
   assert.equal(await a.account(), null)
-  const before = await a.account('register')
+  await checkNames()
+  const before = await a.account()
   assert.equal(before?.coins, 0)
   await b.account('register')
   await a.join()
@@ -118,7 +189,7 @@ try {
   await a.account('logout')
   assert.equal(await a.account(), null)
   assert.deepEqual(await a.account('login'), after)
-  console.log('Account registration, warm-up exclusion, private FPS, reconnect, private coin credit and saved stats passed.')
+  console.log('Race and FPS names, guest reservations, warm-up exclusion, reconnect, private coin credit and saved stats passed.')
 } finally {
   for (const p of [a,b]) {
     if (p.ws?.readyState === 1) { p.send({ t: 'leave' }); p.ws.close(1000) }

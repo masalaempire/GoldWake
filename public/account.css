@@ -8,6 +8,15 @@
 #account .icon {width:1.11em; height:1.11em; color:var(--gold)}
 #accountLabel {max-width:10em; overflow:hidden; text-overflow:ellipsis}
 #accountBalance {display:flex; align-items:center; gap:5px; color:var(--gold); border-left:1px solid #eaf5f43d; padding-left:10px}
+.nameBadge {
+  display:inline-block; padding:.1em .4em; vertical-align:.1em; border:1px solid #b9dbdf55; border-radius:3px;
+  color:#c6dce0; background:#092633bf; font:600 clamp(10px,.72em,13px)/1.12 Cond,Arial,sans-serif;
+  text-transform:uppercase; letter-spacing:.055em; white-space:nowrap
+}
+.handle .nameBadge {font-size:12px}
+.handle input {min-width:0}
+.handle input:read-only {cursor:default; text-overflow:ellipsis}
+.handle input:read-only+.nameBadge {color:var(--gold); border-color:#edc77266}
 #accountDialog {
   --ghost:#bcd1d4; --divide:#a6d5dd3d; --mint:#70ebd2;
   width:min(432px,94vw); max-height:94vh; max-height:94dvh; margin:auto;

@@ -10,6 +10,8 @@ import type {Sheet} from './input.ts'
 import {colorCss,icon} from './icons.ts'
 import {Sound} from './sound.ts'
 import {accountMenu} from './account.ts'
+import {playerHtml} from './names.ts'
+import {NAME_RESERVED} from '../shared/account.ts'
 import {cleanName} from '../shared/protocol.ts'
 import {CRESTS,SHIPS,TARGET,RACE_DURATION,atBase,clamp,raceClock,raceSecondsLeft,upgrades,upgradeCost,sailSpeed} from '../shared/world.ts'
 import type {Ship} from '../shared/world.ts'
@@ -30,7 +32,6 @@ function start(){
   const chat=new Chat(ctl,net)
   view.onFootstep=(deck,volume)=>sound.play(deck?'plank':'walk',volume)
   const modal=el<HTMLDialogElement>('sheet'),handle=el<HTMLInputElement>('name')
-  if(ACCOUNTS_ENABLED)accountMenu()
   const settings=()=>'<div class="settings">'+
     '<label>Sound effects<button class="small" id="soundToggle">'+(sound.enabled?'On':'Off')+'</button></label>'+
     '<label>Look sensitivity<input id="aim" type="range" min=".3" max="2.6" step=".1" value="'+ctl.sensitivity+'"></label>'+
@@ -52,7 +53,11 @@ function start(){
     return pick(['Rogue','Lucky','Captain','Salty','Admiral','Red','Stormy','Tall','Jolly','Old'])+' '+pick(['Finch','Marlow','Pip','Keel','Drake','Wren','Morgan','Spar','Bramble','Skipper'])
   }
   handle.value=localStorage.getItem('gw:name')||name()
-  el('roll').onclick=()=>handle.value=name()
+  const account=ACCOUNTS_ENABLED?accountMenu(handle,(_,changed)=>{
+    if(changed)net.refreshAccount?.()
+  }):undefined
+  const playerName=()=>account?.user?.username??cleanName(handle.value)
+  el('roll').onclick=()=>{if(!handle.readOnly)handle.value=name()}
   view.sway=Number(localStorage.getItem('gw:sway')??1)
   const quality=Number(localStorage.getItem('gw:quality'))||1
   stage.quality=quality;stage.resize()
@@ -105,6 +110,7 @@ function start(){
     el('hud').hidden=true;el('harbor').hidden=false;view.clear()
     el('log').replaceChildren()
     unlockJoin()
+    void account?.refresh()
     const link=new URL(location.href);link.searchParams.delete('room');history.replaceState(null,'',link);net.invited=link.searchParams.get('sea')||''
     void net.connect()
   }
@@ -121,22 +127,23 @@ function start(){
   }
   async function join(ship:number,practice=false,helpers=false){
     if(busy)return
-    const player=cleanName(handle.value)
+    const player=playerName()
     if(!player){handle.focus();toast('Choose a pirate name first.');return}
     sound.unlock()
-    localStorage.setItem('gw:name',player)
     if(modal.open)close(false)
     if(!firstPlay)ctl.lock()
     busy=true
     for(const id of ['create','join','practice'])el<HTMLButtonElement>(id).disabled=true
     joining=window.setTimeout(()=>{ctl.unlock();refused('No reply from the server. Please try again.')},10000)
+    if(account)await account.ready
+    if(!busy)return
     if(practice||!net.connected)await net.connect(practice?'practice':'live')
     if(!net.room||!net.connected){ctl.unlock();unlockJoin();return}
-    net.crew({ship,name:player,flag:chosen,helpers})
+    net.crew({ship,name:account?.user?.username??player,flag:chosen,helpers})
   }
   function newShip(practice=false){
     if(busy)return
-    if(!cleanName(handle.value)){handle.focus();toast('Choose a pirate name first.');return}
+    if(!playerName()){handle.focus();toast('Choose a pirate name first.');return}
     show('helpers',practice)
   }
   el('signup').onsubmit=e=>{e.preventDefault();newShip()}
@@ -144,8 +151,8 @@ function start(){
   if(ARENA_ENABLED){
     el('fpsMode').hidden=false
     el('fpsMode').onclick=()=>{
-      const player=cleanName(handle.value)
-      if(player)localStorage.setItem('gw:name',player)
+      const player=playerName()
+      if(player&&!account?.user)localStorage.setItem('gw:name',player)
       sessionStorage.setItem('gw:harbor',location.search)
       location.assign('/fps/')
     }
@@ -171,7 +178,7 @@ function start(){
     const joinable=sheet==='crew'&&!mine
     const suffix=mine?'<small>You</small>':joinable?'<button class="small" data-ship="'+s.id+'">Join</button>':''
     const cargo=sheet==='standings'?'<small class="onboard">'+gold(hud.cargo.get(s.id)??0)+' gold aboard</small>':''
-    return '<div class="crewLine '+(mine?'mine':'')+'"><span style="color:'+shipColor(s)+'">'+icon('flag')+'</span><div><b>'+SHIPS[s.slot]+'</b>'+cargo+'<small>'+people.map(p=>safe(p.name)).join(', ')+'</small></div><span>'+icon('crew')+' '+people.length+'</span><span>'+gold(s.score)+coin+'</span>'+suffix+'</div>'
+    return '<div class="crewLine '+(mine?'mine':'')+'"><span style="color:'+shipColor(s)+'">'+icon('flag')+'</span><div><b>'+SHIPS[s.slot]+'</b>'+cargo+'<small>'+people.map(playerHtml).join(', ')+'</small></div><span>'+icon('crew')+' '+people.length+'</span><span>'+gold(s.score)+coin+'</span>'+suffix+'</div>'
   }
   const coin=icon('coin')
   function updateStats(){
@@ -398,7 +405,14 @@ function start(){
   net.onError=msg=>{
     unlockJoin();show('lost');label('lostWhy',msg)
   }
-  net.onRefusal=s=>{if(!view.player)ctl.unlock();refused(s)}
+  net.onRefusal=s=>{
+    if(!view.player)ctl.unlock()
+    refused(s)
+    if(s===NAME_RESERVED){
+      if(account?.user){net.refreshAccount?.();void account.refresh()}
+      else handle.select()
+    }
+  }
   function harborStatus(ships:number){
     label('network',(net.invited?'Shared sea':'Open sea')+' · '+ships+(ships===1?' ship':' ships')+
       (net.latency?' · '+net.latency+' ms':''))
@@ -407,6 +421,7 @@ function start(){
     const p=f.players.find(p=>p.id===f.self)
     if(p){
       const was=view.player
+      if(!was&&!account?.user&&(!account||p.guest||net.mode==='practice'))localStorage.setItem('gw:name',p.name)
       if(!was||was.team!==p.team||view.frame?.epoch!==f.epoch)chat.clear()
       if(!was||was.team!==p.team){
         unlockJoin();el('splash').hidden=true;el('harbor').hidden=true;el('hud').hidden=false

@@ -3,6 +3,7 @@ import { readInputs } from './inputs.ts'
 import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
 import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
 import type { Progress } from './progress.ts'
+import { NAME_UNAVAILABLE } from '../shared/account.ts'
 
 export interface Peer {
   readyState: number
@@ -15,7 +16,7 @@ export interface Peer {
 type Connection = {
   id: number; token: string; seen: number; credit: number; updated: number
   ping: number; nonce: number; revision: number
-  session?: string
+  session?: string; checking?: boolean
 }
 export const GRACE_MS = 12000
 
@@ -85,7 +86,7 @@ export class ArenaHost {
       ws.close(4004, 'Cannot join')
     }
   }
-  private join(ws: Peer, c: Connection, m: Extract<Order, { t: 'join' }>) {
+  private async join(ws: Peer, c: Connection, m: Extract<Order, { t: 'join' }>) {
     // Older clients send aim already adjusted by their own recoil model.
     if (m.v !== FPS_VERSION)
       return this.refuse(ws, 'Refresh Goldwake to join this arena.', true)
@@ -107,19 +108,39 @@ export class ArenaHost {
     }
     const resumed = !!c.id
     if (!c.id) {
+      // Resolve a fresh seat once. A reconnect retains its server-assigned
+      // name, guest label and credit session even when changing routes.
+      let name = m.name, session: string | undefined
+      if (this.progress) {
+        c.checking = true
+        c.seen = now
+        const ticket = typeof m.ticket === 'string' && this.progress.ticket ? this.progress.ticket(m.ticket) : undefined
+        if (m.ticket && this.progress.ticket && !ticket)
+          return this.refuse(ws, 'Your play ticket expired. Please rejoin.', true)
+        try {
+          const result = this.progress.identify(m.name, c.session ?? ticket)
+          const identity = result instanceof Promise ? await result : result
+          if (this.peers.get(ws) !== c || ws.readyState !== 1) return
+          if ('error' in identity) return this.refuse(ws, identity.error, true)
+          name = identity.name
+          session = identity.session
+        } catch {
+          if (this.peers.get(ws) === c) this.refuse(ws, NAME_UNAVAILABLE, true)
+          return
+        }
+      }
       const id = ++this.serial
-      const err = this.game.join(id, m.name, m.side, m.rules)
+      const err = this.game.join(id, name, m.side, m.rules, !session && (!!this.progress || localRoom(this.room)))
       if (err) return this.refuse(ws, err, true, this.game.players.size >= this.game.size * 2)
       c.id = id
-      // A reconnect keeps the original seat's identity, even across routes.
-      const session = c.session ?? (typeof m.ticket === 'string' ? this.progress?.ticket?.(m.ticket) : undefined)
-      if (session && this.progress) this.sessions.set(id, session)
+      c.seen = Date.now()
+      if (session) this.sessions.set(id, session)
     } else this.game.online(c.id, true)
     this.game.inputRoute(c.id, ws.direct === true)
     c.token = crypto.randomUUID()
     this.send(ws, { t: 'hello', id: c.id, resume: c.token, size: this.game.size, resumed, room: this.room,
       ...(ws.direct && { fastInputs: true }), ...(this.sessions.has(c.id) && { tracking: true }) })
-    this.ping(ws, c, now)
+    this.ping(ws, c, Date.now())
     this.send(ws, this.game.sample()(c.id, true))
   }
   private ping(ws: Peer, c: Connection, now: number) {
@@ -140,7 +161,7 @@ export class ArenaHost {
     try { m = JSON.parse(data) } catch { return ws.close(1007, 'Bad message') }
     if (!m || typeof m.t !== 'string') return
     if (!c.id) {
-      if (m.t === 'join') this.join(ws, c, m)
+      if (m.t === 'join' && !c.checking) void this.join(ws, c, m)
       return
     }
     c.seen = now

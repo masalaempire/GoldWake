@@ -1,6 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
-import { MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type Profile } from '../shared/account.ts'
+import type { Identity } from '../arena/progress.ts'
+import { MAX_PASSWORD, MIN_PASSWORD, NAME_RESERVED, USERNAME_HINT, type Profile } from '../shared/account.ts'
+import { cleanName } from '../shared/protocol.ts'
 
 export const SESSION_SECONDS = 30 * 24 * 60 * 60
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -51,10 +53,30 @@ export class AccountError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
+const usernamePattern = /^[\p{L}\p{N}_-]{3,18}$/u
 export function readName(value: unknown) {
   const name = typeof value === 'string' ? value.normalize('NFKC').trim() : ''
-  if (!/^[\p{L}\p{N}_-]{3,18}$/u.test(name)) throw new AccountError(400, USERNAME_HINT)
+  if (!usernamePattern.test(name)) throw new AccountError(400, USERNAME_HINT)
   return name
+}
+
+// Compare exactly what the game will display, including its character limit.
+// Two-word guest names cannot be registered and need no database round trip.
+export function guestName(value: unknown) {
+  const name = cleanName(typeof value === 'string' ? value.replace(/\p{Default_Ignorable_Code_Point}/gu, '') : '')
+  return { name, key: usernamePattern.test(name) ? name.toLowerCase() : '' }
+}
+export async function playerIdentity(db: D1Database, raw: unknown, session?: string, now = Date.now()): Promise<Identity> {
+  if (session) {
+    const user = await db.prepare('SELECT username FROM accounts JOIN sessions ON accounts.id = sessions.account_id WHERE digest = ? AND expires_at > ?')
+      .bind(session, now).first<{ username: string }>()
+    if (user) return { name: user.username, session }
+  }
+  const { name, key } = guestName(raw)
+  if (!name) return { error: 'Choose a name first.' }
+  if (key && await db.prepare('SELECT 1 FROM accounts WHERE username_key = ?').bind(key).first())
+    return { error: NAME_RESERVED }
+  return { name }
 }
 function readPassword(value: unknown) {
   const length = typeof value === 'string' ? Array.from(value).length : 0

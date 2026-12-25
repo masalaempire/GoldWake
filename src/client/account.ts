@@ -1,5 +1,6 @@
 import { COINS_PER_KILL, MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type AccountState } from '../shared/account.ts'
 import { icon } from './icons.ts'
+import { cleanName } from '../shared/protocol.ts'
 import { adminPanel } from './admin.ts'
 
 type Page = 'login' | 'register' | 'profile' | 'password'
@@ -23,8 +24,32 @@ async function request<T>(action = '', body?: object): Promise<T> {
 
 // The same account menu lives in both online lobbies. No credentials or
 // profile totals are read from browser storage or sent to a local game.
-export function accountMenu(onChange?: (state: AccountState) => void) {
+export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountState, sessionChanged: boolean) => void) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
+  const handle = input.closest('label')!
+  const roll = handle.querySelector('button')
+  const badge = document.createElement('i')
+  badge.className = 'nameBadge'
+  input.after(badge)
+  const guestLabel = input.getAttribute('aria-label')!
+  let guest = input.value, known = false
+  function displayName(username?: string) {
+    if (!input.readOnly) {
+      guest = input.value
+      if (username && cleanName(guest).toLowerCase() === username.toLowerCase()) {
+        const saved = localStorage.getItem('gw:name') ?? ''
+        guest = cleanName(saved).toLowerCase() === username.toLowerCase() ? '' : saved
+      }
+    }
+    input.readOnly = !!username
+    input.value = username ?? guest
+    input.setAttribute('aria-label', username ? 'Account username' : guestLabel)
+    handle.title = username ? 'Your account username is your player name.' : ''
+    handle.querySelector('[data-icon]')!.innerHTML = icon(username ? 'account' : 'name')
+    if (roll) roll.hidden = !!username
+    badge.textContent = username ? 'Account' : 'Guest'
+  }
+  displayName()
   const button = get<HTMLButtonElement>('account')
   button.innerHTML = icon('account') + '<span id="accountLabel">Sign in</span>' +
     '<span id="accountBalance" hidden>' + icon('coin') + '<span id="accountCoins"></span></span>'
@@ -130,7 +155,7 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     get('career').hidden = !profile
     form.hidden = profile
     text('accountIntro', changing ? 'Changing your password signs you out on other devices.' :
-      'Save your FPS stats and earn coins across devices.')
+      'Other players see your username. Sign in to save FPS stats and earn coins.')
     get('usernameField').hidden = changing
     name.disabled = changing
     get('usernameHint').hidden = !register
@@ -148,15 +173,18 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     if (dialog.open) (profile ? get('accountClose') : changing ? password : name).focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
-  function apply(data: AccountState) {
+  function apply(data: AccountState, changed = false) {
     const previous = state.profile?.username
     state = data
     failed = false
+    const sessionChanged = changed || (known && previous !== state.profile?.username)
+    known = true
+    if (previous !== state.profile?.username) displayName(state.profile?.username)
     display()
     if (dialog.open && !busy && (previous !== state.profile?.username || (admin && !state.profile?.admin)))
       show(state.profile ? 'profile' : 'login')
     if (status.textContent === unavailable) status.textContent = ''
-    onChange?.(state)
+    onChange?.(state, sessionChanged)
   }
   async function refresh() {
     if (busy) return
@@ -181,7 +209,7 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
     submit.textContent = 'Saving…'
     try {
       const data = await request<AccountState>(action, body)
-      apply(data)
+      apply(data, true)
       form.reset()
       if (action === 'logout') dialog.close()
       else {
@@ -234,13 +262,19 @@ export function accountMenu(onChange?: (state: AccountState) => void) {
   const ready = refresh()
   window.addEventListener('focus', () => { if (button.offsetWidth || dialog.open) void refresh() })
   return {
+    ready,
     get user() { return state.profile },
     get beijing() { return state.beijing },
     refresh,
     async playTicket() {
       await ready
-      if (!state.profile || !state.beijing) return
-      try { return (await request<{ticket: string}>('ticket')).ticket } catch { return }
+      if (!state.profile) return
+      if (!state.beijing) throw Error('Beijing cannot verify your account right now. Choose NEA or try again.')
+      try { return (await request<{ticket: string}>('ticket')).ticket }
+      catch (e) {
+        if ((e as {status?: number}).status === 401) throw Error('Please sign in again.')
+        throw Error('Beijing could not verify your account. Try again or choose NEA.')
+      }
     },
   }
 }

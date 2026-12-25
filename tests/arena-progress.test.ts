@@ -5,12 +5,14 @@ import { ArenaHost, type Peer } from '../src/arena/host.ts'
 import { decode, FPS_VERSION, type Update } from '../src/arena/protocol.ts'
 import { defaults } from '../src/arena/rules.ts'
 import { FIRE } from '../src/arena/sim.ts'
-import type { ArenaKill } from '../src/arena/progress.ts'
+import type { ArenaKill, Identity } from '../src/arena/progress.ts'
+import { NAME_RESERVED, NAME_UNAVAILABLE } from '../src/shared/account.ts'
 
 function lobby(code: string, size: Size = 1) {
   const saved: ArenaKill[] = [], peers: Peer[] = []
   const host = new ArenaHost(size, code, () => {}, {
     ticket: t => t === 'verified' ? 'beijing' : undefined,
+    identify: (name, session) => session ? { name: 'Captain', session } : { name: String(name) },
     record: async kill => { saved.push(kill); return 1 },
   })
   const game = host.game
@@ -66,7 +68,7 @@ test('warm-up, local games, custom settings and guest submissions cannot write p
     const { saved, game, connect, fire, close } = lobby(kind === 'local' ? 'LABCD2345' : 'NABCDEFGHI', 5)
     try {
       const session = kind === 'guest' ? undefined : 'player'
-      const a = connect(session, { ticket: 'invalid', accountId: 'client', session: 'client', coins: 10000 })
+      const a = connect(session, { accountId: 'client', session: 'client', coins: 10000 })
       connect(session)
       if (kind === 'guest' || kind === 'local') assert.equal(a.hello.tracking, undefined)
       a.send({ t: 'kill', killer: 1, victim: 2, coins: 1000 })
@@ -79,6 +81,66 @@ test('warm-up, local games, custom settings and guest submissions cannot write p
       assert.equal(saved.length, 0, kind)
     } finally { close() }
   }
+})
+
+test('an online seat keeps the verified name or guest label across chat and reconnects', () => {
+  const { game, connect, host, close } = lobby('BJ-AABCDEFGHI', 5)
+  try {
+    const a = connect(undefined, { ticket: 'verified', name: 'Fake', guest: true })
+    const b = connect(undefined, { name: 'Star', guest: false, session: 'fake' })
+    const first = game.players.get(a.hello.id)!.score
+    assert.equal(first.name, 'Captain')
+    assert.equal(first.guest, undefined)
+    assert.equal(game.players.get(b.hello.id)?.score.guest, true)
+    b.send({ t: 'chat', text: 'Ahoy', team: false, sender: first })
+    assert.deepEqual(a.received.find(m => m.t === 'chat')?.sender,
+      { id: b.hello.id, name: 'Star', side: 1, guest: true })
+    host.close(b.peer)
+    const again = connect('different', { resume: b.hello.resume, name: 'Captain' })
+    assert.equal(again.hello.resumed, true)
+    assert.equal(again.hello.tracking, undefined)
+    assert.equal(game.players.get(again.hello.id)?.score.name, 'Star')
+    assert.equal(game.players.get(again.hello.id)?.score.guest, true)
+  } finally { close() }
+})
+
+test('only one pending identity check per socket, no abandoned seats or fail-open names', async () => {
+  let lookups = 0
+  let finish!: (identity: Identity) => void
+  const pending = new Promise<Identity>(resolve => { finish = resolve })
+  const host = new ArenaHost(5, 'BJ-AABCDEFGHI', () => {}, {
+    ticket: () => undefined,
+    identify: async name => {
+      lookups++
+      if (name === 'pending') return pending
+      if (name === 'reserved') return { error: NAME_RESERVED }
+      throw Error('private database failure')
+    },
+    record: async () => 0,
+  })
+  const replies: Update[] = []
+  function open() {
+    const peer: Peer = { readyState: 1, bufferedAmount: 0, close() {}, send(data) { replies.push(decode(data)) } }
+    host.open(peer)
+    const join = (name: string, ticket?: string) =>
+      host.message(peer, JSON.stringify({ t: 'join', v: FPS_VERSION, name, ticket, guest: false }))
+    return { peer, join }
+  }
+  const a = open()
+  a.join('pending')
+  a.join('different')
+  assert.equal(lookups, 1)
+  host.close(a.peer)
+  finish({ name: 'Too late' })
+  open().join('forged', 'bad')
+  open().join('reserved')
+  open().join('unavailable')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(lookups, 3)
+  assert.equal(host.seats, 0)
+  assert.equal(host.count, 0)
+  assert.deepEqual(replies.filter(m => m.t === 'error' && m.fatal).map(m => m.t === 'error' && m.message),
+    ['Your play ticket expired. Please rejoin.', NAME_RESERVED, NAME_UNAVAILABLE])
 })
 
 test('assists follow the host score and resetting private settings restores progress', () => {

@@ -25,6 +25,20 @@ export function verifyTicket(secret: string, token: string, now = Date.now()) {
   if (signed(signature, mac(secret, 'play:' + time + '.' + session))) return session
 }
 
+// Keep join lookups separate from both browser tickets and score reports.
+export function signIdentity(secret: string, body: string) {
+  return mac(secret, 'identity:' + body)
+}
+export function readIdentity(secret: string, body: string, signature: string, now = Date.now()) {
+  if (!signed(signature, signIdentity(secret, body))) return
+  let data
+  try { data = JSON.parse(body) } catch { return }
+  if (!data || !Number.isSafeInteger(data.time) || Math.abs(now - data.time) > 60000 ||
+      typeof data.name !== 'string' || data.name.length > 36 ||
+      (data.session !== undefined && (typeof data.session !== 'string' || !digest.test(data.session)))) return
+  return { name: data.name as string, session: data.session as string | undefined }
+}
+
 export function signReport(secret: string, body: string) {
   return mac(secret, 'kill:' + body)
 }

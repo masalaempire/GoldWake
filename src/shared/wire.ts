@@ -18,8 +18,8 @@ export function packPirate(p:Pirate){
   return [p.id,p.team,p.deck,cm(p.x),cm(p.y),cm(p.z),rad(p.yaw),rad(p.pitch),p.station,p.item,p.held,Math.ceil(p.hp),cm(p.dead),
     p.swim,cm(p.action),cm(p.safe),cm(p.vy),p.ammo]
 }
-function unpackPirate(a:number[],name:string,bot:boolean):Pirate{
-  return {id:a[0],name,team:a[1],deck:a[2],x:a[3]/100,y:a[4]/100,z:a[5]/100,yaw:a[6]/1000,pitch:a[7]/1000,station:a[8],
+function unpackPirate(a:number[],name:string,bot:boolean,guest?:true):Pirate{
+  return {id:a[0],name,...(guest&&{guest}),team:a[1],deck:a[2],x:a[3]/100,y:a[4]/100,z:a[5]/100,yaw:a[6]/1000,pitch:a[7]/1000,station:a[8],
     item:a[9],held:a[10],hp:a[11],dead:a[12]/100,swim:a[13],action:a[14]/100,safe:a[15]/100,vy:a[16]/100,
     ammo:a[17]??0,bot,wallet:0,toolReady:0,switchAt:0}
 }
@@ -31,7 +31,7 @@ type RaceState={self:number;epoch:number;win:number;next:number;ready:number;sin
 export type Packet=RaceState&{
   finish?:Finish
   t:number
-  roster?:[number,string,boolean][];u:number[][];s:number[][];l?:number[][];b:number[][];me:number[]
+  roster?:[number,string,boolean,true?][];u:number[][];s:number[][];l?:number[][];b:number[][];me:number[]
   d?:1;dl?:number[][]
 }
 export type StreamPacket=Packet|Omit<Packet,keyof RaceState>
@@ -111,7 +111,7 @@ export class Decoder {
   private baseShips:Rows=new Map()
   people=new Map<number,Pirate>()
   vessels=new Map<number,Ship>()
-  names=new Map<number,[string,boolean]>()
+  names=new Map<number,[string,boolean,true?]>()
   loot:Treasure[]=[]
   read(f:StreamPacket):Frame{
     if(f.roster&&'self' in f)this.race=raceState(f)
@@ -121,7 +121,7 @@ export class Decoder {
       this.names.clear();this.people.clear();this.vessels.clear()
       this.basePlayers=remember(f.u)
       this.baseShips=remember(f.s)
-      for(const [id,name,bot] of f.roster)this.names.set(id,[name,bot])
+      for(const [id,name,bot,guest] of f.roster)this.names.set(id,[name,bot,guest])
     }
     for(const a of f.s)this.vessels.set(a[0],unpackShip(f.d?expand(a,this.baseShips):a))
     for(const a of f.u){

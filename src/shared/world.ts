@@ -136,7 +136,7 @@ export type Ship = Pose & {
   hp:number; score:number; sunk:number; rig:number; trips:number; arrived:boolean; cannons:number[]
 }
 export type Pirate = Pose & {
-  id:number;name:string;team:number;deck:number;pitch:number;y:number;vy:number
+  id:number;name:string;guest?:true;team:number;deck:number;pitch:number;y:number;vy:number
   station:number;item:number;ammo:number;held:number;hp:number;dead:number;wallet:number;swim:number
   toolReady:number;action:number;switchAt:number;bot:boolean; safe:number
 }

@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
-import { bridgeReady, playTicket, readReport, recordKill } from './progress.ts'
+import { AccountError, playerIdentity, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
+import { bridgeReady, playTicket, readIdentity, readReport, recordKill } from './progress.ts'
 import { manageAccount } from './admin.ts'
 
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, {
@@ -39,10 +39,18 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
   try {
     if (!secure && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
       throw new AccountError(403, 'Use HTTPS to access accounts.')
-    if (path === '/api/arena/kill') {
-      // The dedicated server signs the exact body. Browser sessions cannot submit kills.
+    if (path === '/api/arena/kill' || path === '/api/arena/identity') {
+      // The dedicated server signs the exact body. A browser cookie is never sufficient.
       if (!bridgeReady(secret) || req.method !== 'POST' || origin) throw new AccountError(403, 'Forbidden.')
-      const kill = readReport(secret, await readBody(req), req.headers.get('X-Goldwake-Signature') ?? '')
+      const payload = await readBody(req), signature = req.headers.get('X-Goldwake-Signature') ?? ''
+      if (path === '/api/arena/identity') {
+        const request = readIdentity(secret, payload, signature)
+        if (!request) throw new AccountError(403, 'Forbidden.')
+        const player = await playerIdentity(db, request.name, request.session)
+        if ('error' in player) return json(player, 409)
+        return json({ name: player.name, signedIn: !!player.session })
+      }
+      const kill = readReport(secret, payload, signature)
       if (!kill) throw new AccountError(403, 'Forbidden.')
       return json({ coins: await recordKill(db, kill) })
     }

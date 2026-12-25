@@ -101,7 +101,11 @@ In Local Wi-Fi and Private, choose up to five players per side. Use **Esc → Sw
 
 On the Cloudflare game site, select **Sign in → Create account** in the harbor or arena. Pick a username (3–18 letters, numbers, underscores or hyphens) and a unique password (12–128 characters). Keep it safe. There is no email or forgotten-password reset. You can still play as a guest.
 
-Your lobby name is what other players see. You can change it freely. Your signed-in account keeps the stats. To check them, select your username or coin balance in the top bar. The profile shows kills, deaths, K/D, assists, headshots and headshot percentage. K/D displays a dash before your first kill or death and ∞ while you have kills with no deaths.
+When you sign in, Pirate Gold Race and FPS Arena automatically use your account username. Other players can see it. Sign out to return to your editable guest name.
+
+In online games, guests have a small **Guest** label. If you pick a registered username, even with different capitalization, sign in to that account or choose another name. A guest who was already playing when the name was registered keeps the label for that game. Reconnecting or changing crews preserves the original name and label. Browser-hosted Local Wi-Fi games show everyone as a guest. Offline LAN games have no account directory.
+
+To check your stats, select your username or coin balance in the top bar. The profile shows kills, deaths, K/D, assists, headshots and headshot percentage. K/D displays a dash before your first kill or death and ∞ while you have kills with no deaths.
 
 Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, including private rooms with the mode's default settings. Kills against guests count. Warm-up, custom rules, self-kills, two players on the same account, Pirate Gold Race, local Wi-Fi and offline games earn no stats or coins. Check the arena menu for **Stats on** or **Stats off**. Account coins stay with you between matches. Buying equipment uses separate match gold.
 

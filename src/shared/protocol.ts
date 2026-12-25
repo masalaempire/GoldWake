@@ -6,7 +6,7 @@ export type Join = {name:string; ship:number; flag:number; helpers?:boolean}
 export type Trace = [x:number,y:number,z:number,contact:'land'|'water'|'wood'|'pirate'|'air']
 export type Effect = {
   type:'chat'|'toast'|'fire'|'hit'|'splash'|'impact'|'ram'|'burst'|'bank'|'sink'|'respawn'|'scan'|'bell'|'join'|'leave'|'win'|'hurt'|'steal'
-  sender?:string;round?:number
+  sender?:string;guest?:true;round?:number
   ammo?:number; volley?:number[]; other?:number
   surface?:'hull'|'pirate'|'ground'|'water'; shot?:number; gun?:number; yaw?:number; pitch?:number
   traces?:Trace[]; head?:boolean; kill?:boolean
@@ -19,6 +19,13 @@ export type Frame={
   t:number; self:number; epoch:number; win:number; next:number; ready:number; since:number
   players:Pirate[];ships:Ship[];loot?:Treasure[];shots:Shot[];hint:number;near:number;ack:number
 }
-export const cleanName=(s:unknown)=>typeof s==='string'?Array.from(s.replace(/[^\p{L}\p{N} _'-]/gu,'').trim()).slice(0,18).join(''):''
+export function cleanName(s:unknown){
+  if(typeof s!=='string')return ''
+  // Filtering can bring two letters together that compose into one.
+  // A second pass through this function must never change a checked name.
+  const text=s.normalize('NFKC').replace(/[^\p{L}\p{N} _'-]/gu,'').normalize('NFKC')
+  return Array.from(text.trim()).slice(0,18).join('').trimEnd()
+}
+export const playerLabel=(p:{name:string;guest?:boolean})=>p.guest?p.name+' (Guest)':p.name
 export const q=(v:number)=>Math.round(v*100)/100
 export const roomCode=(s:unknown)=>typeof s==='string'?s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10):''

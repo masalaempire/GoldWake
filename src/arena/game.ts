@@ -20,7 +20,7 @@ type Player = Self & {
   wounds: Map<number, number>; objectives: number; roundDamage: number
 }
 const zero = () => ({ kills: 0, deaths: 0, assists: 0, heads: 0, damage: 0 })
-const entry = (p: Player): Entry => ({ id: p.score.id, name: p.score.name, side: p.score.side })
+const entry = ({ score }: Player): Entry => ({ id: score.id, name: score.name, side: score.side, ...(score.guest && { guest: true }) })
 const reward = (p: Player, n: number) => { p.cash = Math.min(LIMIT_CASH, p.cash + n) }
 const initial = (): Board => ({ phase: 'warmup', scores: [0, 0], until: 0, round: 0, winner: -1, reason: '' })
 
@@ -109,7 +109,7 @@ export class Arena {
     p.roundDamage = 0
     p.respawn = 0
   }
-  join(id: number, raw: string, preferred?: number, settings?: Rules) {
+  join(id: number, raw: string, preferred?: number, settings?: Rules, guest = false) {
     const name = cleanName(raw)
     if (!name) return 'Choose a name first.'
     if (this.players.has(id) || this.players.size >= this.size * 2) return 'Arena full. Try a different size or a private room.'
@@ -124,7 +124,7 @@ export class Arena {
     }
     const body = fresh(id, 0, side, 0, this.map)
     const p: Player = { body, base: body, budget: 0, direct: false, ack: 0, cash: START_CASH, purchases: [],
-      score: { id, name, side, online: true, ping: 0, ...zero() },
+      score: { id, name, side, ...(guest && { guest: true }), online: true, ping: 0, ...zero() },
       respawn: 0, lastChat: -1000, wounds: new Map(), objectives: 0, roundDamage: 0 }
     this.players.set(id, p)
     this.reset(p)
@@ -303,7 +303,7 @@ export class Arena {
       q.wounds.set(p.score.id, (q.wounds.get(p.score.id) ?? 0) + dealt)
       this.events.push({ t: 'hit', to: p.score.id, damage: dealt, head, kill: !b.alive, n })
     }
-    this.events.push({ t: 'hurt', to: q.score.id, damage: dealt, name: p.score.name, gun, from, hp: b.hp })
+    this.events.push({ t: 'hurt', to: q.score.id, damage: dealt, name: p.score.name, guest: p.score.guest, gun, from, hp: b.hp })
     this.revision++
     if (b.alive) return
     this.releaseBomb(q)

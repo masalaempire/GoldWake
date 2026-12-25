@@ -85,6 +85,17 @@ export class Fleet implements RosterClient {
     this.onStatus('Disconnected')
     this.onError(why)
   }
+  // The harbor socket is usually connected before a player signs in. Pick
+  // up the new cookie on the same sea without moving a seated player.
+  refreshAccount() {
+    if (this.mode !== 'live' || this.pending || this.current?.players.some(p => p.id === this.current?.self)) return
+    const sea = this.sea
+    this.leave()
+    if (!sea) { void this.connect(); return }
+    this.onStatus('Connecting…')
+    const task = this.inflight = this.open(this.generation)
+    void task.then(() => { if (this.inflight === task) this.inflight = undefined })
+  }
   async connect(mode: Mode = 'live') {
     if (mode === 'live' && this.inflight) return this.inflight
     this.leave()

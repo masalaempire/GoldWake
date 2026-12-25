@@ -9,6 +9,7 @@ import type {Input} from '../shared/world.ts'
 export type Mode='live'|'practice'
 export type RosterClient=Pick<Fleet,'mode'|'connected'|'latency'|'current'|'invited'|'onFrame'|'onNotice'|'onRefusal'|'onStatus'|'onError'|'connect'|'crew'|'chat'|'controls'|'act'|'link'> & {room:unknown}
 export class Fleet{
+  refreshAccount?:()=>void
   findRace?: (signal:AbortSignal)=>Promise<string>
   timing?: { confirmationMs:number; gapMs:number }
   room:Room|null=null

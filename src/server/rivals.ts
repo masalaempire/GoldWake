@@ -507,13 +507,13 @@ export class Rivals {
   checkpoint(): FleetSave {
     return { plans: this.plans, next: this.next }
   }
-  join(id: number, msg: Join) {
+  join(id: number, msg: Join, guest = false) {
     const m = this.game
     if (msg && (msg.ship === 0 || m.ships.has(msg.ship)) && Number.isSafeInteger(msg.flag) && cleanName(msg.name) && !this.humans) {
       m.startContestedRound()
       this.next = 0
     }
-    const err = m.join(id, msg)
+    const err = m.join(id, msg, false, 0, guest)
     if (!err) this.balance()
     return err
   }

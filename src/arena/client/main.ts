@@ -1,5 +1,6 @@
 import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
+import { NAME_RESERVED } from '../../shared/account.ts'
 import { accountMenu, coinsLabel } from '../../client/account.ts'
 import { SIZES, arenaMode, beijingRoom, northeastRoom, mapName, teamName, withMode, isSize, localCode, localRoom, publicRoom, readLocalCode, roomKey, type ArenaMode, type Side, type Size } from '../catalog.ts'
 import type { Snapshot } from '../protocol.ts'
@@ -64,10 +65,10 @@ function start() {
     }
   })
   const check = $<HTMLButtonElement>('checkLAN')
-  const account = ARENA_REGIONS ? accountMenu(state => {
+  const account = ARENA_REGIONS ? accountMenu(alias, (state, changed) => {
     if (joining || frame) return
     if (!regionSelected && state.profile && !state.beijing) region.value = 'NEA'
-    if (!$('matchHint').classList.contains('error')) updateLobby()
+    if (changed || !$('matchHint').classList.contains('error')) updateLobby()
   }) : undefined
   net.playTicket = account?.playTicket
   net.onCredit = coins => {
@@ -139,7 +140,7 @@ function start() {
     if (account?.user && !local) {
       if (draft && !sameRules(draft, defaults(matchMode))) text('matchHint', 'Custom rules · Stats and coins are off.')
       else if (!account.beijing && (invited ? beijingRoom(code) : region.value === 'BJ'))
-        text('matchHint', 'Beijing progress is offline. Choose NEA to save stats and coins.')
+        text('matchHint', 'Beijing cannot verify accounts right now. Choose NEA or try again.')
       else if (open) text('matchHint', 'Stats and coins count after warm-up.')
     }
     for (const b of document.querySelectorAll<HTMLElement>('[data-size]')) b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size))
@@ -420,9 +421,10 @@ function start() {
     if (err) { toast(err); return }
     net.send({ t: 'buy', item, life: frame.self.body.life })
   }
-  entry.onsubmit = e => {
+  entry.onsubmit = async e => {
     e.preventDefault()
-    const name = cleanName(alias.value)
+    if (account) await account.ready
+    const name = account?.user?.username ?? cleanName(alias.value)
     if (!name) { toast('Enter a player name.'); alias.focus(); return }
     if (joining || ctl.active) return
     let room = code
@@ -448,7 +450,6 @@ function start() {
     joining = true
     $('matchHint').classList.remove('error')
     hide('cancelJoin', false)
-    localStorage.setItem('gw:name', name)
     sound.unlock()
     entry.inert = true
     action.disabled = true
@@ -476,6 +477,7 @@ function start() {
       updateLobby()
       $('matchHint').classList.add('error')
       text('matchHint', message + (net.lanLog ? ' See Settings → LAN log.' : ''))
+      if (message === NAME_RESERVED && !alias.readOnly) alias.select()
     } else if (joining) text('action', message || 'Entering…')
     else {
       text('lost', message)
@@ -504,6 +506,7 @@ function start() {
       }
     }
     if (!ctl.active) {
+      if (!account?.user && !net.tracking) localStorage.setItem('gw:name', cleanName(alias.value))
       joining = false
       ctl.active = true
       hide('cancelJoin', true)

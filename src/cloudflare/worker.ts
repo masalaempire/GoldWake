@@ -4,7 +4,7 @@ import { Rivals, type FleetSave, CREW_SIZE, RIVAL_COUNT } from '../server/rivals
 import { snapshots } from '../server/snapshots.ts'
 import { CompactStream } from '../shared/wire.ts'
 import { CAPACITY, TICK, neutral } from '../shared/world.ts'
-import { roomCode } from '../shared/protocol.ts'
+import { roomCode, type Join } from '../shared/protocol.ts'
 import { actions, publicRooms, roomLocation, VERSION, type Command, type Message } from '../shared/socket.ts'
 import { publicRace, type Reservation } from './harbor.ts'
 import { arenaMode, beijingRoom, isSize, localRoom, northeastRoom, quickRoom, roomKey, type ArenaMode, type Size } from '../arena/catalog.ts'
@@ -13,8 +13,9 @@ import { fill, type Filling } from '../arena/queue.ts'
 import { ArenaHost } from '../arena/host.ts'
 import { retryWrite } from '../arena/progress.ts'
 import { accountApi } from '../accounts/api.ts'
-import { profile, scrypt, sessionDigest } from '../accounts/auth.ts'
+import { playerIdentity, scrypt, sessionDigest } from '../accounts/auth.ts'
 import { recordKill } from '../accounts/progress.ts'
+import { NAME_UNAVAILABLE } from '../shared/account.ts'
 import { relayBeijing } from './beijing-relay.ts'
 
 type Env = {
@@ -33,6 +34,7 @@ export class GoldwakePasswords extends DurableObject<Env> {
 }
 type Ticket = { id: number; resume: string }
 type Session = Ticket & {
+  checking?: boolean
   stream?: CompactStream
   rev: number
   fresh: boolean
@@ -44,6 +46,7 @@ type Session = Ticket & {
 }
 type Grace = { id: number; expire: number }
 type Save = {
+  identities?: true
   time: number
   serial: number
   game: ReturnType<Match['checkpoint']>
@@ -54,8 +57,8 @@ const GRACE = 12000
 const SLEEP_AFTER = 30000
 const checkpoint = 'race-v1'
 const roomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
-const session = (t: Ticket, compact = false): Session => ({
-  ...t,
+const session = ({ id, resume }: Ticket, compact = false): Session => ({
+  id, resume,
   stream: compact ? new CompactStream() : undefined,
   rev: -1,
   fresh: true,
@@ -171,9 +174,9 @@ export class GoldwakeArena extends DurableObject<Env> {
     const size = Number(params.get('size')), code = params.get('room') ?? ''
     if (!isSize(size) || !roomKey(code, size)) return new Response('Invalid arena', { status: 400 })
     const session = req.headers.get('Origin') === url.origin ? sessionDigest(req) : undefined
-    const signedIn = session && await profile(this.env.ACCOUNTS, session).catch(() => null)
     const [client, server] = Object.values(new WebSocketPair())
     const host = this.host ??= new ArenaHost(size, code, () => { this.host = undefined }, {
+      identify: (name, digest) => playerIdentity(this.env.ACCOUNTS, name, digest),
       record: kill => {
         const task = retryWrite(() => recordKill(this.env.ACCOUNTS, kill))
         this.ctx.waitUntil(task)
@@ -187,7 +190,7 @@ export class GoldwakeArena extends DurableObject<Env> {
       if (server.readyState === 2) server.close(1000, 'Closed')
     })
     server.addEventListener('error', () => host.close(server))
-    host.open(server, signedIn ? session : undefined)
+    host.open(server, session)
     return new Response(null, { status: 101, webSocket: client })
   }
 }
@@ -219,7 +222,7 @@ export class GoldwakeRace extends DurableObject<Env> {
           socket.close(4001, 'Refresh the game')
           continue
         }
-        if (a) {
+        if (a?.id) {
           this.seats.set(socket, session(a, a.compact))
           this.serial = Math.max(this.serial, a.id)
         }
@@ -228,6 +231,8 @@ export class GoldwakeRace extends DurableObject<Env> {
       const stale = now - saved.time > SLEEP_AFTER
       this.serial = Math.max(saved.serial, this.serial)
       this.game = Match.restore(saved.game)
+      // Before verified names all saved human seats used arbitrary aliases.
+      if (!saved.identities) for (const p of this.game.players.values()) if (!p.bot) p.guest = true
       this.rivals = new Rivals(this.game, saved.rivals)
       this.idleAt = saved.time
       for (const t of saved.players) {
@@ -257,10 +262,14 @@ export class GoldwakeRace extends DurableObject<Env> {
         value => this.ctx.storage.put(key, value))
     })
   }
-  fetch() {
+  fetch(req: Request) {
     if (this.ctx.getWebSockets().length >= CAPACITY + 48) return new Response('Harbor full', { status: 503 })
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
+    // A harbor can hibernate before a player picks a crew. Keep the digest
+    // on this private socket attachment only, never in a race checkpoint.
+    const auth = req.headers.get('Origin') === new URL(req.url).origin ? sessionDigest(req) : undefined
+    if (auth) server.serializeAttachment({ v: VERSION, auth })
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -300,7 +309,8 @@ export class GoldwakeRace extends DurableObject<Env> {
     }
     const resumed = !!id && this.game.players.has(id)
     const info: Ticket = { id: id || ++this.serial, resume: id ? key! : crypto.randomUUID() }
-    ws.serializeAttachment({ ...info, v: VERSION, compact })
+    const auth = resumed ? undefined : ws.deserializeAttachment()?.auth
+    ws.serializeAttachment({ ...info, v: VERSION, compact, auth })
     const seat = session(info, compact)
     this.seats.set(ws, seat)
     this.send(ws, { t: 'hello', resume: info.resume, resumed })
@@ -354,23 +364,7 @@ export class GoldwakeRace extends DurableObject<Env> {
       this.send(ws, { t: 'world', f: snapshots(m)(id, true, -1) })
       return
     }
-    if (msg.t === 'crew') {
-      if (m.now - seat.lastJoin < 0.25 && m.players.has(id)) {
-        this.send(ws, { t: 'no', error: 'Please wait a moment.' })
-        return
-      }
-      const error = this.rivals.join(id, msg.join)
-      if (error) {
-        this.send(ws, { t: 'no', error })
-        return
-      }
-      seat.lastJoin = m.now
-      this.rosterDirty = true
-      seat.fresh = true
-      seat.rev = -1
-      this.start()
-      return
-    }
+    if (msg.t === 'crew') return this.joinCrew(ws, seat, msg.join)
     if (!m.players.has(id) || msg.t === 'hello') return
     if (msg.t === 'chat') {
       m.chat(id, msg.message)
@@ -381,6 +375,39 @@ export class GoldwakeRace extends DurableObject<Env> {
       seat.lastSeq = msg.i.seq
     }
     if (msg.t === 'do' && actions.has(msg.kind)) m.act(id, msg.kind, msg.arg)
+  }
+  private async joinCrew(ws: WebSocket, seat: Session, join: Join) {
+    const m = this.game, id = seat.id
+    if (m.now - seat.lastJoin < 0.25 && m.players.has(id)) {
+      this.send(ws, { t: 'no', error: 'Please wait a moment.' })
+      return
+    }
+    if (seat.checking || !join || typeof join !== 'object') return
+    const player = m.players.get(id)
+    let name = player?.name ?? '', guest = !!player?.guest
+    if (!player) {
+      seat.checking = true
+      try {
+        const identity = await playerIdentity(this.env.ACCOUNTS, join.name, ws.deserializeAttachment()?.auth)
+        if (this.seats.get(ws) !== seat || ws.readyState !== 1) return
+        if ('error' in identity) return this.send(ws, { t: 'no', error: identity.error })
+        name = identity.name
+        guest = !identity.session
+      } catch {
+        return this.send(ws, { t: 'no', error: NAME_UNAVAILABLE })
+      } finally { seat.checking = false }
+    }
+    const error = this.rivals.join(id, { ...join, name }, guest)
+    if (error) {
+      this.send(ws, { t: 'no', error })
+      return
+    }
+    seat.lastJoin = m.now
+    if (!player) ws.serializeAttachment({ id, resume: seat.resume, v: VERSION, compact: !!seat.stream })
+    this.rosterDirty = true
+    seat.fresh = true
+    seat.rev = -1
+    this.start()
   }
   private disconnect(ws: WebSocket, immediate: boolean) {
     const seat = this.seats.get(ws)
@@ -473,6 +500,7 @@ export class GoldwakeRace extends DurableObject<Env> {
     for (const [resume, { id }] of this.grace) players.push({ id, resume })
     this.lastSave = now
     const save: Save = {
+      identities: true,
       time: now,
       serial: this.serial,
       game: m.checkpoint(),

@@ -18,11 +18,11 @@ export type Order =
   | { t: 'pong'; nonce: number }
   | { t: 'leave' }
 
-export type Score = {
-  id: number; name: string; side: Side; ping: number; online: boolean
+export type Entry = { id: number; name: string; side: Side; guest?: true }
+export type Score = Entry & {
+  ping: number; online: boolean
   kills: number; deaths: number; assists: number; damage: number; heads: number
 }
-export type Entry = { id: number; name: string; side: Side }
 export type Clutch = Entry & {
   at: number; play: 'kill' | 'defuse' | 'plant' | 'survival'; rewind?: number; gun?: WeaponId; site?: 'A' | 'B'
 }
@@ -30,7 +30,7 @@ export type MVP = Entry & { kills: number; assists: number; damage: number; obje
 export type Effect =
   | { t: 'shot'; id: number; gun: WeaponId; origin: Vec; impacts: Impact[]; n: number; at?: number; aim?: boolean }
   | { t: 'hit'; to: number; damage: number; head: boolean; kill: boolean; n: number }
-  | { t: 'hurt'; to: number; from: Vec; gun: WeaponId; name: string; damage: number; hp: number }
+  | { t: 'hurt'; to: number; from: Vec; gun: WeaponId; name: string; guest?: true; damage: number; hp: number }
   | { t: 'kill'; killer: Entry; victim: Entry; gun: WeaponId; head: boolean; assist?: Entry }
   | { t: 'burst'; pos: Vec; smoke: boolean; at?: number }
   | { t: 'chat'; sender: Entry; team: boolean; text: string }

@@ -5,10 +5,10 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import type { D1Database } from '@cloudflare/workers-types'
 import { accountApi } from '../src/accounts/api.ts'
-import { AccountError, profile, scrypt, sessionDigest, signIn, SESSION_SECONDS } from '../src/accounts/auth.ts'
-import { playTicket, readReport, recordKill, signReport, verifyTicket } from '../src/accounts/progress.ts'
+import { AccountError, playerIdentity, profile, scrypt, sessionDigest, signIn, SESSION_SECONDS } from '../src/accounts/auth.ts'
+import { playTicket, readReport, recordKill, signIdentity, signReport, verifyTicket } from '../src/accounts/progress.ts'
 import { beijingProgress } from '../src/server/beijing-progress.ts'
-import { COINS_PER_KILL } from '../src/shared/account.ts'
+import { COINS_PER_KILL, NAME_RESERVED, NAME_UNAVAILABLE } from '../src/shared/account.ts'
 import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
 import type { ArenaKill } from '../src/arena/progress.ts'
 
@@ -168,6 +168,63 @@ test('a single kill pays once across retries with separate stats for each partic
   sql.close()
 })
 
+test('both games use the stored spelling and check the final guest name against registered usernames', async () => {
+  const { db, sql } = database(), call = client(db)
+  const user = cookie(await call('register', { username: 'Ｓea_水', password }))
+  const digest = session(user)
+  assert.deepEqual(await playerIdentity(db, 'Impostor', digest), { name: 'Sea_水', session: digest })
+  assert.deepEqual(await playerIdentity(db, null, digest), { name: 'Sea_水', session: digest })
+  for (const name of ['Sea_水', 'SEA_水', ' Ｓｅａ_水 ', 'Se\u200ba_水', 'Se\u3164a_水', 'Sea_水!!', 'Sea_水             9']) {
+    assert.deepEqual(await playerIdentity(db, name), { error: NAME_RESERVED })
+    assert.deepEqual(await playerIdentity(db, name, 'fake'), { error: NAME_RESERVED })
+  }
+  const long = 'OceanCaptain123456'
+  await call('register', { username: long, password })
+  assert.deepEqual(await playerIdentity(db, long + 'more'), { error: NAME_RESERVED })
+  await call('register', { username: 'Sky가', password })
+  assert.deepEqual(await playerIdentity(db, 'Sky\u1100!\u1161'), { error: NAME_RESERVED })
+  assert.deepEqual(await playerIdentity(db, 'Sailor 7'), { name: 'Sailor 7' })
+  assert.deepEqual(await playerIdentity(db, 'Albatross'), { name: 'Albatross' })
+  assert.ok('error' in await playerIdentity(db, {}))
+  assert.deepEqual(await playerIdentity(db, 'Sea_水', digest, Date.now() + 1000 * SESSION_SECONDS + 1), { error: NAME_RESERVED })
+  await call('logout', {}, user)
+  assert.deepEqual(await playerIdentity(db, 'Sea_水', digest), { error: NAME_RESERVED })
+  sql.close()
+})
+
+test('Beijing verifies both guest and account names at join and keeps identity requests separate from kills', async () => {
+  const { db, sql } = database(), call = client(db)
+  const user = cookie(await call('register', { username: 'Swift', password })), ref = session(user)
+  const token = (await (await call('ticket', {}, user)).json()).ticket
+  const url = CUSTOM_GAME_SITE + '/api/arena/identity'
+  const bridge = beijingProgress(secret, async (input, init) => {
+    assert.equal(input, url)
+    assert.equal(init?.redirect, 'error')
+    const response = await accountApi(new Request(url, init), db, derive, secret)
+    assert.ok(!(await response.clone().text()).includes(ref))
+    return response
+  })
+  assert.deepEqual(await bridge.identify('Fake', bridge.ticket?.(token)), { name: 'Swift', session: ref })
+  assert.deepEqual(await bridge.identify('free'), { name: 'free' })
+  const raw = JSON.stringify({ name: 'test', session: ref, time: Date.now() })
+  const forged = (body: string, sig: string, origin?: string) => accountApi(new Request(url, {
+    method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Goldwake-Signature': sig,
+      Cookie: user, ...(origin && { Origin: origin }) },
+  }), db, derive, secret)
+  assert.equal((await forged(raw, '')).status, 403)
+  assert.equal((await forged(raw, signReport(secret, raw))).status, 403)
+  assert.equal((await forged(raw, signIdentity(secret, raw), CUSTOM_GAME_SITE)).status, 403)
+  assert.equal((await forged(raw + ' ', signIdentity(secret, raw))).status, 403)
+  const stale = JSON.stringify({ name: 'test', session: ref, time: Date.now() - 61000 })
+  assert.equal((await forged(stale, signIdentity(secret, stale))).status, 403)
+  await call('logout', {}, user)
+  assert.deepEqual(await bridge.identify('Swift', bridge.ticket?.(token)), { error: NAME_RESERVED })
+  assert.deepEqual(await bridge.identify('ＳＷＩＦＴ'), { error: NAME_RESERVED })
+  assert.deepEqual(await beijingProgress().identify('Swift'), { error: NAME_UNAVAILABLE })
+  assert.deepEqual(await beijingProgress().identify('Lucky Drake'), { name: 'Lucky Drake' })
+  sql.close()
+})
+
 test('Beijing validates short-lived tickets and signed reports and can retry a lost response safely', async () => {
   const { db, sql } = database(), call = client(db)
   const user = cookie(await call('register', { username: 'Spar', password }))
@@ -178,7 +235,6 @@ test('Beijing validates short-lived tickets and signed reports and can retry a l
   assert.equal(verifyTicket(secret, token + '0'), undefined)
   assert.equal(verifyTicket(secret, playTicket(secret, ref, Date.now() - 65000)), undefined)
   assert.equal(verifyTicket(secret + 'x', token), undefined)
-  assert.equal(beijingProgress(), undefined)
   const kill: ArenaKill = { id: crypto.randomUUID(), killer: ref, mode: 'elimination', headshot: true }
   const stale = JSON.stringify({ ...kill, time: Date.now() - 180000 })
   assert.equal(readReport(secret, stale, signReport(secret, stale)), undefined)

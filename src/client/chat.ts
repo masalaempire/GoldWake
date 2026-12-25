@@ -1,6 +1,7 @@
 import { CHAT_LIMIT, type ChatMessage, type Effect } from '../shared/protocol.ts'
 import { el, type Controls } from './input.ts'
 import type { Fleet } from './net.ts'
+import { playerHtml } from './names.ts'
 
 type Channel = ChatMessage['channel']
 
@@ -103,7 +104,7 @@ export class Chat {
     const row = document.createElement('div')
     row.classList.toggle('team', !!event.team)
     const name = document.createElement('b')
-    name.textContent = event.sender
+    name.innerHTML = playerHtml({ name: event.sender, guest: event.guest })
     row.append(name, document.createTextNode(' ' + event.text))
     this.lines.append(row)
     while (this.lines.childElementCount > 4) this.lines.firstElementChild!.remove()

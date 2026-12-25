@@ -143,7 +143,15 @@ export class Connection {
     code ||= withMode(candidate('P'), mode)
     this.room = code
     this.url = invite(code, size)
-    const ticket = cloud && beijingRoom(code) ? await this.playTicket?.() : undefined
+    let ticket: string | undefined
+    if (cloud && beijingRoom(code)) {
+      try { ticket = await this.playTicket?.() }
+      catch (error) {
+        socket?.close()
+        if (!attempt.signal.aborted) this.onStatus((error as Error).message, true)
+        return
+      }
+    }
     if (attempt.signal.aborted) { socket?.close(); return }
     this.attach({ ...params, code, ticket }, socket)
   }

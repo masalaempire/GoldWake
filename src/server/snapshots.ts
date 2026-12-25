@@ -8,7 +8,7 @@ import type { Match } from './match.ts'
 export function snapshots(m: Match) {
   const crew = [...m.players.values()],
     ships = [...m.ships.values()]
-  const roster = crew.map((p) => [p.id, p.name, p.bot] as [number, string, boolean])
+  const roster: Packet['roster'] = crew.map(p => p.guest ? [p.id, p.name, p.bot, true] : [p.id, p.name, p.bot])
   const pi = crew.map(packPirate),
     si = ships.map(packShip),
     bi = m.shots.map(packShot)

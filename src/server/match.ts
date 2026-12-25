@@ -9,7 +9,7 @@ import {
   approachingHull,atBase,freshGear,HULL_HP,neutral,onDeck,RESPAWN,upgrades,outsideCore,inCover,helmStep,setThrottle,toLocal,toWorld,upgradeCost,walkDelta,walkStep
 } from '../shared/world.ts'
 import type {Island,Input,Pirate,Point,Ship,Shot,Treasure} from '../shared/world.ts'
-import {CHAT_LIMIT,cleanName} from '../shared/protocol.ts'
+import {CHAT_LIMIT,cleanName,playerLabel} from '../shared/protocol.ts'
 import type {ChatMessage,Effect,Join,Finish} from '../shared/protocol.ts'
 
 type Hidden = Point & {isle:number}
@@ -203,7 +203,7 @@ export class Match {
     if(message.channel!=='global'&&message.channel!=='team')return
     const text=Array.from(message.text.replace(/[\s\p{Cc}]+/gu,' ').trim()).slice(0,CHAT_LIMIT).join('')
     if(!text)return
-    const event:Effect={type:'chat',sender:p.name,text,round:this.epoch}
+    const event:Effect={type:'chat',sender:p.name,...(p.guest&&{guest:true}),text,round:this.epoch}
     if(message.channel==='global')this.events.push(event)
     else for(const mate of this.players.values()){
       if(!mate.bot&&mate.team===p.team)this.events.push({...event,target:mate.id,team:p.team})
@@ -247,7 +247,7 @@ export class Match {
     const c=this.controls.get(p.id)!
     c.input=neutral();c.input.pitch=p.pitch;c.lastHit=-60;c.trigger=undefined
   }
-  join(id:number,msg:Join,bot=false,firstSlot=0){
+  join(id:number,msg:Join,bot=false,firstSlot=0,guest=false){
     if(!msg||!cleanInt(msg.ship)||!cleanInt(msg.flag)||this.winner)return 'Wait for the next race.'
     const name=cleanName(msg.name)
     if(!name)return 'Enter a pirate name.'
@@ -278,6 +278,7 @@ export class Match {
     if(!target&&!bot&&msg.helpers===true)ship.helpers=true
     const p:Pirate={id,name:prev?.name??name,team:ship.id,deck:0,station:0,x:0,z:0,y:DECK,vy:0,yaw:0,pitch:0,item:1,ammo:0,
       held:0,hp:100,dead:0,wallet:prev?.wallet??0,swim:prev?.swim??0,toolReady:0,action:0,switchAt:prev?this.now+SWITCH_DELAY:0,bot,safe:0}
+    if(prev?prev.guest:guest)p.guest=true
     this.players.set(id,p)
     if(replacement){
       if(replacement.station===HELM)ship.throttle=0
@@ -286,7 +287,7 @@ export class Match {
     this.controls.set(id,control());this.place(p,ship)
     if(ship.sunk){p.dead=ship.sunk;p.deck=0;p.x=ship.x;p.z=ship.z}
     if(this.started<0)this.started=this.now
-    if(!bot)this.events.push({type:'join',who:id,team:ship.id,text:p.name+' joined '+publicName(ship)})
+    if(!bot)this.events.push({type:'join',who:id,team:ship.id,text:playerLabel(p)+' joined '+publicName(ship)})
     return ''
   }
   remove(id:number,switching=false){
@@ -295,7 +296,7 @@ export class Match {
     else this.recycle(p.held)
     this.players.delete(id);this.controls.delete(id);this.ready.delete(id)
     const ship=this.ships.get(p.team)!
-    if(!switching&&!p.bot)this.events.push({type:'leave',who:id,team:p.team,text:p.name+' left '+publicName(ship)})
+    if(!switching&&!p.bot)this.events.push({type:'leave',who:id,team:p.team,text:playerLabel(p)+' left '+publicName(ship)})
     const remaining=[...this.players.values()].filter(u=>u.team===p.team)
     if(!p.bot&&ship.helpers&&remaining.length&&remaining.every(u=>u.bot)){
       // A hired crew ends with its last human, even during a crew switch.
@@ -402,7 +403,7 @@ export class Match {
         const item=this.items.get(what.target)!
         if(item.owner||p.held)return
         if(item.deck&&item.deck!==p.team)this.events.push({type:'steal',n:item.value,who:id,team:item.deck,
-          text:p.name+' stole '+item.value.toLocaleString('en-US')+' gold from '+publicName(this.ships.get(item.deck)!)})
+          text:playerLabel(p)+' stole '+item.value.toLocaleString('en-US')+' gold from '+publicName(this.ships.get(item.deck)!)})
         item.deck=0;item.owner=id;item.x=item.z=0;p.held=item.id;this.lootRevision++
         this.announce('Carrying '+item.value.toLocaleString('en-US')+' gold',id,'bell')
         this.bank();break
@@ -638,7 +639,7 @@ export class Match {
     if(who)this.events.push({type:'hit',surface:'pirate',who:p.id,n:amount,target:who,head,kill:!p.hp})
     if(!p.hp){
       this.drop(p,p);p.station=0;p.dead=RESPAWN
-      this.announce((this.players.get(who)?.name??'A rival')+' defeated '+p.name)
+      this.announce((source?playerLabel(source):'A rival')+' defeated '+playerLabel(p))
     }
   }
   private tickShots(dt:number){
@@ -741,7 +742,7 @@ export class Match {
     // can leave during the countdown without changing the final standings.
     const teams=[...this.ships.values()].map(s=>({
       id:s.id,slot:s.slot,flag:s.flag,trips:s.trips,score:s.score,
-      crew:[...this.players.values()].filter(p=>p.team===s.id).map(p=>p.name)
+      crew:[...this.players.values()].filter(p=>p.team===s.id).map(playerLabel)
     })).sort((a,b)=>b.score-a.score||a.id-b.id)
     const leaders=teams.filter(s=>s.score===teams[0].score)
     this.winner=teams[0].id

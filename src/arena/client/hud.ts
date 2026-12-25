@@ -1,4 +1,6 @@
 import { icon } from '../../client/icons.ts'
+import { playerHtml } from '../../client/names.ts'
+import { playerLabel } from '../../shared/protocol.ts'
 import { LONG_SPREAD, longHipFire } from '../aim.ts'
 import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
@@ -13,7 +15,7 @@ import { touch } from './controls.ts'
 import { slotActions, type Action } from './bindings.ts'
 import { $, gold, hide, itemIcon, lineup, safe, seconds, team, text, time } from './ui.ts'
 
-const labelName = (p: Entry) => '<span class="' + team(p.side) + '">' + safe(p.name) + '</span>'
+const labelName = (p: Entry) => '<span class="' + team(p.side) + '">' + playerHtml(p) + '</span>'
 export class Hud {
   private view: View
   private net: Connection
@@ -77,7 +79,7 @@ export class Hud {
     } else if (e.t === 'hurt') {
       this.hurtAt = now
       this.hurtAngle = Math.atan2(e.from.x - view.camera.position.x, view.camera.position.z - e.from.z)
-      if (e.hp <= 0) this.killer = e.name + ' · ' + WEAPONS[e.gun].name
+      if (e.hp <= 0) this.killer = playerLabel(e) + ' · ' + WEAPONS[e.gun].name
     } else if (e.t === 'kill') {
       const row = document.createElement('div')
       if (this.net.id === e.killer.id || this.net.id === e.victim.id) row.className = 'mine'
@@ -88,7 +90,7 @@ export class Hud {
     } else if (e.t === 'chat') {
       const row = document.createElement('div')
       row.className = team(e.sender.side)
-      row.innerHTML = '<b>' + (e.team ? '[Team] ' : '') + safe(e.sender.name) + '</b>' + safe(e.text)
+      row.innerHTML = '<b>' + (e.team ? '[Team] ' : '') + playerHtml(e.sender) + '</b>' + safe(e.text)
       this.line('messages', row, 7400)
     }
   }
@@ -113,7 +115,7 @@ export class Hud {
     const mvp = f.mvp
     hide('mvp', !end || !mvp)
     if (end && mvp) {
-      text('mvpName', mvp.name)
+      $('mvpName').innerHTML = playerHtml(mvp)
       text('mvpTeam', teamName(mode, mvp.side))
       text('mvpStats', [mvp.kills + (mvp.kills === 1 ? ' kill' : ' kills'), mvp.assists + (mvp.assists === 1 ? ' assist' : ' assists'),
         ...(mode === 'defusal' ? [mvp.objectives + (mvp.objectives === 1 ? ' objective' : ' objectives')] : []),
@@ -128,7 +130,7 @@ export class Hud {
         rows.map(p => {
           const dead = !f.poses.find(q => q[0] === p.id)?.[3]
           return '<tr class="' + (p.id === this.net.id ? 'mine ' : '') + (dead ? 'dead' : '') + '"><td>' +
-            (dead ? icon('skull') : '') + safe(p.name) + (p.id === f.host ? ' · Host' : '') + (!p.online ? ' · Away' : '') + '</td><td>' + Number(p.kills) +
+            (dead ? icon('skull') : '') + playerHtml(p) + (p.id === f.host ? ' · Host' : '') + (!p.online ? ' · Away' : '') + '</td><td>' + Number(p.kills) +
             '</td><td>' + Number(p.deaths) + '</td><td>' + Number(p.assists) + '</td><td class="heads">' + Number(p.heads) + '</td><td>' +
             Number(p.damage) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>'
         }).join('') + '</tbody></table>'
@@ -212,7 +214,7 @@ export class Hud {
     if (spectating) {
       const mate = this.net.roster.find(s => s.id === this.view.spectator?.id)
       text('spec', (this.killer ? this.killer + '  ·  ' : '') +
-        (mate ? 'Watching ' + mate.name + (touch ? '' : '  ·  ' + shortcut('jump', 'Switch ally')) : warm ? 'Respawning…' : 'Next round'))
+        (mate ? 'Watching ' + playerLabel(mate) + (touch ? '' : '  ·  ' + shortcut('jump', 'Switch ally')) : warm ? 'Respawning…' : 'Next round'))
     }
     text('teamBadge', teamName(mode, p.side))
     this.objective(f, p)
@@ -260,7 +262,10 @@ export class Hud {
     else if (carry) message = canPlant && live ? 'Hold ' + use + ' to plant at ' + site!.id :
       'You have the bomb · Go to A or B' + (touch || drop === 'Unbound' ? '' : ' · ' + drop + ' drop')
     else if (!b.carrier) message = canRecover && p.alive ? 'Press ' + use + ' to pick up the bomb' : 'Recover dropped bomb'
-    else message = 'Bomb carrier · ' + (this.net.roster.find(q => q.id === b.carrier)?.name ?? 'Teammate')
+    else {
+      const carrier = this.net.roster.find(q => q.id === b.carrier)
+      message = 'Bomb carrier · ' + (carrier ? playerLabel(carrier) : 'Teammate')
+    }
     if (canUse && p.alive && live && use === 'Unbound') message = 'Bind Use in Settings → Keybinds'
     if (f.round === halftime(f.rules?.rounds) + 1 && f.phase === 'buy') message = 'Halftime · Sides switched · ' + message
     text('bombStatus', message)
@@ -324,7 +329,7 @@ export class Hud {
     hide('replayHit', !clip.final || play.play !== 'kill')
     text('replayResult', 'Round ' + f.round + (play.side === f.self.body.side ? ' won' : ' lost'))
     text('replayTeam', teamName(f.mode ?? 'elimination', play.side))
-    text('replayName', play.name)
+    $('replayName').innerHTML = playerHtml(play)
     text('replayPlay', { kill: 'Final elimination', defuse: 'Bomb defused', plant: 'Winning plant', survival: f.reason }[play.play])
     const objective = play.play === 'plant' || play.play === 'defuse'
     const percent = clip.final ? 100 : Math.min(99, Math.round(100 * (bomb?.progress ?? 0) / (play.play === 'plant' ? PLANT_TIME : DEFUSE_TIME)))
@@ -368,7 +373,8 @@ export class Hud {
       let n = this.tags.get(m.id)
       if (!n) {
         n = document.createElement('span')
-        n.textContent = this.net.roster.find(p => p.id === m.id)?.name ?? ''
+        const mate = this.net.roster.find(p => p.id === m.id)
+        if (mate) n.innerHTML = playerHtml(mate)
         n.className = team(p.side)
         this.tags.set(m.id, n)
         $('mates').append(n)
