@@ -26,6 +26,18 @@ if(!edge&&!durable&&!process.argv.includes('--client')){
 if(serverOnly)process.exit(0)
 cpSync('public',web,{recursive:true,filter:src=>!edge||path.basename(src)!=='fps'})
 copyFileSync('LICENSE',web+'/LICENSE.txt')
+// The terms name a real operator. Refuse to publish them with blanks.
+const legal=JSON.parse(readFileSync('legal.json','utf8'))
+const blank=['operator','address','contact','law','courts'].filter(key=>!legal[key]?.trim())
+if(durable&&blank.length)throw Error('Fill in '+blank.join(', ')+' in legal.json before building the public site.')
+const escape=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+legal.version=readFileSync('src/shared/account.ts','utf8').match(/TERMS_VERSION = '([^']+)'/)[1]
+if(existsSync(web+'/legal'))for(const file of ['terms.html','privacy.html']){
+  const page=readFileSync(web+'/legal/'+file,'utf8')
+    .replace('<!--draft-->',blank.length?'<p class="draft">Draft. This copy has no operator details, so these terms are not in force.</p>':'')
+    .replace(/\{\{(\w+)\}\}/g,(_,key)=>escape(legal[key]?.trim()||'['+key+']'))
+  writeFileSync(web+'/legal/'+file,page)
+}
 const fonts=[
  ['barlow',500],['barlow',600],['barlow',700],['barlow-condensed',600],['barlow-condensed',700],
  ['pirata-one',400]

@@ -10,6 +10,7 @@ export function database(beforeSkins?: (sql: DatabaseSync) => void) {
     sql.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
   beforeSkins?.(sql)
   sql.exec(readFileSync(new URL('../migrations/0003_weapon_skins.sql', import.meta.url), 'utf8'))
+  sql.exec(readFileSync(new URL('../migrations/0004_terms.sql', import.meta.url), 'utf8'))
   function prepare(query: string) {
     const statement = sql.prepare(query)
     let args: (SQLInputValue | Record<string, SQLInputValue>)[] = []

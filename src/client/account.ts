@@ -1,9 +1,9 @@
-import { COINS_PER_KILL, MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type AccountState } from '../shared/account.ts'
+import { COINS_PER_KILL, MAX_PASSWORD, MIN_PASSWORD, TERMS_VERSION, USERNAME_HINT, type AccountState } from '../shared/account.ts'
 import { icon } from './icons.ts'
 import { cleanName } from '../shared/protocol.ts'
 import { adminPanel } from './admin.ts'
 
-type Page = 'login' | 'register' | 'profile' | 'password'
+type Page = 'login' | 'register' | 'profile' | 'password' | 'delete'
 const count = (n: number) => n.toLocaleString('en-US')
 export const coinsLabel = (n: number) => count(n) + (n === 1 ? ' coin' : ' coins')
 const unavailable = 'Could not reach accounts. Try again or play as a guest.'
@@ -66,7 +66,8 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       <div class="accountWallet">${icon('coin')}<strong id="accountWallet"></strong><span>Account balance</span></div>
       <dl id="careerStats"></dl>
       <p>Earn <b>${coinsLabel(COINS_PER_KILL)}</b> per kill in public and private online FPS matches with standard rules. Warm-up and custom games don’t count.</p>
-      <div class="accountActions"><button id="changePassword">Change password</button><button id="signOut">Sign out</button></div>
+      <div class="accountActions"><button id="changePassword">Change password</button><button id="deleteAccount">Delete account</button><button id="signOut">Sign out</button></div>
+      <div id="termsReview" hidden><p>Our <a href="/legal/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Notice</a> are new or have changed. Please read them. To keep using your account, accept them. You can delete your account instead.</p><button id="acceptTerms">I am 16 or older and I agree to the Terms</button></div>
     </section>
     <form id="accountForm" method="post">
       <p id="accountIntro"></p>
@@ -79,6 +80,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       <span id="passwordHint">Use ${MIN_PASSWORD}–${MAX_PASSWORD} characters. There’s no email reset, so keep your password safe.</span>
       <label id="confirmField" hidden>Confirm password<input type="password" id="confirmPassword"
         autocomplete="new-password" maxlength="${MAX_PASSWORD * 2}"></label>
+      <label id="termsField" hidden><input type="checkbox" id="termsBox"><span>I am 16 or older and I agree to the <a href="/legal/terms.html" target="_blank" rel="noopener">Terms</a>. I have read the <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Notice</a>.</span></label>
       <button id="accountSubmit" type="submit"></button>
       <div class="accountSwitch"><span id="switchPrompt"></span><button type="button" id="accountSwitch"></button></div>
     </form>
@@ -89,7 +91,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
   const confirm = get<HTMLInputElement>('confirmPassword'), status = get('accountStatus')
   const submit = get<HTMLButtonElement>('accountSubmit')
   let page: Page = 'login', state: AccountState = { profile: null, beijing: false }
-  let busy = false, version = 0, failed = false
+  let busy = false, version = 0, failed = false, asked = false
   let admin: ReturnType<typeof adminPanel> | undefined
   const text = (id: string, s: string) => { get(id).textContent = s }
 
@@ -148,16 +150,20 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
   function show(which: Page) {
     leaveAdmin()
     page = which
-    const profile = page === 'profile', register = page === 'register', changing = page === 'password'
-    const title = profile ? state.profile!.username : changing ? 'Change password' : register ? 'Create account' : 'Sign in'
+    const profile = page === 'profile', register = page === 'register', changing = page === 'password', erasing = page === 'delete'
+    const title = profile ? state.profile!.username : changing ? 'Change password' : erasing ? 'Delete account' : register ? 'Create account' : 'Sign in'
     text('accountKicker', profile ? 'FPS career' : 'Goldwake account')
     text('accountTitle', title)
     get('career').hidden = !profile
     form.hidden = profile
-    text('accountIntro', changing ? 'Changing your password signs you out on other devices.' :
+    get('termsField').hidden = !register
+    get<HTMLInputElement>('termsBox').required = register
+    get<HTMLInputElement>('termsBox').checked = false
+    get('termsReview').hidden = !state.profile?.review
+    text('accountIntro', erasing ? 'This permanently erases your username, stats, coins, finishes and history. It cannot be undone.' : changing ? 'Changing your password signs you out on other devices.' :
       'Other players see your username. Sign in to save FPS stats and earn coins.')
-    get('usernameField').hidden = changing
-    name.disabled = changing
+    get('usernameField').hidden = changing || erasing
+    name.disabled = changing || erasing
     get('usernameHint').hidden = !register
     text('passwordLabel', changing ? 'Current password' : 'Password')
     password.autocomplete = register ? 'new-password' : 'current-password'
@@ -167,10 +173,10 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
     get('confirmField').hidden = get('passwordHint').hidden = !confirm.required
     password.value = next.value = confirm.value = ''
     text('accountSubmit', changing ? 'Save password' : title)
-    text('switchPrompt', changing ? '' : register ? 'Already have an account?' : 'New to Goldwake?')
-    text('accountSwitch', changing ? 'Back to profile' : register ? 'Sign in' : 'Create account')
+    text('switchPrompt', changing || erasing ? '' : register ? 'Already have an account?' : 'New to Goldwake?')
+    text('accountSwitch', changing || erasing ? 'Back to profile' : register ? 'Sign in' : 'Create account')
     status.textContent = failed ? unavailable : ''
-    if (dialog.open) (profile ? get('accountClose') : changing ? password : name).focus({ preventScroll: true })
+    if (dialog.open) (profile ? get('accountClose') : changing || erasing ? password : name).focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
   function apply(data: AccountState, changed = false) {
@@ -185,6 +191,12 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       show(state.profile ? 'profile' : 'login')
     if (status.textContent === unavailable) status.textContent = ''
     onChange?.(state, sessionChanged)
+    // Ask once per visit. The profile keeps the notice until it is answered.
+    if (state.profile?.review && !asked && !dialog.open && button.offsetWidth) {
+      asked = true
+      show('profile')
+      dialog.showModal()
+    }
   }
   async function refresh() {
     if (busy) return
@@ -199,7 +211,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       }
     }
   }
-  async function change(action: Exclude<Page, 'profile'> | 'logout', body?: object) {
+  async function change(action: Exclude<Page, 'profile'> | 'logout' | 'accept', body?: object) {
     if (busy) return
     busy = true
     version++
@@ -211,10 +223,11 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       const data = await request<AccountState>(action, body)
       apply(data, true)
       form.reset()
-      if (action === 'logout') dialog.close()
+      if (action === 'logout' || action === 'delete') dialog.close()
       else {
         show('profile')
         if (action === 'password') status.textContent = 'Password updated.'
+        if (action === 'accept') status.textContent = 'Thank you. Your choice is saved.'
       }
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : unavailable
@@ -244,8 +257,10 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
   })
   dialog.onclose = () => { if (!dialog.open) { leaveAdmin(); form.reset() } }
   window.addEventListener('pagehide', () => { if (admin) closeDialog() })
-  get('accountSwitch').onclick = () => show(page === 'password' ? 'profile' : page === 'register' ? 'login' : 'register')
+  get('accountSwitch').onclick = () => show(page === 'password' || page === 'delete' ? 'profile' : page === 'register' ? 'login' : 'register')
   get('changePassword').onclick = () => show('password')
+  get('deleteAccount').onclick = () => show('delete')
+  get('acceptTerms').onclick = () => void change('accept', { terms: TERMS_VERSION })
   get('signOut').onclick = () => void change('logout')
   form.onsubmit = e => {
     e.preventDefault()
@@ -256,7 +271,8 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       return
     }
     void change(page, page === 'password' ? { password: password.value, newPassword: next.value } :
-      { username: name.value, password: password.value })
+      page === 'delete' ? { password: password.value } :
+      { username: name.value, password: password.value, ...(page === 'register' && { terms: TERMS_VERSION }) })
   }
   display()
   const ready = refresh()

@@ -7,7 +7,7 @@ import { accountApi } from '../src/accounts/api.ts'
 import { AccountError, playerIdentity, profile, scrypt, sessionDigest, signIn, SESSION_SECONDS } from '../src/accounts/auth.ts'
 import { playTicket, readReport, recordKill, signIdentity, signReport, verifyTicket } from '../src/accounts/progress.ts'
 import { beijingProgress } from '../src/server/beijing-progress.ts'
-import { COINS_PER_KILL, NAME_RESERVED, NAME_UNAVAILABLE } from '../src/shared/account.ts'
+import { COINS_PER_KILL, NAME_RESERVED, NAME_UNAVAILABLE, TERMS_VERSION } from '../src/shared/account.ts'
 import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
 import type { ArenaKill } from '../src/arena/progress.ts'
 
@@ -20,7 +20,7 @@ function client(db: D1Database) {
   return (action = '', body = {}, token = '', origin = CUSTOM_GAME_SITE as string) => {
     const req = new Request(CUSTOM_GAME_SITE + '/api/account' + (action ? '/' + action : ''), {
       method: action ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Cookie: token, ...(origin && { Origin: origin }) },
-      body: action ? JSON.stringify(body) : undefined,
+      body: action ? JSON.stringify(action === 'register' ? { terms: TERMS_VERSION, ...body } : body) : undefined,
     })
     return accountApi(req, db, derive, secret)
   }
@@ -350,5 +350,44 @@ test('owner edits self and other players, with atomic history, validation and st
   })
   assert.equal(sql.prepare('SELECT count(*) AS n FROM account_edits').get()?.n, 2)
   assert.equal((await profile(db, session(player)))?.admin, undefined)
+  sql.close()
+})
+
+test('accounts need explicit consent to the current terms and older accounts are asked again', async () => {
+  const { db, sql } = database(), call = client(db)
+  for (const terms of [undefined, true, '', '2020-01-01'])
+    assert.equal((await call('register', { username: 'Heron', password, terms: terms ?? null })).status, 400)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 0)
+  const token = cookie(await call('register', { username: 'Heron', password }))
+  const row = sql.prepare('SELECT terms_version, terms_at FROM accounts').get()!
+  assert.equal(row.terms_version, TERMS_VERSION)
+  assert.ok(Math.abs(Date.now() - Number(row.terms_at)) < 60000)
+  sql.exec('UPDATE accounts SET terms_version = NULL')
+  assert.equal((await (await call('', {}, token)).json()).profile.review, true)
+  assert.equal((await call('accept', { terms: '2020-01-01' }, token)).status, 409)
+  assert.equal((await call('accept', { terms: TERMS_VERSION })).status, 401)
+  const accepted = await (await call('accept', { terms: TERMS_VERSION }, token)).json()
+  assert.equal(accepted.profile.review, undefined)
+  sql.close()
+})
+
+test('deleting an account needs its password and erases or unlinks everything about it', async () => {
+  const { db, sql } = database(), call = client(db)
+  const token = cookie(await call('register', { username: 'Gannet', password })), other = cookie(await call('register', { username: 'Petrel', password }))
+  await recordKill(db, { id: crypto.randomUUID(), mode: 'elimination', killer: session(token), victim: session(other), headshot: false })
+  sql.exec("INSERT INTO skin_inventory SELECT id, 'breakwater-flint', 1 FROM accounts")
+  assert.equal((await call('delete', { password })).status, 401)
+  assert.equal((await call('delete', { password: 'not the right password' }, token)).status, 401)
+  assert.equal((await call('delete', { password }, token, 'https://example.com')).status, 403)
+  sql.exec("INSERT INTO account_owner SELECT 1, id FROM accounts WHERE username_key = 'petrel'")
+  assert.equal((await call('delete', { password }, other)).status, 409)
+  const gone = await call('delete', { password }, token)
+  assert.equal(gone.status, 200)
+  assert.match(gone.headers.get('Set-Cookie')!, /Max-Age=0/)
+  assert.equal((await (await call('', {}, token)).json()).profile, null)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM accounts WHERE username_key = 'gannet'").get()!.n, 0)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions').get()!.n, 1)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM skin_inventory').get()!.n, 1)
+  assert.deepEqual({ ...sql.prepare('SELECT killer, victim IS NOT NULL AS victim FROM arena_kills').get() }, { killer: null, victim: 1 })
   sql.close()
 })

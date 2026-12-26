@@ -224,3 +224,10 @@
   #adminEditor .adminBalance>div {margin:0; width:50%}
   #adminEditor .adminBalance>div:last-child {width:56%}
 }
+
+#accountForm #termsField:not([hidden]) {display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:start; font-weight:500; line-height:1.4}
+#accountForm #termsField input {width:20px; height:20px; margin:2px 0 0; accent-color:var(--gold)}
+#accountDialog a {color:var(--mint)}
+#termsReview {border-left:3px solid var(--gold); padding:4px 0 4px 14px; margin-top:16px}
+#termsReview button {font-weight:600; color:var(--gold); padding:6px 0; text-align:left}
+.accountActions {flex-wrap:wrap}

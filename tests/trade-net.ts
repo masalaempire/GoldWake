@@ -1,3 +1,4 @@
+import { TERMS_VERSION } from '../src/shared/account.ts'
 // A real, local Worker, D1 and the shared trade Durable Object. Use fresh
 // empty accounts. Tests in trading.test.ts exercise funded settlements.
 import assert from 'node:assert/strict'
@@ -16,7 +17,7 @@ async function account(action: 'register' | 'logout', cookie = '') {
   const username = 'barter_' + randomBytes(5).toString('hex')
   const res = await fetch(new URL('/api/account/' + action, base), {
     method: 'POST', redirect: 'error', headers: { Origin: base.origin, Cookie: cookie, 'Content-Type': 'application/json' },
-    body: JSON.stringify(action === 'register' ? { username, password: randomBytes(20).toString('hex') } : {}),
+    body: JSON.stringify(action === 'register' ? { username, password: randomBytes(20).toString('hex'), terms: TERMS_VERSION } : {}),
   })
   assert.equal(res.status, 200, action)
   return { username, cookie: res.headers.get('Set-Cookie')!.split(';')[0] }
