@@ -13,7 +13,7 @@ export type Input = {
 }
 export type Pose = Vec & {
   id: number; life: number; side: Side; alive: boolean
-  yaw: number; pitch: number; duck: number; aim: boolean; gun: WeaponId
+  yaw: number; pitch: number; duck: number; aim: boolean; gun: WeaponId; skin?: string
 }
 export type Load = { id: WeaponId; mag: number; reserve: number }
 export type Belt = Partial<Record<Slot, Load>>

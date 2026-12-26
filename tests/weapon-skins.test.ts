@@ -1,0 +1,202 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { database } from './account-db.ts'
+import { GUN_GROUPS } from '../src/arena/catalog.ts'
+import { COLLECTIONS, RARITY, SKINS, TIERS, CRATE_PRICE, skinById, type Offer } from '../src/arena/skins.ts'
+import { changeLocker, crateTier, readLocker, readOffer, rollCrate, settleTrade, tradeSettled } from '../src/accounts/locker.ts'
+import { accountApi } from '../src/accounts/api.ts'
+import { digest } from '../src/accounts/auth.ts'
+import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
+
+const sea = 'breakwater-flint', forge = 'foundry-ada', knife = 'breakwater-knife'
+const token = 'a'.repeat(64), alice = digest(token), bob = 'bob-session'
+function fixture(coins = 500) {
+  const { db, sql } = database(old => {
+    for (const [key, name, session] of [['a','Alice',alice],['b','Bob',bob]]) {
+      old.prepare("INSERT INTO accounts(id,username,username_key,password_hash,created_at,coins,kills) VALUES (?,?,?,'test',1,?,7)")
+        .run(key, name, name.toLowerCase(), coins)
+      old.prepare('INSERT INTO sessions(digest,account_id,expires_at) VALUES (?,?,?)').run(session, key, Date.now()+300000)
+    }
+  })
+  const act = (op: object, session = alice) => changeLocker(db, session, {
+    id: crypto.randomUUID(), username: session === alice ? 'Alice' : 'Bob', ...op,
+  })
+  const grant = (skin: string, quantity = 1, owner = 'a') =>
+    sql.prepare('INSERT INTO skin_inventory(account_id,skin,quantity) VALUES (?,?,?)').run(owner, skin, quantity)
+  const state = (session = alice) => readLocker(db, session)
+  function trade(id: string, give: Offer, receive: Offer, revision = 2) {
+    return settleTrade(db, id, { username: 'Alice', session: alice, offer: give },
+      { username: 'Bob', session: bob, offer: receive }, revision)
+  }
+  const call = (body?: object, cookie = token, origin = CUSTOM_GAME_SITE as string) =>
+    accountApi(new Request(CUSTOM_GAME_SITE + '/api/account/locker', {
+      method: body ? 'POST' : 'GET', headers: { Origin: origin, Cookie: '__Host-gw_session=' + cookie,
+        'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+    }), db, async () => { throw Error('Unexpected password request') })
+  return { sql, db, act, grant, state, trade, call }
+}
+
+test('both crates cover the arsenal, all 1,000 tickets and every choice in each tier', () => {
+  assert.equal(CRATE_PRICE, 20)
+  assert.equal(SKINS.length, 34)
+  assert.equal(new Set(SKINS.map(s => s.id)).size, 34)
+  assert.equal(new Set(SKINS.map(s => s.code)).size, 34)
+  assert.deepEqual(TIERS.map(t => RARITY[t].price), [25,45,80,140,null,null])
+  assert.deepEqual(TIERS.map(t => RARITY[t].resale), [3,6,12,24,60,120])
+  const tickets = Array.from({length: 1000}, (_, i) => crateTier(i))
+  assert.deepEqual(TIERS.map(t => tickets.filter(k => k === t).length), [555,250,120,50,20,5])
+  for (const collection of COLLECTIONS) {
+    const items = SKINS.filter(s => s.collection === collection)
+    assert.deepEqual(new Set(items.map(s => s.weapon)), new Set([...GUN_GROUPS.flatMap(g => [...g.items]), 'knife']))
+    assert.deepEqual(TIERS.map(t => items.filter(s => s.tier === t).length), [6,4,3,2,1,1])
+    for (const tier of TIERS) {
+      const pool = items.filter(s => s.tier === tier)
+      for (const [index, item] of pool.entries()) {
+        for (const fence of [tickets.indexOf(tier), tickets.lastIndexOf(tier)]) {
+          assert.equal(rollCrate(collection, n => {
+            if (n === 1000) return fence
+            assert.equal(n, pool.length)
+            return index
+          }), item)
+        }
+      }
+    }
+  }
+})
+
+test('existing players retain balances, purchases survive login, and retrying the last 20 coins cannot reroll', async () => {
+  const { sql, db, state, call } = fixture(20)
+  assert.deepEqual(await state(), { username: 'Alice', coins: 20, owned: {}, equipped: {} })
+  assert.equal(sql.prepare("SELECT kills FROM accounts WHERE id='a'").get()?.kills, 7)
+  const request = { id: crypto.randomUUID(), username:'Alice', kind:'open', collection:'breakwater', price:0, reward:knife }
+  const [one, two] = await Promise.all([call(request), call(request)])
+  assert.equal(one.status, 200)
+  assert.equal(two.status, 200)
+  const result = await one.json()
+  assert.deepEqual(result, await two.json())
+  const skin = Object.keys(result.receipt.receive.items)[0]
+  assert.equal(skinById(skin)?.collection, 'breakwater')
+  assert.deepEqual(result.locker.owned, { [skin]: 1 })
+  assert.equal(result.locker.coins, 0)
+  assert.equal((await call({ ...request, collection: 'foundry' })).status, 409)
+  assert.equal((await call({ ...request, id: crypto.randomUUID() })).status, 409)
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM skin_receipts').get()?.n, 1)
+  sql.prepare('UPDATE sessions SET digest=? WHERE digest=?').run('new-digest', alice)
+  assert.deepEqual(await readLocker(db, 'new-digest'), result.locker)
+  assert.equal((await call(request)).status, 401)
+  sql.close()
+})
+
+test('shop restrictions, invalid inputs and origin checks leave the wallet intact', async () => {
+  const { sql, act, state, call } = fixture()
+  const req = { username:'Alice', id:crypto.randomUUID(), kind:'buy', skin:sea }
+  assert.equal((await call(undefined,'')).status, 401)
+  assert.equal((await call(req, token, 'https://elsewhere.example')).status, 403)
+  assert.equal((await call({ ...req, username:'Bob' })).status, 401)
+  for (const bad of [
+    {kind:'buy',skin:knife}, {kind:'buy',skin:forge}, {kind:'buy',skin:'__proto__'},
+    {kind:'open',collection:'pirate'}, {kind:'equip',weapon:'flint',skin:knife},
+    {kind:'equip',weapon:'bomb',skin:null}, {kind:'sell',skin:sea,quantity:-1}, {kind:'sell',skin:sea,quantity:1.2},
+  ]) await assert.rejects(act(bad), { status: 400 })
+  await assert.rejects(act({kind:'equip',weapon:'flint',skin:sea}), { status: 409 })
+  await assert.rejects(act({kind:'sell',skin:sea,quantity:1}), { status: 409 })
+  for (const bad of [NaN, Infinity, -1, 0.5, 2**31, '1', null]) {
+    assert.throws(() => readOffer({coins:bad,items:{}}), { status: 400 })
+    assert.throws(() => readOffer({coins:0,items:{[knife]:bad}}), { status: 400 })
+  }
+  assert.throws(() => readOffer({coins:0, items:{toString:1}}), { status: 400 })
+  assert.deepEqual((await state()).owned, {})
+  assert.equal((await state()).coins, 500)
+  sql.close()
+})
+
+test('regular purchases, duplicate sales and last-copy removal preserve the right selection', async () => {
+  const { sql, act, state } = fixture()
+  for (let i = 0; i < 3; i++) await act({kind:'buy',skin:sea,price:0})
+  await act({kind:'equip',weapon:'flint',skin:sea})
+  const sale = { id:crypto.randomUUID(), kind:'sell',skin:sea,quantity:2 }
+  const receipt = await act(sale)
+  assert.deepEqual(await act(sale), receipt)
+  assert.equal(receipt.receive.coins,6)
+  assert.equal((await state()).coins, 431)
+  assert.equal((await state()).equipped.flint,sea)
+  await act({kind:'sell',skin:sea,quantity:1})
+  const result = await state()
+  assert.deepEqual(result.equipped,{})
+  assert.deepEqual(result.owned,{})
+  assert.equal(result.coins,434)
+  sql.close()
+})
+
+const blade = {coins:0, items:{[knife]:1}}, payment = {coins:500, items:{}}
+
+test('settle the exact reviewed knife sale once, recover the receipt and keep private state out of it', async () => {
+  const { sql, db, act, grant, state, trade } = fixture()
+  grant(knife)
+  await act({kind:'equip',weapon:'knife',skin:knife})
+  const id = crypto.randomUUID()
+  await Promise.all([trade(id,blade,payment),trade(id,blade,payment)])
+  assert.ok(await tradeSettled(db,id,alice))
+  assert.ok(await tradeSettled(db,id,bob))
+  assert.equal(await tradeSettled(db,id,'unrelated'),false)
+  await assert.rejects(trade(id,blade,payment,3), {status:409})
+  const seller = await state(), buyer = await state(bob)
+  assert.equal(seller.coins,1000)
+  assert.equal(buyer.coins,0)
+  assert.deepEqual(seller.equipped,{})
+  assert.deepEqual(buyer.equipped,{})
+  assert.deepEqual(seller.owned,{})
+  assert.deepEqual(buyer.owned,{[knife]:1})
+  assert.equal(seller.last?.peer,'Bob')
+  assert.equal(buyer.last?.peer,'Alice')
+  assert.ok(!JSON.stringify(seller.last).includes(bob))
+  assert.equal(sql.prepare("SELECT count(*) n FROM skin_receipts WHERE settlement IS NOT NULL").get()?.n,1)
+  sql.close()
+})
+
+test('mixed exchange deducts gross amounts, keeps an equipped duplicate and never equips the received items', async () => {
+  const { sql, act, grant, state, trade } = fixture()
+  grant(knife,3)
+  grant(sea)
+  grant(forge,1,'b')
+  await act({kind:'equip',weapon:'knife',skin:knife})
+  await trade('trade-a',{coins:40,items:{[knife]:2,[sea]:1}},{coins:15,items:{[forge]:1}})
+  const a = await state(), b = await state(bob)
+  assert.equal(a.coins,475)
+  assert.equal(b.coins,525)
+  assert.deepEqual(a.owned,{[knife]:1,[forge]:1})
+  assert.deepEqual(a.equipped,{knife})
+  assert.deepEqual(b.owned,{[knife]:2,[sea]:1})
+  assert.deepEqual(b.equipped,{})
+  sql.close()
+})
+
+test('insufficient items or funds, wallet overflow and expired sessions roll back BOTH legs', async () => {
+  for (const issue of ['missing','insufficient','expired','full']) {
+    const { sql, grant, state, trade } = fixture()
+    grant(knife)
+    if (issue === 'expired') sql.exec("UPDATE sessions SET expires_at=0 WHERE account_id='b'")
+    if (issue === 'full') sql.exec("UPDATE accounts SET coins=2147483647 WHERE id='a'")
+    const before = await state()
+    const give = issue === 'missing' ? {coins:5,items:{[sea]:1}} : issue === 'insufficient' ? {coins:501,items:{}} : payment
+    await assert.rejects(trade('rejected',blade,give), {status:issue === 'expired' ? 401 : 409})
+    assert.deepEqual(await state(),before)
+    assert.equal(sql.prepare("SELECT coins FROM accounts WHERE id='b'").get()?.coins,500)
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM skin_receipts').get()?.n,0)
+    sql.close()
+  }
+})
+
+test('two tabs compete for the same balance and a sale races a trade for the same copy', async () => {
+  const { sql, act, grant, state, trade } = fixture(25)
+  const buys = await Promise.allSettled([act({kind:'buy',skin:sea}),act({kind:'buy',skin:sea})])
+  assert.equal(buys.filter(r => r.status === 'fulfilled').length,1)
+  grant(knife)
+  const race = await Promise.allSettled([act({kind:'sell',skin:knife,quantity:1}),trade('race',blade,{coins:25,items:{}})])
+  assert.equal(race.filter(r => r.status === 'fulfilled').length,1)
+  const sold = race[0].status === 'fulfilled'
+  assert.equal((await state()).coins,sold ? 120 : 25)
+  assert.equal((await state(bob)).coins,sold ? 25 : 0)
+  assert.equal((await state(bob)).owned[knife],sold ? undefined : 1)
+  sql.close()
+})

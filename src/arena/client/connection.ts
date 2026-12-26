@@ -7,6 +7,7 @@ import { LocalLink, unavailable, type GameSocket } from './local.ts'
 import { arenaSocketUrl, regionRooms } from './regions.ts'
 import { CUSTOM_GAME_SITE, isGameSite } from '../beijing.ts'
 import type { Rules } from '../rules.ts'
+import { readLoadout, type Loadout } from '../skins.ts'
 
 declare const ARENA_REGIONS: boolean
 export const cloud = ARENA_REGIONS
@@ -30,6 +31,7 @@ export class Connection {
   id = 0
   connected = false
   tracking = false
+  equipped?: Loadout
   url = ''
   room = ''
   hosting = false
@@ -105,6 +107,7 @@ export class Connection {
     this.resume = ''
     this.connected = false
     this.tracking = false
+    this.equipped = undefined
     this.id = this.lost = this.ping = 0
     this.sent.clear()
     this.hitTimes = []
@@ -270,6 +273,7 @@ export class Connection {
         this.id = m.id
         this.resume = m.resume
         this.tracking = !!m.tracking
+        this.equipped = !local && m.tracking ? readLoadout(m.equipped) : undefined
         if (ws instanceof LocalLink && m.fastInputs) ws.enableInputs()
         this.lanLog?.add('Game joined')
         this.connected = true

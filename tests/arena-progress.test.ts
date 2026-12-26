@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BUY_TIME, type Size } from '../src/arena/catalog.ts'
 import { ArenaHost, type Peer } from '../src/arena/host.ts'
-import { decode, FPS_VERSION, type Update } from '../src/arena/protocol.ts'
+import { decode, encode, FPS_VERSION, unpack, type Update, type Snapshot } from '../src/arena/protocol.ts'
 import { defaults } from '../src/arena/rules.ts'
 import { FIRE } from '../src/arena/sim.ts'
 import type { ArenaKill, Identity } from '../src/arena/progress.ts'
@@ -102,6 +102,44 @@ test('an online seat keeps the verified name or guest label across chat and reco
     assert.equal(game.players.get(again.hello.id)?.score.name, 'Star')
     assert.equal(game.players.get(again.hello.id)?.score.guest, true)
   } finally { close() }
+})
+
+test('only trusted equipped finishes reach poses, and a reserved seat keeps them on reconnect', () => {
+  for (const room of ['NABCDEFGHI', 'BJ-AABCDEFGHI', 'LABCD2345']) {
+    const host = new ArenaHost(5, room, () => {}, {
+      identify: (raw, session) => ({ name: String(raw), session,
+        equipped: { flint: 'breakwater-flint', knife: 'breakwater-knife', fin: 'foundry-ada' } }),
+      record: async () => 0,
+    })
+    const connect = (session?: string, resume?: string) => {
+      const messages: Update[] = []
+      const peer: Peer = { readyState: 1, bufferedAmount: 0, close() {}, send(value) { messages.push(decode(value)) } }
+      host.open(peer, session)
+      host.message(peer, JSON.stringify({ t: 'join', name: 'Plover', v: FPS_VERSION, resume,
+        equipped: { flint: 'foundry-flint' }, skin: 'foundry-flint' }))
+      return { peer, hello: messages.find(m => m.t === 'hello')! }
+    }
+    const signed = connect('private-token'), guest = connect()
+    try {
+      const local = room.startsWith('L')
+      assert.deepEqual(signed.hello.equipped, local ? undefined : { flint: 'breakwater-flint', knife: 'breakwater-knife' })
+      assert.equal(guest.hello.equipped, undefined)
+      const data = encode(host.game.sample()(guest.hello.id, true))
+      assert.doesNotMatch(data, /private-token|equipped|breakwater-knife|owned|coins/)
+      const poses = (decode(data) as Snapshot).poses
+      assert.equal(unpack(poses[0]).skin, local ? undefined : 'breakwater-flint')
+      assert.equal(unpack(poses[1]).skin, undefined)
+      poses[0][11] = 999
+      assert.equal(unpack(poses[0]).skin, undefined)
+      poses[0][11] = 17
+      assert.equal(unpack(poses[0]).skin, undefined, 'cannot display a knife on a pistol')
+      host.close(signed.peer)
+      const resumed = connect(undefined, signed.hello.resume)
+      assert.equal(resumed.hello.resumed, true)
+      assert.deepEqual(resumed.hello.equipped, signed.hello.equipped)
+      host.close(resumed.peer, true)
+    } finally { host.close(signed.peer, true); host.close(guest.peer, true) }
+  }
 })
 
 test('only one pending identity check per socket, no abandoned seats or fail-open names', async () => {

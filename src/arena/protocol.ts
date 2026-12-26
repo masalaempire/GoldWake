@@ -4,6 +4,7 @@ import type { Vec } from './map.ts'
 import type { Body, Input, Pose } from './sim.ts'
 import type { InputPacket } from './inputs.ts'
 import type { Rules } from './rules.ts'
+import { heldSkin, skinByCode, skinById, type Loadout } from './skins.ts'
 
 export const FPS_VERSION = 4
 export type Order =
@@ -50,22 +51,29 @@ export type Board = {
 
 // Frequent movement uses small tuples. Send full-precision angles for aiming,
 // and round positions once here, before retaining the same poses for rewind.
-export type Packed = [number, number, number, number, number, number, number, number, number, number, WeaponId]
+// Additive v4 tail: old clients ignore it and old servers omit it. The
+// recorded pose, including the equipped finish, outlives the actor's seat.
+export type Packed = [number, number, number, number, number, number, number, number, number, number, WeaponId, number?]
 const round = (n: number) => Math.round(n * 1000) / 1000 || 0
-export function pack(p: Pose): Packed {
-  return [p.id, p.life, p.side, +p.alive, round(p.x), round(p.y), round(p.z), round(p.yaw), round(p.pitch),
+export function pack(p: Pose, equipped?: Loadout): Packed {
+  const result: Packed = [p.id, p.life, p.side, +p.alive, round(p.x), round(p.y), round(p.z), round(p.yaw), round(p.pitch),
     Math.round(p.duck * 100) + (p.aim ? 128 : 0), p.gun]
+  const skin = skinById(equipped ? heldSkin(equipped, p.gun) : p.skin)
+  if (skin && skin.weapon === p.gun) result.push(skin.code)
+  return result
 }
 export function unpack(a: Packed): Pose {
+  const skin = a[11] && skinByCode(a[11])
   return { id: a[0], life: a[1], side: a[2] as Side, alive: !!a[3], x: a[4], y: a[5], z: a[6],
-    yaw: a[7], pitch: a[8], duck: (a[9] & 127) / 100, aim: a[9] >= 128, gun: a[10] }
+    yaw: a[7], pitch: a[8], duck: (a[9] & 127) / 100, aim: a[9] >= 128, gun: a[10],
+    ...(skin && skin.weapon === a[10] && { skin: skin.id }) }
 }
 export type Snapshot = Board & {
   host?: number; mode?: ArenaMode; bomb?: BombState; rules?: Rules
   t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
 }
 export type Update = Snapshot | Effect
-  | { t: 'hello'; id: number; resume: string; size: number; resumed: boolean; room: string; fastInputs?: boolean; tracking?: boolean }
+  | { t: 'hello'; id: number; resume: string; size: number; resumed: boolean; room: string; fastInputs?: boolean; tracking?: boolean; equipped?: Loadout }
   | { t: 'credit'; coins: number }
   | { t: 'ping'; nonce: number }
   | { t: 'error'; message: string; fatal?: boolean; full?: boolean }

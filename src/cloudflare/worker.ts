@@ -13,8 +13,10 @@ import { fill, type Filling } from '../arena/queue.ts'
 import { ArenaHost } from '../arena/host.ts'
 import { retryWrite } from '../arena/progress.ts'
 import { accountApi } from '../accounts/api.ts'
-import { playerIdentity, scrypt, sessionDigest } from '../accounts/auth.ts'
+import { playerIdentity, profile, scrypt, sessionDigest } from '../accounts/auth.ts'
 import { recordKill } from '../accounts/progress.ts'
+import { arenaIdentity } from '../accounts/locker.ts'
+import { TradeHall } from '../accounts/trading.ts'
 import { NAME_UNAVAILABLE } from '../shared/account.ts'
 import { relayBeijing } from './beijing-relay.ts'
 
@@ -22,6 +24,7 @@ type Env = {
   SEAS: DurableObjectNamespace<GoldwakeRace>
   ARENAS: DurableObjectNamespace<GoldwakeArena>
   PASSWORDS: DurableObjectNamespace<GoldwakePasswords>
+  TRADES: DurableObjectNamespace<GoldwakeTrades>
   ACCOUNTS: D1Database
   ARENA_SECRET?: string
   ASSETS: Fetcher
@@ -32,6 +35,40 @@ type Env = {
 export class GoldwakePasswords extends DurableObject<Env> {
   derive(password: string, salt: string) { return scrypt(password, salt) }
 }
+
+// Private lobby traffic is independent of both the regional game hosts and
+// the password worker. Idle presence can hibernate between invitations.
+const trades = (env: Env) => env.TRADES.get(env.TRADES.idFromName('fps:trades'), { locationHint: 'apac-ne' })
+export class GoldwakeTrades extends DurableObject<Env> {
+  private hall: TradeHall
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    this.hall = new TradeHall(env.ACCOUNTS)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+    for (const ws of ctx.getWebSockets()) {
+      const info = ws.deserializeAttachment()
+      if (info?.session && info.username) this.hall.open(ws, info, true)
+      else ws.close(4001, 'Please reconnect')
+    }
+  }
+  async fetch(req: Request) {
+    const session = sessionDigest(req)
+    const user = await profile(this.env.ACCOUNTS, session)
+    if (!user || !session) return new Response('Sign in first', { status: 401 })
+    const [client, server] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(server)
+    this.hall.open(server, { session, username: user.username })
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  revoke(session: string) { this.hall.revoke(session) }
+  webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) { return this.hall.message(ws, data) }
+  webSocketClose(ws: WebSocket) {
+    this.hall.close(ws)
+    if (ws.readyState === 2) ws.close(1000, 'Closed')
+  }
+  webSocketError(ws: WebSocket) { this.hall.close(ws) }
+}
+
 type Ticket = { id: number; resume: string }
 type Session = Ticket & {
   checking?: boolean
@@ -75,11 +112,28 @@ function race(env: Env, id: string, country?: string) {
 }
 
 export default {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url)
-    if (url.pathname.startsWith('/api/'))
-      return accountApi(request, env.ACCOUNTS, (password, salt) =>
+    if (url.pathname === '/api/account/trade-socket') {
+      if (request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site' ||
+          (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+        return new Response('Wrong origin', { status: 403 })
+      if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+        return new Response('WebSocket required', { status: 426 })
+      if (!sessionDigest(request)) return new Response('Sign in first', { status: 401 })
+      if (!env.TRADES) return new Response('Trading unavailable', { status: 503 })
+      return trades(env).fetch(request)
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const response = await accountApi(request, env.ACCOUNTS, (password, salt) =>
         env.PASSWORDS.get(env.PASSWORDS.newUniqueId()).derive(password, salt), env.ARENA_SECRET)
+      if (response.ok && response.headers.has('Set-Cookie')) {
+        const old = sessionDigest(request)
+        // Trading outages must not interfere with login, logout or play.
+        if (old && env.TRADES) ctx.waitUntil(trades(env).revoke(old).catch(() => {}))
+      }
+      return response
+    }
     if (url.pathname === '/health')
       return Response.json({
         game: 'Goldwake',
@@ -176,7 +230,7 @@ export class GoldwakeArena extends DurableObject<Env> {
     const session = req.headers.get('Origin') === url.origin ? sessionDigest(req) : undefined
     const [client, server] = Object.values(new WebSocketPair())
     const host = this.host ??= new ArenaHost(size, code, () => { this.host = undefined }, {
-      identify: (name, digest) => playerIdentity(this.env.ACCOUNTS, name, digest),
+      identify: (name, digest) => arenaIdentity(this.env.ACCOUNTS, name, digest),
       record: kill => {
         const task = retryWrite(() => recordKill(this.env.ACCOUNTS, kill))
         this.ctx.waitUntil(task)

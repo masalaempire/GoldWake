@@ -1,0 +1,320 @@
+/* Account cosmetics live in the FPS lobby, separate from the round armory. */
+.lockerTabs {display:flex;align-items:stretch}
+.lockerTabs button {display:flex;align-items:center;justify-content:center;gap:.46em;font:600 18px/1 Cond,Arial,sans-serif;letter-spacing:.03em}
+.lockerTabs svg {width:1.12em;height:1.12em;color:var(--gold)}
+.lockerTabs svg:not([fill]) {fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round}
+#lockerNav {
+  flex:none;margin-left:auto;margin-right:10px;border:1px solid var(--rule);background:#071d2bec;height:42px;
+  border-radius:5px
+}
+#lockerNav button {position:relative;padding-inline:15px;border-radius:4px}
+#lockerNav button+button:before {content:"";position:absolute;left:0;width:1px;height:48%;background:var(--rule)}
+#lockerNav button:hover {background:#235565}
+@media(max-width:1260px) {
+  #lockerNav {position:absolute;right:0;top:calc(100% + 8px);margin:0}
+  #lockerNav button {flex:1 0 auto;padding-inline:13px}
+}
+@media(max-width:900px),(max-height:540px) {
+  #lockerNav {height:38px}
+  #lockerNav button {font-size:16px;padding-inline:10px}
+}
+@media(max-width:800px) and (min-aspect-ratio:4/5) {
+  #lockerNav {width:42vw}
+  #lockerNav button {padding-inline:5px;font-size:15px}
+  #lockerNav svg {display:none}
+  #front:has(#lockerNav:not([hidden])) .tools #accountLabel {max-width:4.5em}
+  #front:has(#lockerNav:not([hidden])) main {max-width:49vw}
+}
+@media(max-aspect-ratio:4/5),(max-width:620px) and (min-height:580px) {
+  #lockerNav {width:100%;height:40px}
+  #lockerNav button {font-size:16px;padding-inline:5px}
+  #lockerNav svg {display:block}
+  #front:has(#lockerNav:not([hidden])) main {
+    max-width:none;max-height:calc(94.5% - 112px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin
+  }
+}
+@media(max-width:650px) {
+  #front:has(#lockerNav:not([hidden])) #account.signedIn #accountLabel {display:none}
+}
+@media(max-width:385px) {
+  #front:has(#lockerNav:not([hidden])) header {gap:5px;left:10px;right:10px}
+  #front:has(#lockerNav:not([hidden])) #account.signedIn>.icon {display:none}
+  #front:has(#lockerNav:not([hidden])) .tools #account {font-size:14px;padding-inline:4px}
+}
+@media(max-width:355px) {
+  #lockerNav button {font-size:15px;gap:4px}
+  #lockerNav svg {width:15px;height:15px}
+  #front:has(#lockerNav:not([hidden])) .brand {font-size:18px}
+}
+#front:has(#lockerNav:not([hidden])) :is(#enter,#options) {grid-template-columns:minmax(0,1fr)}
+
+/* Desktop keeps the selected weapon in view while the catalog scrolls. */
+#lockerDialog,#lockerConfirm {
+  --pad:clamp(16px,1.85vw,28px);
+  padding:0;max-width:none;max-height:none;margin:auto;color:var(--text);overflow:hidden;
+  border:1px solid #90ced75e;border-top:3px solid var(--gold);
+  background:#071d2b;box-shadow:0 18px 80px #02162391
+}
+#lockerDialog::backdrop,#lockerConfirm::backdrop {background:#011423c9;backdrop-filter:blur(5px)}
+#lockerDialog {width:min(95vw,1210px);height:min(91dvh,760px)}
+#lockerDialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+.lkHead {
+  background:linear-gradient(115deg,#123948,#082330);display:flex;align-items:center;gap:1.35em;
+  padding-inline:var(--pad);border-bottom:1px solid var(--rule);height:clamp(54px,9dvh,76px)
+}
+.lkHead .lockerTabs {height:100%}
+.lkHead .lockerTabs button {position:relative;padding-inline:clamp(12px,1.5vw,22px);font-size:20px}
+.lkHead .lockerTabs button:not([aria-pressed=true]) {color:var(--soft)}
+.lkHead .lockerTabs svg {color:inherit}
+.lkHead .lockerTabs button[aria-pressed=true] {
+  color:var(--gold);box-shadow:inset 0 -3px var(--gold);background:linear-gradient(0deg,#ffd87420,transparent)
+}
+.lkHead .lockerTabs button:focus-visible {outline-offset:-4px}
+#lkBalance {margin-left:auto;font:700 22px/1 Cond,Arial,sans-serif;white-space:nowrap;color:var(--gold)}
+.lkCoins {display:inline-flex;align-items:center;gap:.28em;color:var(--gold);font-variant-numeric:tabular-nums}
+.lkCoins svg {width:1em;height:1em}
+.lkBody {display:grid;grid-template-columns:53% minmax(0,1fr);min-height:0;min-width:0}
+.lkCatalog {
+  display:flex;flex-direction:column;min-height:0;min-width:0;padding:var(--pad) var(--pad) 0;
+  border-right:1px solid var(--rule);background:linear-gradient(165deg,#103140,#071e2c 85%)
+}
+.lkFilters,.lkCases {display:grid;gap:.55em;flex:none}
+.lkFilters {grid-template-columns:1.1fr 1fr 1fr}
+.lkFilters select,.lkCases button {
+  min-width:0;height:41px;font-weight:600;font-size:15px;padding:0 8px;border-radius:4px;
+  border:1px solid var(--rule);background:#071f2c
+}
+.lkCases {grid-template-columns:1fr 1fr}
+.lkCases button {display:flex;align-items:center;justify-content:center;gap:.55em;font:700 18px/1 Cond,Arial,sans-serif;letter-spacing:.03em}
+.lkCases [data-case=breakwater] {--accent:var(--tide)}
+.lkCases [data-case=foundry] {--accent:var(--ember)}
+.lkCases button[aria-pressed=true] {
+  border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,#082332);color:var(--accent)
+}
+#lkOdds {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4em 1.35em;margin-top:1em}
+#lkOdds span {display:flex;align-items:center;justify-content:space-between;color:var(--rarity);font-size:.875em}
+#lkOdds b {font-size:1.12em}
+.lkCaption {display:flex;align-items:baseline;gap:1em;margin:1.25em 0 .76em}
+.lkCaption h3 {font-size:1.19em;letter-spacing:.09em}
+.lkCaption span {color:var(--soft);font-size:.94em}
+.lkCaption:after {content:"";height:1px;flex:1;background:var(--rule);align-self:center}
+#lkList {
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+  scrollbar-color:#4e757d transparent;scrollbar-width:thin;
+  display:grid;align-content:start;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;
+  margin:0 max(-11px,calc(1px - var(--pad))) 0 -3px;padding:3px 5px var(--pad) 3px
+}
+.lkCard {
+  position:relative;display:grid;gap:4px;padding:10px 12px 12px;text-align:left;overflow:hidden;
+  background:linear-gradient(154deg,#183949,#0b2233);border:1px solid #a6d5dd29;border-radius:4px
+}
+.lkCard:before {
+  content:"";position:absolute;inset:0;border-bottom:3px solid var(--rarity);
+  background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--rarity) 14%,transparent),transparent 68%);pointer-events:none
+}
+.lkCard[aria-pressed=true] {border-color:var(--rarity);box-shadow:inset 0 0 0 1px var(--rarity);background:#204556}
+.lkCard img {display:block;width:100%;height:clamp(54px,5.3vw,79px);object-fit:contain;filter:drop-shadow(1px 6px 3px #02111a70);pointer-events:none}
+.lkCard img:not([src]) {visibility:hidden}
+.lkStats {position:relative;display:flex;justify-content:space-between;align-items:center;gap:4px}
+.lkStats small {font:600 13px/1 Cond,Arial,sans-serif;color:var(--rarity);letter-spacing:.08em}
+.lkStats b {font-size:16px;line-height:1;display:flex;color:var(--text);font-variant-numeric:tabular-nums}
+.lkCardInfo {position:relative;display:flex;flex-direction:column;gap:2px}
+.lkCardInfo>span {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px;color:var(--soft)}
+.lkCardInfo strong {font-size:20px;line-height:1.08}
+.lkBadge {
+  color:var(--tide);font:600 13px/1 Cond,Arial,sans-serif;display:inline-flex;align-items:center;gap:3px
+}
+.lkBadge svg {width:1em;height:1em}
+.lkEmpty {grid-column:1 / -1;display:grid;place-items:center;text-align:center;gap:.8em;color:var(--soft);padding-block:10%}
+.lkEmpty svg {width:3em;height:3em;color:var(--gold)}
+.lkEmpty button {padding:.48em 1em;background:#235565;color:var(--tide);border-radius:4px}
+
+/* A chart compass under the model stays stationary while the player rotates it. */
+.lkDetail {
+  --sea:#125466;--halo:#2a8f9f;--inkDeep:#071d2b;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  min-width:0;min-height:0;position:relative;isolation:isolate;overflow:hidden;
+  padding:clamp(18px,2.6vw,40px);
+  background:radial-gradient(ellipse at 55% 41%,var(--sea),transparent 76%),var(--inkDeep)
+}
+.lkDetail[data-collection=foundry] {--sea:#683a32;--halo:#c97847;--inkDeep:#1e1f29}
+.lkDetail:before {
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.26;
+  background-image:linear-gradient(#c9eff721 1px,transparent 1px),linear-gradient(90deg,#c9eff721 1px,transparent 1px);
+  background-size:36px 36px;background-position:center;
+  mask-image:radial-gradient(ellipse,black,transparent 76%)
+}
+#lkTags {display:flex;align-items:center;gap:.5em;color:var(--soft);font:600 16px/1 Cond,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+#lkTags span {color:var(--rarity);display:flex;align-items:center;gap:.6em}
+#lkTags span:before {content:"";width:.35em;height:.35em;transform:rotate(45deg);background:currentColor}
+#lkTitle {font-size:clamp(38px,4.1vw,61px);letter-spacing:0;line-height:1.04;margin:.16em 0 .09em;transform:skew(-5deg);text-shadow:1px 3px 1px #08243125}
+#lkSubtitle {font-size:clamp(14px,1.36vw,17px);color:#d5e7e7}
+#lkStage {position:relative;display:grid;place-items:center;min-width:0;min-height:0;margin-inline:-3%;container-type:size}
+#lkStage:before,#lkStage:after {content:"";position:absolute;aspect-ratio:1;width:min(83%,95cqh);border-radius:50%;pointer-events:none}
+#lkStage:before {
+  background:radial-gradient(circle,color-mix(in srgb,var(--halo) 64%,transparent),transparent 67%);
+  border:1px solid #f7fffb17
+}
+#lkStage:after {
+  background:repeating-conic-gradient(#f7fffb30 0deg .35deg,transparent .4deg 4deg);
+  mask-image:radial-gradient(closest-side,transparent 93%,#000 93% 98%,transparent 98%)
+}
+#lkCanvas {position:absolute;inset:0;z-index:1}
+#lkCanvas canvas {width:100%;height:100%;display:block;cursor:grab;touch-action:none;filter:drop-shadow(0 18px 10px #00101e60)}
+#lkCanvas canvas:active {cursor:grabbing}
+#lkCanvas canvas:focus-visible {outline:2px solid var(--gold);outline-offset:-2px}
+#lkControls {display:flex;justify-content:center;align-items:center;gap:6px;color:var(--soft);font-size:14px;min-height:36px}
+#lkControls span {margin-right:.45em}
+#lkControls button,#lkQuantity button {
+  width:34px;height:34px;display:grid;place-items:center;font:600 21px/1 Barlow,Arial,sans-serif;
+  border:1px solid var(--rule);border-radius:4px;background:#04192578;color:var(--text)
+}
+#lkReset .icon {width:17px;height:17px}
+.lkDetail.opening #lkStage {grid-row:2 / span 2}
+.lkDetail.opening #lkCanvas {pointer-events:none}
+.lkDetail.opening #lkStage:before {animation:lkSpark 1.43s ease-in-out both}
+.lkDetail.reward #lkTags {color:var(--text)}
+.lkDetail.reward #lkStage:before {background:radial-gradient(circle,color-mix(in srgb,var(--rarity) 38%,transparent),transparent 72%)}
+@keyframes lkSpark {
+  0%,20% {opacity:.45;scale:.74}
+  48% {opacity:1;scale:1.16;box-shadow:inset 0 0 6em color-mix(in srgb,var(--rarity) 35%,transparent)}
+  100% {opacity:1;scale:1}
+}
+@media(prefers-reduced-motion:reduce) {.lkDetail.opening #lkStage:before {animation:none}}
+.lkFooter {grid-row:4;min-width:0}
+#lkStatus {color:var(--soft);text-align:center;font-size:15px;margin:1.1em 0 .8em;min-height:1.35em}
+#lkActions,.lkConfirmButtons {display:flex;align-items:stretch;gap:10px}
+#lkActions button,.lkConfirmButtons button {
+  display:flex;justify-content:center;align-items:center;gap:.45em;flex:1;padding:12px 9px;
+  font:700 20px/1.12 Cond,Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase
+}
+#lkActions button:not(.primary),.lkConfirmButtons button:not(.primary) {
+  font-size:17px;letter-spacing:.035em;border:1px solid #e6f5f572;border-radius:4px;color:var(--text);background:#03142355;flex:.75
+}
+#lkActions .primary .lkCoins {color:#1e2b32;padding-left:.55em;border-left:1px solid #1e2b3259}
+#lkActions button.primary:focus-visible,#lockerConfirm button.primary:focus-visible {outline:3px solid #194064;outline-offset:-5px}
+#lkActions button:disabled {opacity:.65}
+
+/* Sale and direct purchase review */
+#lockerConfirm {width:min(440px,92vw);max-height:93dvh;overflow-y:auto;overscroll-behavior:contain;padding:22px 26px;background:linear-gradient(140deg,#103849,#071d2b)}
+#lockerConfirm small {font-size:15px;letter-spacing:.12em;color:var(--gold)}
+#lkConfirmTitle {margin-top:6px;font-size:29px;line-height:1.15}
+#lkConfirmImage {display:block;width:70%;height:clamp(52px,14dvh,120px);object-fit:contain;margin:16px auto}
+#lkTotal,#lkQuantity {display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--rule)}
+#lkQuantity label {margin-right:auto}
+#lkTotal .lkCoins {margin-left:auto;font:700 22px Cond,Arial,sans-serif}
+#lkCopies {min-width:0;width:6.4em;padding:6px 0;background:#081f2c;text-align:center;border:1px solid var(--rule);border-radius:4px;font-weight:600;appearance:textfield}
+#lkCopies::-webkit-outer-spin-button,#lkCopies::-webkit-inner-spin-button {appearance:none;margin:0}
+#lkCopies:focus-visible {outline:2px solid var(--gold)}
+#lkWarning {color:#ffb897;font-size:15px}
+#lkWarning:not(:empty) {margin-bottom:.82em}
+.lkConfirmButtons {margin-top:8px}
+.lkConfirmButtons .primary {font-size:18px}
+@media(max-width:1020px) {
+  #lkList {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lkBody {grid-template-columns:48% minmax(0,1fr)}
+  .lkHead {gap:14px}
+  .lkHead .lockerTabs button {font-size:18px}
+  .lkFilters select {font-size:14px;padding-inline:5px}
+  #lkOdds {gap:6px 12px}
+  #lkOdds span {font-size:13px}
+}
+@media(max-width:830px),(max-height:580px) {
+  #lockerDialog {width:100vw;height:100dvh;border-width:0;--pad:14px}
+  .lkHead {height:48px;gap:8px}
+  .lkHead>img {display:none}
+  .lkHead .lockerTabs button {font-size:16px;padding-inline:9px}
+  #lkBalance {font-size:18px}
+  #lkClose {width:33px;height:33px}
+  .lkFilters,.lkCases {gap:5px}
+  .lkFilters select {font-size:13px;height:35px}
+  #lkOdds {gap:5px 10px;margin-top:10px}
+  #lkOdds span {font-size:12px}
+  .lkCaption {margin:11px 0 7px}
+  .lkCaption h3 {font-size:17px}
+  .lkCaption span {font-size:13px}
+  #lkList {gap:7px}
+  .lkCard {padding:8px 9px 11px;gap:2px}
+  .lkCard img {height:52px}
+  .lkCardInfo strong {font-size:18px}
+  .lkStats small {font-size:12px}
+  #lkTags {font-size:13px}
+  #lkTitle {font-size:33px}
+  #lkSubtitle {font-size:14px}
+  #lkStatus {font-size:13px;margin:.75em 0}
+  #lkActions button {font-size:18px;padding-block:10px}
+  #lkActions button:not(.primary) {font-size:16px}
+}
+@media(max-width:705px) and (min-height:505px), (max-width:559px) {
+  #lockerDialog {--pad:12px}
+  .lkHead {padding-inline:8px;gap:6px}
+  .lkHead .lockerTabs {flex:auto;min-width:0}
+  .lkHead .lockerTabs button {flex:auto;padding-inline:5px;font-size:16px}
+  .lkHead .lockerTabs svg {display:none}
+  .lkBody {display:flex;flex-direction:column}
+  .lkDetail {order:-1;flex:none;height:clamp(208px,40dvh,400px);padding:12px var(--pad);border-bottom:1px solid var(--rule)}
+  .lkCatalog {flex:1;border-right:0}
+  .lkDetailTitle {padding-right:84px}
+  #lkTitle {font-size:clamp(24px,6.8vw,34px);margin:4px 0 0}
+  #lkSubtitle {font-size:13px}
+  #lkControls {position:absolute;right:var(--pad);top:13px;gap:3px}
+  #lkControls button {width:30px;height:32px}
+  #lkControls span {display:none}
+  #lkStage {margin:0}
+  #lkCanvas canvas {filter:drop-shadow(0 6px 4px #00101e52)}
+  .lkDetail.opening #lkStage {grid-row:2}
+  .lkFooter {grid-row:3}
+  #lkStatus {min-height:0;margin:0 0 .45em}
+  #lkStatus:empty {display:none}
+  #lkActions {gap:6px}
+  #lkActions button {font-size:17px}
+  #lkOdds span {font-size:13px}
+  #lkList {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lkCardInfo strong {font-size:17px}
+  .lkCardInfo>span {font-size:12px}
+  .lkFilters select {font-size:14px}
+  .lkEmpty {padding-block:6%}
+}
+@media(max-width:450px) {
+  #lkList {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lkHead .lockerTabs button {font-size:15px;padding-inline:3px}
+  #lkBalance {font-size:16px}
+  #lkClose {width:29px;height:31px}
+  .lkFilters select {font-size:13px}
+  #lkOdds span {font-size:12px}
+  #lockerConfirm {padding:18px}
+}
+@media(max-height:504px) and (max-width:559px) {
+  .lkBody {overflow-y:auto;overscroll-behavior:contain}
+  .lkCatalog {min-height:355px}
+}
+@media(max-width:359px) {
+  #lockerDialog {--pad:9px}
+  .lkHead {gap:3px;padding-inline:4px}
+  .lkHead .lockerTabs button {font-size:14px;letter-spacing:0}
+  .lkHead:has(#lkBalance.many) .lockerTabs button {padding-inline:2px;font-size:13px}
+  #lkBalance {font-size:14px}
+  #lkTitle {font-size:23px}
+  #lkTags {font-size:12px}
+  .lkCases button {font-size:15px;height:34px}
+  .lkCaption {margin:8px 0 4px}
+  #lkOdds {gap:4px 8px}
+  #lkOdds span {font-size:11px}
+  .lkFilters select {padding:0 2px;font-size:12px}
+}
+@media(max-height:505px) and (min-width:560px) {
+  #lockerDialog {--pad:10px}
+  .lkHead {height:40px}
+  .lkDetail {padding:12px 17px}
+  #lkTitle {font-size:28px;margin:2px 0}
+  #lkTags {font-size:12px}
+  #lkStatus {margin:6px 0;min-height:0}
+  #lkControls button {width:29px;height:29px}
+  #lkControls {min-height:30px}
+  .lkCases button {height:33px;font-size:16px}
+  .lkFilters select {font-size:12px;padding-inline:2px}
+  #lkOdds span {font-size:11px}
+  #lkOdds {margin-top:6px;gap:3px 8px}
+  .lkCaption {margin:8px 0 4px}
+  .lkCaption h3 {font-size:15px}
+}

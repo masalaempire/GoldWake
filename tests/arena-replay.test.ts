@@ -125,3 +125,19 @@ test('draws, forfeits, no recorded history, reconnects and the next match do not
   assert.equal(fresh.a.board.clutch, undefined)
   assert.equal(fresh.a.board.mvp?.id, 2)
 })
+
+test('replays preserve different finishes for identical weapons after the winner leaves', () => {
+  const { a, ct, t, tick, tape } = fixture()
+  ct.body.x = t.body.x = 9
+  ct.equipped = { long: 'breakwater-long', knife: 'foundry-knife' }
+  t.equipped = { long: 'foundry-long' }
+  for (let j = 0; j < 80; j++) tick()
+  const end = tick(1, AIM | FIRE)
+  assert.equal(end.clutch?.id, 1)
+  assert.doesNotMatch(JSON.stringify(end), /equipped|foundry-knife|inventory/)
+  ct.equipped.long = 'foundry-long'
+  a.remove(1)
+  const moment = tape.draw(a.now + 300)!
+  assert.equal(moment.actor.skin, 'breakwater-long')
+  assert.equal(moment.poses.find(p => p.id === 2)?.skin, 'foundry-long')
+})

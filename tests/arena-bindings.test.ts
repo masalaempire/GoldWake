@@ -22,6 +22,23 @@ test('default FPS controls have unique inputs and cover every action', () => {
   assert.equal(keys.describe('scope'), 'Right click / Q')
   assert.equal(keys.action('Mouse0'), 'fire')
   assert.equal(keys.action('KeyF'), 'fire')
+  assert.equal(keys.action('KeyV'), 'inspect')
+  assert.equal(keys.action('KeyI'), 'invite')
+})
+
+test('adding Inspect preserves a custom V assignment from a previous release', () => {
+  const saved = JSON.parse(new Bindings().serialize())
+  delete saved.inspect
+  saved.reload = ['KeyV', 'KeyR']
+  saved.buy = ['KeyN', '']
+  const keys = new Bindings(JSON.stringify(saved))
+  assert.equal(keys.action('KeyV'), 'reload')
+  assert.equal(keys.action('KeyN'), 'buy')
+  assert.equal(keys.describe('inspect'), 'Unbound')
+  keys.assign('inspect', 0, 'KeyY')
+  const again = new Bindings(keys.serialize())
+  assert.equal(again.action('KeyY'), 'inspect')
+  assert.equal(again.action('KeyV'), 'reload')
 })
 
 test('a conflict swaps inputs across actions or within the same pair', () => {

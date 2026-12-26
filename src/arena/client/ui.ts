@@ -3,6 +3,9 @@ import { CATALOG, SHOP, TEAM, WEAPONS, type Item, type Side } from '../catalog.t
 import type { Score, Snapshot } from '../protocol.ts'
 import { offer, restricted } from '../shop.ts'
 import type { Bindings } from './bindings.ts'
+import { illustration } from './arms.ts'
+import { skinById, type Loadout } from '../skins.ts'
+import type { WebGLRenderer } from 'three'
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
 export const hide = (id: string, value: boolean) => { if ($(id).hidden !== value) $(id).hidden = value }
@@ -70,6 +73,19 @@ export class Armory {
       $('stock').append(section)
     }
     this.inspect('flint')
+  }
+  loadout(renderer: WebGLRenderer, equipped: Loadout = {}) {
+    // The knife is shown on the belt but never sold by the match armory.
+    if (equipped.knife) illustration(renderer, 'knife', equipped.knife)
+    for (const [id, button] of this.buttons) {
+      if (id === 'vest' || id === 'helmet' || id === 'smoke' || id === 'bomb') continue
+      const skin = skinById(equipped[id])
+      const img = button.querySelector('img')!
+      const source = illustration(renderer, id, skin?.id)
+      if (img.src !== source) img.src = source
+      img.alt = skin?.weapon === id ? skin.name : ''
+    }
+    this.inspect(this.selected)
   }
   private inspect(id: Item) {
     this.buttons.get(this.selected)!.classList.remove('chosen')

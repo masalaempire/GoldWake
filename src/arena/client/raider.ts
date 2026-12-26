@@ -15,6 +15,7 @@ export class Raider {
   private grip = new T.Group()
   private shade = cached('fps-shade', () => shadow(1.4, 1.3, .58))
   private gun?: WeaponId
+  private finish?: string
   private walk = 0
   private last?: Pose
   private footstep = 0
@@ -88,10 +89,11 @@ export class Raider {
   update(p: Pose, now: number) {
     this.root.visible = p.alive
     if (!p.alive) { this.last = undefined; return false }
-    if (this.gun !== p.gun) {
+    if (this.gun !== p.gun || this.finish !== p.skin) {
       this.gun = p.gun
+      this.finish = p.skin
       this.grip.clear()
-      this.grip.add(model(p.gun))
+      this.grip.add(model(p.gun, p.skin))
     }
     const floor = ground(p.x, p.z, p.y, .32, this.map), air = p.y - floor > .05
     const step = this.last && this.last.life === p.life ? Math.min(.28, Math.hypot(p.x - this.last.x, p.z - this.last.z)) : 0

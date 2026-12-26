@@ -23,6 +23,8 @@ Join a public match from **1v1 to 5v5**, create a private room or play over loca
 
 On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill.
 
+Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-crates). Breakwater and Foundry each have 16 gun finishes and a Boarding knife. Inspect a weapon with **V** or the touch button, equip a finish for your next match, or [trade live](docs/PLAYING.md#live-trading) with another player in the lobby. Finishes have no effect on combat.
+
 | Mode | Default map | Standard rules |
 | --- | --- | --- |
 | [Elimination](https://goldwakeseas.simonlm.one/fps/) | Breakwater | One life per round. Win five rounds to take the match. |

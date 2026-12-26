@@ -3,6 +3,7 @@ import { readInputs } from './inputs.ts'
 import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
 import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
 import type { Progress } from './progress.ts'
+import { readLoadout, type Loadout } from './skins.ts'
 import { NAME_UNAVAILABLE } from '../shared/account.ts'
 
 export interface Peer {
@@ -110,7 +111,7 @@ export class ArenaHost {
     if (!c.id) {
       // Resolve a fresh seat once. A reconnect retains its server-assigned
       // name, guest label and credit session even when changing routes.
-      let name = m.name, session: string | undefined
+      let name = m.name, session: string | undefined, equipped: Loadout | undefined
       if (this.progress) {
         c.checking = true
         c.seen = now
@@ -124,13 +125,14 @@ export class ArenaHost {
           if ('error' in identity) return this.refuse(ws, identity.error, true)
           name = identity.name
           session = identity.session
+          if (session) equipped = readLoadout(identity.equipped)
         } catch {
           if (this.peers.get(ws) === c) this.refuse(ws, NAME_UNAVAILABLE, true)
           return
         }
       }
       const id = ++this.serial
-      const err = this.game.join(id, name, m.side, m.rules, !session && (!!this.progress || localRoom(this.room)))
+      const err = this.game.join(id, name, m.side, m.rules, !session && (!!this.progress || localRoom(this.room)), equipped)
       if (err) return this.refuse(ws, err, true, this.game.players.size >= this.game.size * 2)
       c.id = id
       c.seen = Date.now()
@@ -139,6 +141,7 @@ export class ArenaHost {
     this.game.inputRoute(c.id, ws.direct === true)
     c.token = crypto.randomUUID()
     this.send(ws, { t: 'hello', id: c.id, resume: c.token, size: this.game.size, resumed, room: this.room,
+      equipped: this.game.players.get(c.id)?.equipped,
       ...(ws.direct && { fastInputs: true }), ...(this.sessions.has(c.id) && { tracking: true }) })
     this.ping(ws, c, Date.now())
     this.send(ws, this.game.sample()(c.id, true))

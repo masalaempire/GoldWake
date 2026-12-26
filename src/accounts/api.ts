@@ -1,7 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { AccountError, playerIdentity, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
+import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
 import { bridgeReady, playTicket, readIdentity, readReport, recordKill } from './progress.ts'
 import { manageAccount } from './admin.ts'
+import { arenaIdentity, changeLocker, readLocker } from './locker.ts'
 
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, {
   status,
@@ -46,9 +47,9 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
       if (path === '/api/arena/identity') {
         const request = readIdentity(secret, payload, signature)
         if (!request) throw new AccountError(403, 'Forbidden.')
-        const player = await playerIdentity(db, request.name, request.session)
+        const player = await arenaIdentity(db, request.name, request.session)
         if ('error' in player) return json(player, 409)
-        return json({ name: player.name, signedIn: !!player.session })
+        return json({ name: player.name, signedIn: !!player.session, equipped: player.equipped })
       }
       const kill = readReport(secret, payload, signature)
       if (!kill) throw new AccountError(403, 'Forbidden.')
@@ -60,6 +61,11 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
     if (path === '/api/account' && req.method === 'GET') {
       // A stale profile read from another tab must not clear a newer login.
       return json({ profile: await profile(db, session), beijing })
+    }
+    if (path === '/api/account/locker' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!session) throw new AccountError(401, 'Sign in to use your inventory.')
+      const receipt = req.method === 'POST' ? await changeLocker(db, session, object(await readBody(req))) : undefined
+      return json({ locker: await readLocker(db, session), receipt })
     }
     if (req.method !== 'POST' || !path.startsWith('/api/account/')) throw new AccountError(404, 'Unknown route.')
     const action = path.slice('/api/account/'.length)

@@ -8,6 +8,8 @@ import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
 import { current, eyes, type Body } from '../sim.ts'
+import { heldSkin, skinById } from '../skins.ts'
+import { illustration } from './arms.ts'
 import type { Connection } from './connection.ts'
 import type { View } from './view.ts'
 import type { Controls } from './controls.ts'
@@ -148,8 +150,13 @@ export class Hud {
     if (ada) $('steadyPair').dataset.left = String(steady)
     const status = ada && p.spray.count ? (steady ? '1 steady shot' : 'Reset in ' +
       (Math.ceil((ADA_RESET - p.spray.age) / 100) / 10).toFixed(1) + 's') : g.label
-    text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' : status)
-    const signature = this.input.bindings.revision + p.gun + Object.values(p.belt).map(l => l.id).join(',')
+    const equipped = this.net.equipped
+    // The HUD can read a reconciled body before the next rendered sample
+    // has attached its finish. Both use the same join-time loadout.
+    const inspecting = this.input.inspection.active && skinById(p.skin ?? heldSkin(equipped, p.gun))
+    text('mode', p.reload ? 'Reloading' : isGun(p.gun) && !l.mag && !l.reserve ? 'Out of ammo' :
+      inspecting && inspecting.weapon === p.gun ? inspecting.name : status)
+    const signature = this.input.bindings.revision + p.gun + Object.values(p.belt).map(l => heldSkin(equipped, l.id) ?? l.id).join(',')
     if (this.belt === signature) return
     this.belt = signature
     for (const [index, b] of this.buttons.entries()) {
@@ -157,8 +164,11 @@ export class Hud {
       b.disabled = !id
       b.className = slot === g.slot ? 'active' : ''
       const key = touch ? slot : this.input.bindings.compact(slotActions[index])
-      b.innerHTML = '<span>' + safe(String(key)) + '</span>' + (id ? itemIcon(id, this.view.pictures) : '')
+      const skin = id && skinById(heldSkin(equipped, id))
+      const src = id && illustration(this.view.renderer, id, skin?.id)
+      b.innerHTML = '<span>' + safe(String(key)) + '</span>' + (src ? '<img alt="" src="' + src + '">' : '')
       b.title = id ? WEAPONS[id].name : ['Primary', 'Sidearm', 'Knife', 'Powder bomb', 'Smoke flask'][index]
+      if (skin) b.title += ' | ' + skin.name
       if (!touch) b.title += ' · ' + this.input.bindings.describe(slotActions[index])
       b.setAttribute('aria-label', b.title)
     }

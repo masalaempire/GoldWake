@@ -1,4 +1,5 @@
 import type { ArenaMode } from './catalog.ts'
+import type { Loadout } from './skins.ts'
 
 // Only a trusted online host installs a writer. Participants are opaque session
 // digests, never browser-supplied account IDs, names or stat totals.
@@ -10,7 +11,7 @@ export type ArenaKill = {
   helper?: string
   headshot: boolean
 }
-export type Identity = { name: string; session?: string } | { error: string }
+export type Identity = { name: string; session?: string; equipped?: Loadout } | { error: string }
 export type Progress = {
   ticket?: (value: string) => string | undefined
   identify: (name: unknown, session?: string) => Identity | Promise<Identity>

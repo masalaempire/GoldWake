@@ -265,6 +265,11 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
     ready,
     get user() { return state.profile },
     get beijing() { return state.beijing },
+    balance(username: string, coins: number) {
+      if (state.profile?.username !== username || state.profile.coins === coins) return
+      state.profile.coins = coins
+      display()
+    },
     refresh,
     async playTicket() {
       await ready

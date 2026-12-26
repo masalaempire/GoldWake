@@ -114,11 +114,19 @@ try {
   for (const p of squad) p.leave()
   await until(() => a.frame.phase === 'live', 'buy phase end', 17000)
   a.buy('vest')
-  for (let i = 0; i < 106; i++) {
+  for (let i = 0; i < 140 && [a, c].some(p => p.me.x < 8.95); i++) {
     for (const p of [a, c]) p.input({ x: p.me.x < 8.95 ? 1 : 0 })
     await wait(16)
   }
+  // Let the target coast to rest before aiming. Otherwise the server can
+  // rewind to a still-moving pose and a valid spread sample can miss.
+  for (let i = 0; i < 12; i++) {
+    for (const p of [a, c]) p.input()
+    await wait(16)
+  }
   assert.ok(a.me.x > 8.5 && c.me.x > 8.5)
+  assert.ok([a, c].every(p => Math.abs(p.me.vx) < .05))
+  assert.ok(a.frame.poses.every(p => p[11] === undefined), 'guests use the original weapon models')
   assert.equal(a.me.armor, 0)
   const when = performance.now()
   const yaw = Math.atan2(c.me.x - a.me.x, a.me.z - c.me.z)

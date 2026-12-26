@@ -1,9 +1,10 @@
 import { hasSpray, kick } from '../recoil.ts'
-import { TICK, WEAPONS, canScope, clip, wrap } from '../catalog.ts'
+import { TICK, WEAPONS, canScope, clip, isGun, wrap } from '../catalog.ts'
 import { AIM, DROP, DUCK, FIRE, JUMP, RELOAD, RUN, USE, live, move, type Body, type Input, type Shot } from '../sim.ts'
 import type { Connection } from './connection.ts'
 import { Bindings, KEYBINDS, slotActions, type Action } from './bindings.ts'
 import { Prediction } from './prediction.ts'
+import { Inspection } from './inspection.ts'
 import type { Snapshot } from '../protocol.ts'
 
 export type MenuAction = 'escape' | 'pause' | 'buy' | 'invite' | 'chat' | 'team' | 'spectate' | 'score' | 'hideScore' | 'start'
@@ -13,6 +14,7 @@ const button: Partial<Record<Action, number>> = {
 export const touch = matchMedia('(pointer: coarse)').matches
 export class Controls {
   prediction = new Prediction()
+  inspection = new Inspection()
   bindings = new Bindings(localStorage.getItem(KEYBINDS))
   net: Connection
   canvas: HTMLCanvasElement
@@ -38,6 +40,7 @@ export class Controls {
   // bindings never releases the other. Touch controls bypass rebinding.
   private pressed = new Map<string, Action>()
   private scopeButton = document.getElementById('touchScope')!
+  private inspectButton = document.getElementById('touchInspect')!
   private slot = 0
   private recovery = 0
   private stick = { x: 0, f: 0 }
@@ -129,6 +132,7 @@ export class Controls {
     else this.lock()
   }
   clear() {
+    this.inspection.cancel()
     if (this.down('score')) this.menu('hideScore')
     this.pressed.clear()
     this.slot = 0
@@ -144,6 +148,12 @@ export class Controls {
     if (this.pressed.has(source)) return
     if (action === 'pause' || action === 'buy') { this.menu(action); return }
     if (this.paused || !this.active || !this.body) return
+    if (action === 'inspect') {
+      if (this.phase !== 'end' && this.phase !== 'result') this.inspection.begin(this.body, performance.now())
+      return
+    }
+    if (action === 'fire' || action === 'reload' || action === 'scope' || action === 'use' || action === 'dropCharge')
+      this.inspection.cancel()
     if (action === 'start' || action === 'invite' || action === 'team' || action === 'chat') {
       this.menu(action)
       return
@@ -173,8 +183,12 @@ export class Controls {
     if (action === 'score') this.menu('hideScore')
     else this.send(performance.now())
   }
-  private syncScope(p: Body) {
+  private syncWeapon(p: Body) {
     const usable = p.alive && canScope(p.gun)
+    if (touch) {
+      const inspectable = p.alive && (isGun(p.gun) || p.gun === 'knife')
+      if (this.inspectButton.hidden === inspectable) this.inspectButton.hidden = !inspectable
+    }
     if (touch && this.scopeButton.hidden === usable) this.scopeButton.hidden = !usable
     if (usable) return
     this.zoom = 1
@@ -184,6 +198,7 @@ export class Controls {
   }
   select(slot: number) {
     if (this.paused || !this.active) return
+    this.inspection.cancel()
     this.slot = slot
     this.send(performance.now())
   }
@@ -244,8 +259,9 @@ export class Controls {
     const after = this.body
     if (!first && before?.alive && after?.alive && this.net.lanLog && !this.net.hosting)
       this.net.lanLog.correction(Math.hypot(after.x - before.x, after.y - before.y, after.z - before.z))
-    this.syncScope(this.body!)
+    this.syncWeapon(this.body!)
     this.phase = f.phase
+    if (!after?.alive || f.phase === 'end' || f.phase === 'result') this.inspection.cancel()
     if (first) {
       this.sent = now
       this.seq = Math.max(this.seq, f.self.ack)
@@ -274,8 +290,9 @@ export class Controls {
     this.seq++
     const gun = p.gun, reloading = p.reload
     const shot = this.prediction.apply(i)
-    if (gun !== p.gun) this.syncScope(p)
+    if (gun !== p.gun) this.syncWeapon(p)
     if (shot) {
+      this.inspection.cancel()
       this.onShot(shot)
       if (!hasSpray(shot.gun)) {
         const rise = Math.min(1.54 - this.rawPitch, kick(shot.gun, shot.aim, p.duck))

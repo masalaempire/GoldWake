@@ -2,6 +2,8 @@ import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
 import { NAME_RESERVED } from '../../shared/account.ts'
 import { accountMenu, coinsLabel } from '../../client/account.ts'
+import { collection } from './collection.ts'
+import { heldSkin } from '../skins.ts'
 import { SIZES, arenaMode, beijingRoom, northeastRoom, mapName, teamName, withMode, isSize, localCode, localRoom, publicRoom, readLocalCode, roomKey, type ArenaMode, type Side, type Size } from '../catalog.ts'
 import type { Snapshot } from '../protocol.ts'
 import { defaults, formatRounds, halftime, sameRules, type Rules } from '../rules.ts'
@@ -67,9 +69,11 @@ function start() {
   const check = $<HTMLButtonElement>('checkLAN')
   const account = ARENA_REGIONS ? accountMenu(alias, (state, changed) => {
     if (joining || frame) return
+    vault?.sync(state.profile?.username, changed)
     if (!regionSelected && state.profile && !state.beijing) region.value = 'NEA'
     if (changed || !$('matchHint').classList.contains('error')) updateLobby()
   }) : undefined
+  const vault = account ? collection(account, equipped => shop.loadout(view.renderer, equipped)) : undefined
   net.playTicket = account?.playTicket
   net.onCredit = coins => {
     if (!frame) return
@@ -286,12 +290,14 @@ function start() {
     }
     $('match').title = 'Scoreboard · ' + b.describe('score')
     const rows = touch ? [
+      ['Inspect weapon', 'Tap Inspect'],
       ['Move', 'Left stick'], ['Look', 'Drag'], ['Run', 'Outer stick'], ['Crouch', 'Tap Duck'], ['Rifle scope', 'Tap Scope'], ['Shoot', 'Tap or hold Fire'], ['Slots', 'Tap belt'], ['Objective', 'Hold Use / tap Drop'],
     ] : [
       ['Move', [b.label('forward'), b.label('left'), b.label('back'), b.label('right')].join(' ')],
       ['Sprint', b.describe('sprint')], ['Crouch', b.describe('crouch')], ['Jump', b.describe('jump')],
       ['Plant / defuse / pick up', b.describe('use')], ['Drop charge', b.describe('dropCharge')], ['Fire', b.describe('fire')], ['Rifle scope', b.describe('scope')], ['Reload', b.describe('reload')],
       ['Slots', slotActions.map(a => b.label(a)).join(' ')], ['Cycle', b.label('previous') + ' / ' + b.label('next')],
+      ['Inspect weapon', b.describe('inspect')],
       ['Buy', b.describe('buy')], ['Scores', b.describe('score')], ['All chat', b.describe('chat')],
       ['Team chat', b.describe('team')], ['Invite', b.describe('invite')], ['Start game', b.describe('start')],
       ['Menu', 'Esc' + (b.label('pause') === '—' ? '' : ' / ' + b.describe('pause'))],
@@ -339,6 +345,7 @@ function start() {
     clearTimeout(coinTimer)
     recentCoins = 0
     hide('coinCredit', true)
+    shop.loadout(view.renderer)
     void account?.refresh()
     replay.reset()
     view.clear()
@@ -348,6 +355,7 @@ function start() {
     hide('lost', true)
     action.disabled = false
     $<HTMLButtonElement>('account').disabled = false
+    $('lockerNav').inert = false
     entry.inert = false
     history.replaceState(null, '', '/fps/')
     invited = false
@@ -399,6 +407,7 @@ function start() {
   })
   document.addEventListener('keydown', e => {
     if (!ctl.active && e.code === 'Escape') {
+      if (document.querySelector('dialog[open]')) return
       if (joining) stop()
       else show('')
     }
@@ -447,6 +456,8 @@ function start() {
     if (localRoom(room)) matchMode = arenaMode(room)
     else if (room === 'OPEN') room = withMode(room, matchMode)
     const capacity = invited || code === 'OPEN' ? size : 5
+    vault?.leave()
+    $('lockerNav').inert = true
     joining = true
     $('matchHint').classList.remove('error')
     hide('cancelJoin', false)
@@ -492,6 +503,7 @@ function start() {
   net.onFrame = (f, reconnect) => {
     const prev = frame
     frame = f
+    if (reconnect || !prev) shop.loadout(view.renderer, net.equipped)
     matchMode = f.mode ?? 'elimination'
     view.setMode(matchMode, f.rules?.map)
     if (!prev || f.self.body.life !== prev.self.body.life) {
@@ -550,7 +562,7 @@ function start() {
   document.addEventListener('pointerdown', e => {
     if ((e.target as Element).closest('button')) { sound.unlock(); sound.click() }
   }, true)
-  window.addEventListener('pagehide', () => net.leave())
+  window.addEventListener('pagehide', () => { vault?.leave(); net.leave() })
   window.addEventListener('pageshow', e => { if (e.persisted) stop() })
   function loop() {
     const now = performance.now()
@@ -564,10 +576,11 @@ function start() {
         if (panel === 'pause') settings()
       }
       const body = ctl.sample(now, dt)
+      body.skin = heldSkin(net.equipped, body.gun)
       const clip = replay.draw(now)
       view.play(now, dt, frame, body, ctl, clip)
       hud.draw(frame, body, now, fps, !!panel, clip, replay.active)
-    } else view.lobby(now)
+    } else if (!document.querySelector('#lockerDialog[open], #tradeDialog[open]')) view.lobby(now)
     requestAnimationFrame(loop)
   }
   loop()

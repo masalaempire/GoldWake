@@ -28,6 +28,7 @@ export const groups = [
     ['slot5', 'Smoke flask', 'Digit5', ''],
     ['previous', 'Previous weapon', 'WheelUp', ''],
     ['next', 'Next weapon', 'WheelDown', ''],
+    ['inspect', 'Inspect weapon', 'KeyV', ''],
   ] },
   { name: 'Match', rows: [
     ['buy', 'Buy weapons', 'KeyB', ''],
@@ -95,7 +96,7 @@ export class Bindings {
     this.keys.clear()
     this.owners.clear()
     for (const [action, , primary, secondary] of all) {
-      const added = action === 'use' || action === 'dropCharge'
+      const added = action === 'use' || action === 'dropCharge' || action === 'inspect'
       const pair = saved[action] ?? [primary, secondary].map(code => added && previous.has(code) ? '' : code)
       if (!Array.isArray(pair) || pair.length !== 2) { this.restore(); return }
       for (const code of pair) {

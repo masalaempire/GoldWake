@@ -4,6 +4,7 @@ import { CUSTOM_GAME_SITE } from '../arena/beijing.ts'
 import { retryWrite, type Progress } from '../arena/progress.ts'
 import { NAME_RESERVED, NAME_UNAVAILABLE } from '../shared/account.ts'
 import { cleanName } from '../shared/protocol.ts'
+import { readLoadout } from '../arena/skins.ts'
 
 // Beijing is the authority for direct and relayed games. The browser never
 // receives the reporting key or chooses the destination of these requests.
@@ -22,10 +23,11 @@ export function beijingProgress(secret?: string, send = fetch): Progress {
       })
       if (response.status === 409) return { error: NAME_RESERVED }
       if (!response.ok) return { error: NAME_UNAVAILABLE }
-      const player = await response.json() as { name: string; signedIn: boolean }
+      const player = await response.json() as { name: string; signedIn: boolean; equipped?: unknown }
       if (!player.name || player.name !== cleanName(player.name) || typeof player.signedIn !== 'boolean' ||
           (player.signedIn && !session)) return { error: NAME_UNAVAILABLE }
-      return player.signedIn ? { name: player.name, session } : { name: player.name }
+      const equipped = readLoadout(player.equipped)
+      return player.signedIn ? { name: player.name, session, ...(equipped && { equipped }) } : { name: player.name }
     },
     record(kill) {
       if (!ready) throw Error('Progress unavailable')

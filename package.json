@@ -27,6 +27,7 @@
     "deploy:cloudflare": "npm run check && npm run build:cloudflare && wrangler deploy",
     "test:cloudflare": "node tests/websocket.ts",
     "test:accounts": "node tests/account-net.ts",
+    "test:trade": "node tests/trade-net.ts",
     "test:realtime": "node tests/socket-load.ts",
     "test": "node --test tests/*.test.ts",
     "test:net": "node tests/multiplayer.ts",

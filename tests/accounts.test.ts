@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomBytes } from 'node:crypto'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
 import type { D1Database } from '@cloudflare/workers-types'
+import { database } from './account-db.ts'
 import { accountApi } from '../src/accounts/api.ts'
 import { AccountError, playerIdentity, profile, scrypt, sessionDigest, signIn, SESSION_SECONDS } from '../src/accounts/auth.ts'
 import { playTicket, readReport, recordKill, signIdentity, signReport, verifyTicket } from '../src/accounts/progress.ts'
@@ -12,38 +11,6 @@ import { COINS_PER_KILL, NAME_RESERVED, NAME_UNAVAILABLE } from '../src/shared/a
 import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
 import type { ArenaKill } from '../src/arena/progress.ts'
 
-// Exercise the migration, triggers and D1 batches in real SQLite without
-// starting a Worker. tests/account-net.ts also runs against Wrangler.
-function database() {
-  const sql = new DatabaseSync(':memory:')
-  for (const name of ['0001_accounts.sql', '0002_account_admin.sql'])
-    sql.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'))
-  function prepare(query: string) {
-    const statement = sql.prepare(query)
-    let args: (SQLInputValue | Record<string, SQLInputValue>)[] = []
-    return {
-      bind(...values: SQLInputValue[]) {
-        args = /\?\d/.test(query) ? [Object.fromEntries(values.map((v, i) => [i + 1, v]))] : values
-        return this
-      },
-      first() { return statement.get(...args as SQLInputValue[]) ?? null },
-      all() { return { results: statement.all(...args as SQLInputValue[]) } },
-      run() { return { results: statement.all(...args as SQLInputValue[]) } },
-    }
-  }
-  function batch(items: ReturnType<typeof prepare>[]) {
-    sql.exec('BEGIN')
-    try {
-      const result = items.map(s => s.run())
-      sql.exec('COMMIT')
-      return result
-    } catch (error) {
-      sql.exec('ROLLBACK')
-      throw error
-    }
-  }
-  return { sql, db: { prepare, batch } as unknown as D1Database }
-}
 const password = 'six seas and a ship'
 const secret = randomBytes(32).toString('hex')
 const derive = async (value: string, salt: string) => scrypt(value, salt)
@@ -205,6 +172,11 @@ test('Beijing verifies both guest and account names at join and keeps identity r
     return response
   })
   assert.deepEqual(await bridge.identify('Fake', bridge.ticket?.(token)), { name: 'Swift', session: ref })
+  sql.exec(`INSERT INTO skin_inventory SELECT id,'breakwater-knife',2 FROM accounts WHERE username='Swift';
+    INSERT INTO skin_equipment SELECT id,'knife','breakwater-knife' FROM accounts WHERE username='Swift'`)
+  assert.deepEqual(await bridge.identify('Fake', bridge.ticket?.(token)), {
+    name: 'Swift', session: ref, equipped: { knife: 'breakwater-knife' },
+  })
   assert.deepEqual(await bridge.identify('free'), { name: 'free' })
   const raw = JSON.stringify({ name: 'test', session: ref, time: Date.now() })
   const forged = (body: string, sig: string, origin?: string) => accountApi(new Request(url, {

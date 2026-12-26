@@ -13,9 +13,11 @@ import { defaults, halftime, readRules, sameRules, type Rules } from './rules.ts
 import { purchase } from './shop.ts'
 import { DROP, FIRE, JUMP, RELOAD, USE, copyBody, drive, eyes, fresh, live, load, valid, type Body, type Input } from './sim.ts'
 import { fly, toss, type Throwable } from './utility.ts'
+import type { Loadout } from './skins.ts'
 
 const INPUT_MARGIN = 35
 type Player = Self & {
+  equipped?: Loadout
   score: Score; base: Body; budget: number; direct: boolean; respawn: number; lastChat: number
   wounds: Map<number, number>; objectives: number; roundDamage: number
 }
@@ -109,7 +111,7 @@ export class Arena {
     p.roundDamage = 0
     p.respawn = 0
   }
-  join(id: number, raw: string, preferred?: number, settings?: Rules, guest = false) {
+  join(id: number, raw: string, preferred?: number, settings?: Rules, guest = false, equipped?: Loadout) {
     const name = cleanName(raw)
     if (!name) return 'Choose a name first.'
     if (this.players.has(id) || this.players.size >= this.size * 2) return 'Arena full. Try a different size or a private room.'
@@ -123,7 +125,7 @@ export class Arena {
       this.setRules(rules)
     }
     const body = fresh(id, 0, side, 0, this.map)
-    const p: Player = { body, base: body, budget: 0, direct: false, ack: 0, cash: START_CASH, purchases: [],
+    const p: Player = { body, base: body, budget: 0, direct: false, ack: 0, cash: START_CASH, purchases: [], equipped,
       score: { id, name, side, ...(guest && { guest: true }), online: true, ping: 0, ...zero() },
       respawn: 0, lastChat: -1000, wounds: new Map(), objectives: 0, roundDamage: 0 }
     this.players.set(id, p)
@@ -499,7 +501,7 @@ export class Arena {
 
   sample() {
     const all = [...this.players.values()]
-    const poses = all.map(p => pack(p.body))
+    const poses = all.map(p => pack(p.body, p.equipped))
     this.history.push(this.now, poses.map(unpack))
     const roster = all.map(p => p.score)
     const host = this.board.phase === 'warmup' ? this.host : undefined

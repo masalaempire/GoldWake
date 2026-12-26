@@ -9,12 +9,20 @@
 <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fps/arena.css">
 <link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/fps/locker.css">
+<link rel="stylesheet" href="/fps/trade.css">
 </head>
 <body>
 <canvas id="world" tabindex="-1" aria-label="Breakwater first-person arena"></canvas>
 <section id="front" aria-label="FPS Mode">
   <header>
     <a class="brand" id="harbor" href="/"><span data-icon="chevron"></span><img src="/mark.svg" alt="">Goldwake</a>
+    <nav id="lockerNav" class="lockerTabs" aria-label="Weapon finishes" hidden>
+      <button data-locker="shop" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10h18l-2-6H5zm2 1v9h14v-9m-9 9v-6h4v6M9 4l-1 6m7-6 1 6"/></svg>Shop</button>
+      <button data-locker="crates" aria-haspopup="dialog"><span data-icon="chest"></span>Crates</button>
+      <button data-locker="inventory" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Inventory</button>
+      <button data-locker="trade" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-5-5m6 13H4l5 5"/></svg>Trade</button>
+    </nav>
     <div class="tools">
       <button id="account" aria-haspopup="dialog" hidden></button>
       <button id="browse"><span data-icon="rifle"></span>Armory</button>
@@ -121,6 +129,7 @@
     <button class="trigger" data-hold="fire">Fire</button><button id="touchScope" class="aim" data-hold="scope" hidden>Scope</button>
     <button class="jump" data-hold="jump">Jump</button><button class="duck" data-hold="crouch">Duck</button>
     <button class="reload" data-hold="reload" data-icon="reload" aria-label="Reload"></button>
+    <button class="inspect" id="touchInspect" data-hold="inspect" aria-label="Inspect weapon" hidden>Inspect</button>
     <button class="useBomb" id="touchUse" data-hold="use" hidden>Use</button><button class="dropBomb" id="touchDrop" data-hold="dropCharge" hidden>Drop</button>
     <button id="touchChat">Chat</button>
   </div>

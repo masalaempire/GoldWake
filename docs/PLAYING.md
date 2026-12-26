@@ -111,6 +111,35 @@ Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, in
 
 Your profile has **Change password** and **Sign out** controls. Changing your password requires the current one and signs out other devices. Sign out on shared computers. The main domain and the Worker address share the accounts database, but you sign in separately on each site.
 
+### Weapon finishes and crates
+
+The online FPS lobby has four collection controls beside your account. Guests can preview the artwork. Sign in to buy, equip, sell or trade. The **Armory** still uses match gold for weapons and gear.
+
+- **Shop** sells specific gun finishes from Common through Epic. Drag the model to rotate it. Pinch, scroll or use the zoom buttons to see the details.
+- **Crates** shows the 17 possible finishes in each collection. Choose Breakwater or Foundry and check the odds before spending **20 account coins**. Each opening awards one copy. Skipping the animation or reloading leaves the reward in your inventory.
+- **Inventory** filters your copies by weapon, collection and rarity. Equip one finish per weapon or choose **Use default**. Selling a copy returns the listed number of coins. Check the quantity and total before confirming.
+
+| Rarity | Chance per crate | Shop coins | Resale per copy |
+| --- | ---: | ---: | ---: |
+| Common | 55.5% | 25 | 3 |
+| Uncommon | 25% | 45 | 6 |
+| Rare | 12% | 80 | 12 |
+| Epic | 5% | 140 | 24 |
+| Legendary gun | 2% | — | 60 |
+| Boarding knife | 0.5% | — | 120 |
+
+Each opening rolls independently. All items within a rarity in the chosen crate have equal chances. Only crates introduce Legendary guns and knives, and players can trade existing copies. Duplicates stay in your inventory. Selling or trading away the last equipped copy restores the default. Defaults are always available and cannot be sold or traded.
+
+Your selection takes effect on a fresh online join. Teammates, opponents and spectators see the held finish. Reconnecting keeps your original selection and a replay keeps the appearance from that round. Local Wi-Fi and the downloadable LAN host use the original models.
+
+### Live trading
+
+1. Both players sign in and stay in the online FPS lobby. Open **Trade**, enter the other player's username and choose **Invite**. The invitation lasts 30 seconds. Players can have different match regions selected.
+2. After the other player accepts, select skins from your inventory. Select a skin again to add another copy, or use **−** to remove one. Enter an amount and choose **Set** to offer coins. Each player offers something and at least one side includes a skin. You can pay entirely in coins for a skin.
+3. Check **You give** and **You receive**, then choose **Review trade** and **Confirm trade**. Both people must confirm the same offer. An edit clears both confirmations. Only the offered items and amounts are shared.
+
+You can cancel before the trade settles. Leaving the lobby, disconnecting or two minutes of inactivity ends an unfinished trade. If you lost connection after both confirmations, reconnect to check your saved result before offering again. New arrivals stay unequipped.
+
 ### Custom lobbies
 
 Select **Private** or **Local Wi-Fi** and open **Lobby settings**. Leave the local code blank to host. During warm-up the host can also press **Esc** or tap the gear to change the lobby. Each change respawns everyone and resets warm-up scores. Guests can review the rules in the same menu. Once play starts, the rules stay locked until warm-up.
@@ -150,6 +179,7 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | --- | --- |
 | Move, sprint, jump, crouch | WASD, Shift, Space, C or Ctrl |
 | Shoot, rifle scope, reload | Left click or F, hold right click or Q, R |
+| Inspect a gun or knife | V or tap Inspect. Shooting, aiming, reloading, switching weapons and objective actions interrupt the animation. |
 | Primary, sidearm, knife, powder bomb, smoke | 1–5 or scroll |
 | Buy, hold scoreboard, spectate next ally | B, Tab, Space |
 | Start game as room host | G |

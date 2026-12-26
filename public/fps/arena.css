@@ -412,6 +412,7 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #pad .jump{bottom:191px;right:26px}
 #pad .duck{bottom:104px;right:117px}
 #pad .reload{bottom:178px;left:144px;width:44px;height:44px}
+#pad .inspect{bottom:124px;left:144px;width:44px;height:44px;font-size:12px}
 #pad .held{background:#f3bc43cd;color:#081e2b}
 #pad #touchChat{top:var(--gap);right:var(--gap);width:auto;padding:.48em 1.05em;height:auto;border-radius:4px;background:var(--slab)}
 .touch #feed{top:calc(var(--gap) + 4.64em)}
@@ -429,11 +430,14 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
   #pad .aim{bottom:138px;right:86px}
   #pad .jump{bottom:157px;right:21px}
   #pad .duck{bottom:80px;right:100px}
-  #pad .reload{bottom:127px;left:122px}
+  #pad .reload{bottom:142px;left:122px}
+  #pad .inspect{bottom:92px;left:122px}
   #spec,.touch #spec{top:72%;font-size:12px}
   #load{top:70%}
 }
 @media(max-width:665px){.touch #feed{top:calc(var(--gap) + 7em)}.touch #stats{position:fixed;left:8px;top:83px}}
+@media(max-width:440px) and (min-height:531px){#pad .inspect{left:28px;bottom:231px}}
+@media(max-width:350px) and (min-height:531px){#pad .reload{left:82px;bottom:231px}}
 @media(max-height:560px) and (min-width:610px){
   #shop .panel{font-size:clamp(11px,3.38vh,14px);padding:.72em 1.2em}
   #shop .panelHead{margin-bottom:.32em}

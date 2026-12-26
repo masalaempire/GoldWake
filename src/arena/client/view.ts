@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, cached, unlit } from '../../client/art/batch.ts'
-import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
+import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId } from '../catalog.ts'
 import { arenaMap, blocked, BREAKWATER, distance, ground, type ArenaMap, type Vec } from '../map.ts'
 import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
 import { CLOUD_RADIUS, cloudBetween } from '../utility.ts'
@@ -9,6 +9,8 @@ import { barrel, firstPerson, illustrations, lightArms, model, sight } from './a
 import type { ArenaSound } from './audio.ts'
 import type { Controls } from './controls.ts'
 import { Raider } from './raider.ts'
+import { inspectInsets, inspectionPose } from './inspection.ts'
+import { skinById } from '../skins.ts'
 import type { ReplayFrame } from './replay.ts'
 import { foundryYard, yard } from './world.ts'
 
@@ -51,9 +53,10 @@ export class View {
   private armCamera = new T.PerspectiveCamera(54, 1, .03, 5)
   private fighters = new Map<number, Raider>()
   private objects = new Map<number, { obj: T.Object3D; kind: Hazard['kind'] }>()
-  private kits = new Map<WeaponId, ReturnType<typeof firstPerson>>()
+  private kits = new Map<string, ReturnType<typeof firstPerson>>()
   private arm?: ReturnType<typeof firstPerson>
-  private gun?: WeaponId
+  private kit?: string
+  private safeArea?: ReturnType<typeof inspectInsets>
   private flash = muzzle()
   private flashAt = -1000
   private zoom = 1
@@ -117,6 +120,7 @@ export class View {
     this.renderer.shadowMap.needsUpdate = true
   }
   resize() {
+    this.safeArea = undefined
     const w = innerWidth, h = innerHeight, r = this.renderer
     const px = Math.min(devicePixelRatio || 1, 1.6, Math.sqrt(2300000 / (w * h)))
     r.setPixelRatio(Math.max(.5, px * this.quality))
@@ -262,15 +266,17 @@ export class View {
       obj.rotation.y = now * (h.kind === 'cloud' ? .00013 : .0075)
     }
   }
-  private renderGun(p: Pose, local: Body | undefined, now: number, dt: number, speed: number) {
-    if (p.gun !== this.gun) {
+  private renderGun(p: Pose, local: Body | undefined, now: number, dt: number, speed: number, inspection: number) {
+    const finish = skinById(p.skin)
+    const key = finish?.weapon === p.gun ? finish.id : p.gun
+    if (key !== this.kit) {
       if (this.arm) this.armScene.remove(this.arm.root)
-      this.gun = p.gun
-      if (!this.kits.has(p.gun)) this.kits.set(p.gun, firstPerson(p.gun))
-      this.arm = this.kits.get(p.gun)!
+      this.kit = key
+      if (!this.kits.has(key)) this.kits.set(key, firstPerson(p.gun, p.skin))
+      this.arm = this.kits.get(key)!
       this.armScene.add(this.arm.root)
     }
-    const { root, support } = this.arm!
+    const { root, support, sleeves } = this.arm!
     const g = WEAPONS[p.gun], gun = isGun(p.gun)
     const aim = canScope(p.gun) ? clip((this.zoom - 1) / (g.zoom - 1), 0, 1) : 0
     const hip = 1 - aim
@@ -292,6 +298,10 @@ export class View {
       hip * -.045 + tilt * -.71 + slash * 1.2)
     support.position.set(-.038 * tilt, -.122 * tilt, tilt * .153)
     support.rotation.x = -.265 * tilt
+    // Measure once per inspection. Portrait, warm-up and defusal show
+    // different HUD heights, particularly on short touch screens.
+    if (!inspection) this.safeArea = undefined
+    sleeves(inspection ? inspectionPose(this.arm!, inspection, this.camera.aspect, this.safeArea ??= inspectInsets()) : 0)
     this.flash.visible = gun && p.gun !== 'wisp' && now - this.flashAt < 56
     if (this.flash.visible && isGun(p.gun)) {
       this.flash.position.set(...barrel(p.gun)).multiplyScalar(scale).applyEuler(root.rotation).add(root.position)
@@ -390,6 +400,7 @@ export class View {
     this.animateFx(now, dt, f.hazards)
     this.renderer.clear()
     this.renderer.render(this.scene, c)
-    if (p.alive && !this.scoped) this.renderGun(p, replay ? undefined : local, now, dt, step / Math.max(.001, dt))
+    const inspection = p === local ? input.inspection.progress(local, now) : 0
+    if (p.alive && !this.scoped) this.renderGun(p, replay ? undefined : local, now, dt, step / Math.max(.001, dt), inspection)
   }
 }

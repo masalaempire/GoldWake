@@ -21,13 +21,15 @@
     "bindings": [
       { "name": "SEAS", "class_name": "GoldwakeRace" },
       { "name": "ARENAS", "class_name": "GoldwakeArena" },
-      { "name": "PASSWORDS", "class_name": "GoldwakePasswords" }
+      { "name": "PASSWORDS", "class_name": "GoldwakePasswords" },
+      { "name": "TRADES", "class_name": "GoldwakeTrades" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GoldwakeRace"] },
     { "tag": "v2", "new_sqlite_classes": ["GoldwakeArena"] },
-    { "tag": "v3", "new_sqlite_classes": ["GoldwakePasswords"] }
+    { "tag": "v3", "new_sqlite_classes": ["GoldwakePasswords"] },
+    { "tag": "v4", "new_sqlite_classes": ["GoldwakeTrades"] }
   ],
   "observability": { "enabled": false }
 }
