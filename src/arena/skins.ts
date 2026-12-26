@@ -83,14 +83,17 @@ export function heldSkin(equipped: Loadout | undefined, gun: string) {
 }
 export type Offer = { coins: number; items: Record<string, number> }
 export type SkinAction =
-  | { kind: 'open'; collection: Collection }
+  | { kind: 'buyCrate'; collection: Collection; quantity: 1 | 10 }
+  | { kind: 'open'; collection: Collection; quantity: 1 | 10 }
+  | { kind: 'sellCrate'; collection: Collection; quantity: number }
   | { kind: 'buy'; skin: string }
   | { kind: 'sell'; skin: string; quantity: number }
   | { kind: 'equip'; weapon: FinishWeapon; skin: string | null }
 export type Receipt = {
   id: string; kind: SkinAction['kind'] | 'trade'; give: Offer; receive: Offer; at: number
-  peer?: string; weapon?: FinishWeapon; skin?: string | null
+  peer?: string; weapon?: FinishWeapon; skin?: string | null; drops?: string[]
 }
 export type Locker = {
-  username: string; coins: number; owned: Record<string, number>; equipped: Loadout; last?: Receipt
+  username: string; coins: number; owned: Record<string, number>; crates: Record<Collection, number>
+  equipped: Loadout; last?: Receipt
 }

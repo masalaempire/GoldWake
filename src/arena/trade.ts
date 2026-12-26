@@ -1,8 +1,9 @@
 import type { Offer } from './skins.ts'
 
-// A trade is private to two lobby sockets. All terms, deadlines and confirmations
-// come back from the coordinator in the local player's perspective.
+// Invitations reach the recipient's lobby tabs. Only the sender and the
+// accepting tab can see or change terms and confirmations.
 export type TradeOrder =
+  | { t: 'sync' }
   | { t: 'invite'; username: string }
   | { t: 'accept' | 'cancel' | 'recover'; id: string }
   | { t: 'offer'; id: string; revision: number; offer: Offer }

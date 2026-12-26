@@ -18,6 +18,7 @@ type Seat = { member: Member; offer: Offer; confirmed: boolean }
 type Trade = {
   id: string
   seats: [Seat, Seat]
+  recipients: Set<Member>
   phase: 'invited' | 'active' | 'settling'
   revision: number
   expires: number
@@ -29,7 +30,7 @@ const send = (member: Member, message: TradeUpdate) => {
   if (member.socket.readyState === 1) member.socket.send(JSON.stringify(message))
 }
 const error = (member: Member, message: string) => send(member, { t: 'error', message })
-const busy = 'Finish the current trade first.'
+const otherTab = 'You have a trade in another tab. Continue or cancel it there.'
 const offline = 'That player is unavailable. They must be in the online FPS lobby.'
 
 export class TradeHall {
@@ -59,6 +60,10 @@ export class TradeHall {
     if (!restored) send(member, { t: 'ready', username })
     if (id) send(member, settling ? { t: 'unknown', id }
       : { t: 'cancelled', id, message: 'Trade interrupted. Please invite again.' })
+    // New upgrades have just been authenticated by GoldwakeTrades.fetch.
+    const trade = this.trades.get(key)
+    if (!restored && trade?.phase === 'invited' && trade.seats[1].member.key === key && this.live(trade))
+      this.invitation(trade, member)
   }
   close(socket: Socket) {
     const member = this.members.get(socket)
@@ -68,8 +73,11 @@ export class TradeHall {
     tabs.delete(member)
     if (!tabs.size) this.online.delete(member.key)
     const trade = this.trades.get(member.key)
-    if (trade && trade.seats.some(s => s.member === member) && trade.phase !== 'settling')
-      this.cancel(trade, 'Trade cancelled. A player left the lobby.')
+    if (!trade || trade.phase === 'settling') return
+    if (trade.phase === 'invited' && member.key === trade.seats[1].member.key) {
+      if (!trade.recipients.delete(member) || trade.recipients.size) return
+    } else if (!trade.seats.some(s => s.member === member)) return
+    this.cancel(trade, 'Trade cancelled. A player left the lobby.')
   }
   revoke(session: string) {
     for (const member of this.members.values()) if (member.session === session) {
@@ -82,7 +90,8 @@ export class TradeHall {
   }
   private finish(trade: Trade, result: TradeUpdate) {
     clearTimeout(trade.timer)
-    for (const { member } of trade.seats) {
+    const notify = new Set([...trade.recipients, ...trade.seats.map(s => s.member)])
+    for (const member of notify) {
       if (this.trades.get(member.key) === trade) this.trades.delete(member.key)
       if (!this.current(member)) continue
       this.remember(member)
@@ -101,8 +110,9 @@ export class TradeHall {
         this.cancel(trade, trade.phase === 'invited' ? 'Trade invitation expired.' : 'Trade timed out.')
     }, duration)
   }
-  private show({ id, revision, expires, seats }: Trade) {
+  private show({ id, revision, expires, seats }: Trade, only?: Member) {
     for (const [i, me] of seats.entries()) {
+      if (only && me.member !== only) continue
       const other = seats[1 - i]
       send(me.member, { t: 'state', id, peer: other.member.username, revision, expires,
         give: me.offer, receive: other.offer, confirmed: me.confirmed, peerConfirmed: other.confirmed })
@@ -118,8 +128,30 @@ export class TradeHall {
     const signedIn = await Promise.all(trade.seats.map(s => this.valid(s.member)))
     return signedIn.every(Boolean) && this.live(trade)
   }
+  private invitation(trade: Trade, member: Member) {
+    const incoming = member.key === trade.seats[1].member.key
+    if (incoming) trade.recipients.add(member)
+    this.remember(member, trade)
+    send(member, { t: 'invite', id: trade.id, peer: trade.seats[incoming ? 0 : 1].member.username,
+      incoming, expires: trade.expires })
+  }
+  private async sync(member: Member) {
+    if (!this.trades.has(member.key) || !await this.valid(member)) return
+    const trade = this.trades.get(member.key)
+    if (!trade) return
+    const ownsSeat = trade.seats.some(s => s.member === member)
+    if (trade.phase === 'settling') {
+      if (ownsSeat) return send(member, { t: 'settling', id: trade.id })
+      return error(member, 'Your trade is settling. Check your inventory shortly.')
+    }
+    if (!this.live(trade)) return
+    if (trade.phase === 'invited' && (ownsSeat || trade.seats[1].member.key === member.key))
+      return this.invitation(trade, member)
+    if (ownsSeat) return this.show(trade, member)
+    error(member, otherTab)
+  }
   private async invite(member: Member, username: string) {
-    if (this.trades.has(member.key)) return error(member, busy)
+    if (this.trades.has(member.key)) return this.sync(member)
     const key = readName(username).toLowerCase()
     if (key === member.key) return error(member, 'Invite another player.')
     // Share a short invitation budget across every tab, including reconnects.
@@ -127,42 +159,53 @@ export class TradeHall {
     if (attempts >= 5) return error(member, 'Too many invitations. Try again in 30 seconds.')
     if (!attempts) setTimeout(() => this.invites.delete(member.key), 30000)
     this.invites.set(member.key, attempts + 1)
-    const peer = Array.from(this.online.get(key) ?? []).at(-1)
-    if (!peer) return error(member, offline)
-    const [from, to] = await Promise.all([this.valid(member), this.valid(peer)])
-    // Reserve both names together *after* yielding to D1. Only these exact
-    // sockets can now change the terms, confirm, or cancel the invitation.
+    if (!this.online.has(key)) return error(member, offline)
+    // Check all recipient sessions in one indexed lookup. Lobby sockets can
+    // outlive a login, and the most recent socket may be a background tab.
+    const [from, sessions] = await Promise.all([this.valid(member), this.db.prepare(
+      `SELECT digest FROM sessions s JOIN accounts a ON a.id=s.account_id
+        WHERE a.username_key=? AND s.expires_at>?`).bind(key, Date.now()).all<{digest: string}>()])
     if (!from || !this.current(member)) return
-    if (!to || !this.current(peer)) return error(member, offline)
-    if (this.trades.has(member.key)) return error(member, busy)
+    const valid = new Set(sessions.results.map(s => s.digest))
+    const recipients = Array.from(this.online.get(key) ?? []).filter(m => valid.has(m.session) && this.current(m))
+    if (!recipients.length) return error(member, offline)
+    // Reserve both names together after yielding to D1.
+    if (this.trades.has(member.key)) return this.sync(member)
     if (this.trades.has(key)) return error(member, 'That player is already trading.')
-    const trade: Trade = { id: crypto.randomUUID(), seats: [seat(member), seat(peer)],
+    const trade: Trade = { id: crypto.randomUUID(), seats: [seat(member), seat(recipients[0])], recipients: new Set(),
       phase: 'invited', revision: 0, expires: 0, queue: Promise.resolve() }
     this.deadline(trade)
-    for (const { member: who } of trade.seats) {
-      this.trades.set(who.key, trade)
-      this.remember(who, trade)
-      send(who, { t: 'invite', id: trade.id, peer: who === peer ? member.username : peer.username,
-        incoming: who === peer, expires: trade.expires })
+    this.trades.set(member.key, trade)
+    this.trades.set(key, trade)
+    this.invitation(trade, member)
+    for (const recipient of recipients) this.invitation(trade, recipient)
+  }
+  private async accept(trade: Trade, member: Member) {
+    const [from, to] = await Promise.all([this.valid(trade.seats[0].member), this.valid(member)])
+    // A different tab may have won the race, declined, or left during D1.
+    if (!from || !to || trade.phase !== 'invited' || !trade.recipients.has(member) || !this.live(trade)) return
+    trade.seats[1].member = member
+    trade.phase = 'active'
+    for (const tab of trade.recipients) if (tab !== member && this.current(tab)) {
+      this.remember(tab)
+      send(tab, { t: 'cancelled', id: trade.id, message: 'Trade accepted in another tab.' })
     }
+    trade.recipients.clear()
+    this.deadline(trade)
+    this.show(trade)
   }
   private live(trade: Trade) {
     if (this.trades.get(trade.seats[0].member.key) !== trade || trade.phase === 'settling') return false
     if (trade.expires <= Date.now()) { this.cancel(trade, 'Trade timed out.'); return false }
-    if (trade.seats.every(s => this.current(s.member))) return true
+    const present = trade.phase === 'invited' ? Array.from(trade.recipients).some(m => this.current(m))
+      : this.current(trade.seats[1].member)
+    if (present && this.current(trade.seats[0].member)) return true
     this.cancel(trade, 'Trade cancelled. A player left the lobby.')
     return false
   }
   private async change(trade: Trade, me: Seat, message: TradeOrder) {
     if (!this.live(trade)) return
     const member = me.member
-    if (trade.phase === 'invited') {
-      if (message.t !== 'accept' || me !== trade.seats[1]) return error(member, 'Waiting for an invitation response.')
-      if (!await this.bothSignedIn(trade)) return
-      trade.phase = 'active'
-      this.deadline(trade)
-      return this.show(trade)
-    }
     if (message.t !== 'offer' && message.t !== 'confirm') return error(member, 'Unknown trade action.')
     if (message.revision !== trade.revision) {
       this.show(trade)
@@ -235,17 +278,24 @@ export class TradeHall {
     let m: TradeOrder
     try { m = JSON.parse(input) } catch { return error(member, 'Invalid trade message.') }
     try {
+      if (m?.t === 'sync') return await this.sync(member)
       if (m?.t === 'invite') return await this.invite(member, m.username)
       if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !/^[0-9a-f-]{36}$/.test(m.id))
         return error(member, 'Invalid trade message.')
       if (m.t === 'recover') return await this.recover(member, m.id)
       const trade = this.trades.get(member.key)
-      const side = trade?.seats.find(s => s.member === member)
+      const side = trade?.recipients.has(member) ? trade.seats[1] : trade?.seats.find(s => s.member === member)
       if (!trade || !side || trade.id !== m.id) return error(member, 'Trade is no longer active in this tab.')
       if (trade.phase === 'settling') return send(member, { t: 'settling', id: trade.id })
       if (m.t === 'cancel') {
         const declined = trade.phase === 'invited' && side === trade.seats[1]
+        if (declined && (!await this.valid(member) || trade.phase !== 'invited' ||
+            !trade.recipients.has(member) || !this.live(trade))) return
         return this.cancel(trade, declined ? 'Invitation declined.' : 'Trade cancelled.')
+      }
+      if (trade.phase === 'invited') {
+        if (m.t !== 'accept' || !trade.recipients.has(member)) return error(member, 'Waiting for an invitation response.')
+        return await this.accept(trade, member)
       }
       // Order edits and confirmations for this pair only. Cancellation,
       // timeouts and socket loss can still preempt a slow inventory read.

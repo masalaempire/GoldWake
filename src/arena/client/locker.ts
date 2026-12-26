@@ -3,7 +3,7 @@ import { GUN_GROUPS, WEAPONS } from '../catalog.ts'
 import { COLLECTIONS, CRATE_PRICE, RARITY, SKINS, TIERS, skinById,
   type Collection, type Locker, type Receipt, type Skin, type SkinAction } from '../skins.ts'
 import { $, gold, hide, text } from './ui.ts'
-import { getSkinThumbnail, lockerPreview } from './locker-preview.ts'
+import { getCrateThumbnail, getSkinThumbnail, lockerPreview } from './locker-preview.ts'
 
 type Options = {
   act: (action: SkinAction) => Promise<Receipt>
@@ -21,6 +21,7 @@ const tier = (skin: Skin) => RARITY[skin.tier]
 const price = (skin: Skin) => tier(skin).price
 const rarityOrder = (a: Skin, b: Skin) => TIERS.indexOf(b.tier) - TIERS.indexOf(a.tier)
 const option = (key: string, name: string) => '<option value="' + key + '">' + name + '</option>'
+const crateLabel = (key: Collection, n: number) => names[key] + (n === 1 ? ' crate' : ' crates')
 
 function build(nav: HTMLElement) {
   const dialog = document.createElement('dialog')
@@ -35,6 +36,11 @@ function build(nav: HTMLElement) {
     </div>
     <div class="lkBody">
       <section class="lkCatalog" aria-label="Browse finishes">
+        <div id="lkStacks" class="lkCases" role="group" aria-label="Unopened crates" hidden>
+          ${COLLECTIONS.map(key => `<button data-stack="${key}">
+            <img alt="" draggable="false"><span>${names[key]}<small></small></span>
+          </button>`).join('')}
+        </div>
         <div class="lkFilters" id="lkFilters">
           <select id="lkCollection" aria-label="Filter by collection">${option('', 'All collections') +
             COLLECTIONS.map(key => option(key, names[key])).join('')}</select>
@@ -51,7 +57,10 @@ function build(nav: HTMLElement) {
           const r = RARITY[key]
           return '<span style="--rarity:' + r.color + '">' + r.name + ' <b>' + r.chance + '%</b></span>'
         }).join('')}</div>
-        <div class="lkCaption"><h3 id="lkHeading"></h3><span id="lkCount"></span></div>
+        <div class="lkCaption">
+          <h3 id="lkHeading"></h3><span id="lkCount"></span>
+          <button id="lkDone" hidden>Back to inventory</button>
+        </div>
         <div id="lkList"></div>
       </section>
       <section class="lkDetail" aria-label="Preview">
@@ -69,6 +78,7 @@ function build(nav: HTMLElement) {
         </div>
         <div class="lkFooter">
           <p id="lkStatus" role="status"></p>
+          <progress id="lkProgress" aria-label="Crates opened" hidden></progress>
           <div id="lkActions"></div>
         </div>
       </section>
@@ -132,7 +142,7 @@ function confirmation() {
     <small id="lkConfirmType"></small><h2 id="lkConfirmTitle"></h2>
     <img alt="" id="lkConfirmImage">
     <div id="lkQuantity">
-      <label for="lkCopies">Copies</label><button id="lkMinus" aria-label="Sell one less">−</button>
+      <label for="lkCopies" id="lkUnit">Copies</label><button id="lkMinus" aria-label="Sell one less">−</button>
       <input type="number" id="lkCopies" inputmode="numeric" min="1" step="1" required>
       <button id="lkPlus" aria-label="Sell one more">+</button>
     </div>
@@ -148,24 +158,32 @@ function confirmation() {
   $('lkCancel').onclick = () => dialog.close()
   return {
     dialog,
-    show(skin: Skin, sale: boolean, owned: number, equipped: boolean, proceed: (action: SkinAction) => void) {
-      text('lkConfirmType', sale ? 'Sell back to the shop' : 'Buy a finish')
-      text('lkConfirmTitle', label(skin))
-      $<HTMLImageElement>('lkConfirmImage').src = getSkinThumbnail(skin)
+    show(item: Skin | Collection, kind: 'buy' | 'sell' | 'open' | 'auto', amount: number,
+      proceed: (n: number) => void, equipped = false) {
+      const crate = typeof item === 'string', sale = kind === 'sell', opening = kind === 'open' || kind === 'auto'
+      const cost = crate ? CRATE_PRICE : sale ? tier(item).resale : price(item)!
+      text('lkConfirmType', sale ? 'Sell back to the shop' : kind === 'auto' ? 'Auto open' :
+        opening ? 'Open crates' : crate ? 'Buy sealed crates' : 'Buy a finish')
+      text('lkConfirmTitle', crate ? (sale ? '' : gold(amount) + ' ') + crateLabel(item, amount) : label(item))
+      $<HTMLImageElement>('lkConfirmImage').src = crate ? getCrateThumbnail(item) : getSkinThumbnail(item)
       hide('lkQuantity', !sale)
-      copies.max = String(sale ? owned : 1)
+      text('lkUnit', crate ? 'Crates' : 'Copies')
+      copies.max = String(amount)
       copies.value = '1'
       function update() {
-        const n = copies.valueAsNumber
+        const n = sale ? copies.valueAsNumber : amount
         const valid = copies.validity.valid
         minus.disabled = !valid || n === 1
-        plus.disabled = !valid || n === owned
+        plus.disabled = !valid || n === amount
         confirm.disabled = !valid
-        text('lkConfirm', sale ? 'Confirm sale' : 'Confirm purchase')
-        $('lkTotal').innerHTML = valid ? (sale ? 'You receive' : 'You pay') +
-          coins(sale ? n * tier(skin).resale : price(skin)!) : ''
-        text('lkWarning', !valid ? 'Choose 1 to ' + gold(owned) + ' copies.' :
-          sale && equipped && n === owned ? 'This is your last equipped copy. Your weapon will return to its default finish.' : '')
+        text('lkConfirm', sale ? 'Confirm sale' : kind === 'auto' ? 'Start auto open' : opening ? 'Open 10' : 'Confirm purchase')
+        $('lkTotal').innerHTML = opening ? 'One random finish per crate' :
+          valid ? (sale ? 'You receive' : 'You pay') + coins(n * cost) : ''
+        text('lkWarning', !valid ? 'Choose a quantity from 1 to ' + gold(amount) + '.' :
+          sale && equipped && n === amount ? 'This is your last equipped copy. Your weapon will return to its default finish.' :
+          kind === 'auto' ? 'Opens your sealed crates one at a time. Stop anytime. No new crates will be bought.' :
+          opening ? 'All ten open together. Opened crates cannot be refunded.' :
+          crate && !sale ? 'Delivered sealed to Inventory. Sell back for ' + CRATE_PRICE + ' coins each or open later.' : '')
       }
       plus.onclick = () => { copies.stepUp(); update() }
       minus.onclick = () => { copies.stepDown(); update() }
@@ -173,7 +191,7 @@ function confirmation() {
       confirm.onclick = () => {
         if (!copies.checkValidity()) return
         dialog.close()
-        proceed(sale ? { kind: 'sell', skin: skin.id, quantity: copies.valueAsNumber } : { kind: 'buy', skin: skin.id })
+        proceed(sale ? copies.valueAsNumber : amount)
       }
       update()
       dialog.showModal()
@@ -184,16 +202,20 @@ function confirmation() {
 export function locker(options: Options) {
   const nav = $('lockerNav'), dialog = build(nav), confirm = confirmation()
   const list = $('lkList'), images = thumbnails(list), actions = $('lkActions')
+  const stacks = $('lkStacks'), progress = $<HTMLProgressElement>('lkProgress')
   const collection = $<HTMLSelectElement>('lkCollection'), weapon = $<HTMLSelectElement>('lkWeapon')
   const rarity = $<HTMLSelectElement>('lkTier')
   const tabs = dialog.querySelector<HTMLElement>('.lockerTabs')!
   const detail = dialog.querySelector<HTMLElement>('.lkDetail')!
   let preview: ReturnType<typeof lockerPreview> | undefined
   let username: string | undefined, state: Locker | undefined
-  let selected: Skin | undefined, prize: Skin | undefined, crate: Collection = 'breakwater', tab: Tab = 'shop'
+  let selected: Skin | Collection | undefined, crate: Collection = 'breakwater', tab: Tab = 'shop'
+  let results: { count: number; items: Record<string, number> } | undefined
+  let auto: { limit: number; timer?: number } | undefined
   let pending = false, revealing = false, generation = 0
   let notice = ''
   const copies = (s: Skin) => state?.owned[s.id] ?? 0
+  const sealed = (key: Collection) => state?.crates[key] ?? 0
   const equipped = (s: Skin) => state?.equipped[s.weapon] === s.id
 
   function balance() {
@@ -212,23 +234,43 @@ export function locker(options: Options) {
   }
 
   function showDetail() {
-    const skin = revealing ? undefined : prize ?? selected
-    const shownCase = tab === 'crates' && !prize
-    const set = skin?.collection ?? (collection.value as Collection || crate)
-    const qty = skin ? copies(skin) : 0
+    const item = selected, stack = typeof item === 'string', cases = tab === 'crates'
+    const skin = revealing || stack ? undefined : item
+    const set = skin?.collection ?? (cases || stack || revealing ? crate : collection.value as Collection || crate)
+    const qty = skin ? copies(skin) : 0, available = sealed(crate)
     detail.dataset.collection = set
     detail.style.setProperty('--rarity', skin ? tier(skin).color : 'var(--gold)')
     detail.classList.toggle('opening', revealing)
-    detail.classList.toggle('reward', !!prize && !revealing)
-    tabs.inert = $('lkFilters').parentElement!.inert = pending || revealing
+    detail.classList.toggle('reward', !!results && !revealing)
+    tabs.inert = (pending || revealing) && !auto
+    $('lkFilters').parentElement!.inert = pending || revealing || !!auto
     hide('lkControls', revealing)
     if (!revealing) preview!.show(skin ?? set)
-    $('lkTags').innerHTML = !skin && tab !== 'crates' ? icon('chest') + 'Weapon finishes' :
+    $('lkTags').innerHTML = !skin && !cases && !stack && !revealing ? icon('chest') + 'Weapon finishes' :
       mark(set) + names[set] + (skin ? '<span>' + tier(skin).name + '</span>' : '')
-    text('lkTitle', revealing ? 'Opening crate…' : skin ? skin.name : tab === 'inventory' ? 'Inventory' :
-      shownCase ? names[crate] + ' crate' : 'Weapon shop')
+    text('lkTitle', revealing ? (results?.count === 10 && !auto ? 'Opening 10 crates…' : 'Opening crate…') :
+      skin ? skin.name : cases || stack ? crateLabel(crate, 1) : tab === 'inventory' ? 'Inventory' : 'Weapon shop')
     text('lkSubtitle', revealing ? '' : skin ? weaponName(skin) + (qty ? ' · ' + gold(qty) + ' owned' : '') +
-      (equipped(skin) ? ' · Equipped' : '') : shownCase ? CRATE_PRICE + ' coins · One finish per crate' : '')
+      (equipped(skin) ? ' · Equipped' : '') : stack ? gold(available) + ' sealed · ' + CRATE_PRICE + ' coins back each' :
+      cases ? CRATE_PRICE + ' coins · One finish per crate' : '')
+    showActions(skin, qty, available)
+  }
+
+  function showActions(skin: Skin | undefined, qty: number, available: number) {
+    progress.hidden = !auto
+    if (auto) {
+      const opened = results?.count ?? 0
+      progress.max = auto.limit
+      progress.value = opened
+      text('lkStatus', 'Auto open · ' + gold(opened) + ' / ' + gold(auto.limit) + ' opened · ' + gold(available) + ' left')
+      // Keep the stop control focused and clickable throughout every request and reveal.
+      if (!actions.querySelector('[data-act=stop]')) {
+        actions.replaceChildren()
+        action('stop', 'Stop auto open', true)
+        actions.querySelector('button')!.focus({ preventScroll: true })
+      }
+      return
+    }
     let hint = ''
     actions.replaceChildren()
     if (pending) action('pending', 'Saving…', true, true)
@@ -239,27 +281,64 @@ export function locker(options: Options) {
     } else if (!state) {
       hint = 'Waiting for your inventory.'
       action('refresh', 'Refresh', true)
-    } else if (shownCase || (skin && tab === 'shop')) {
-      const amount = shownCase ? CRATE_PRICE : price(skin!)!
-      const canBuy = state.coins >= amount
-      if (shownCase && skin) action('case', 'View crate')
-      if (!shownCase && qty) action('owned', 'Inventory')
-      action(shownCase ? 'open' : 'buy', (shownCase ? 'Open crate' : 'Buy') + coins(amount), true, !canBuy)
-      if (!canBuy) hint = 'You need ' + gold(amount - state.coins) + ' more coins.'
-      else if (shownCase) hint = 'Drops are random and can repeat.'
+    } else if (tab === 'crates') {
+      if (skin) {
+        action('case', 'View crate', true)
+        hint = 'Possible drop from a ' + crateLabel(crate, 1) + '.'
+      } else {
+        action('buyCrate', 'Buy 1' + coins(CRATE_PRICE), true, state.coins < CRATE_PRICE)
+        action('buyTen', 'Buy 10' + coins(10 * CRATE_PRICE), false, state.coins < 10 * CRATE_PRICE)
+        hint = state.coins < CRATE_PRICE ? 'You need ' + gold(CRATE_PRICE - state.coins) + ' more coins.' :
+          'Delivered sealed. Open or resell in Inventory.'
+      }
+      if (available) action('stack', 'Owned ×' + gold(available))
+    } else if (typeof selected === 'string') {
+      if (available) {
+        action('open', 'Open 1', true)
+        action('openTen', 'Open 10', false, available < 10)
+        action('auto', 'Auto open')
+        action('sellCrate', 'Sell' + coins(CRATE_PRICE))
+        hint = 'Each crate gives one random finish.'
+      } else {
+        hint = 'No sealed ' + crateLabel(crate, 0) + ' left.'
+        action('case', 'Browse crates', true)
+      }
+    } else if (skin && tab === 'shop') {
+      const amount = price(skin)!
+      if (qty) action('owned', 'Inventory')
+      action('buy', 'Buy' + coins(amount), true, state.coins < amount)
+      if (state.coins < amount) hint = 'You need ' + gold(amount - state.coins) + ' more coins.'
     } else if (skin && qty) {
       const active = equipped(skin)
-      if (prize) action('owned', 'View inventory')
-      else action('sell', 'Sell ' + coins(tier(skin).resale))
+      if (results) {
+        if (available) action('stack', 'Crates ×' + gold(available))
+        action('owned', 'Inventory')
+        hint = results.count > 1 ? gold(results.count) + ' finishes added to your inventory.' :
+          qty > 1 ? 'Duplicate added to your inventory.' : 'Added to your inventory.'
+      } else {
+        action('sell', 'Sell ' + coins(tier(skin).resale))
+        if (!active && state.equipped[skin.weapon]) hint = 'Replaces ' + (skinById(state.equipped[skin.weapon])?.name ?? 'current finish') + '.'
+      }
       action('equip', active ? 'Use default' : 'Equip', true)
-      if (prize) hint = qty > 1 ? 'Duplicate added to your inventory.' : 'Added to your inventory.'
-      else if (!active && state.equipped[skin.weapon]) hint = 'Replaces ' + (skinById(state.equipped[skin.weapon])?.name ?? 'current finish') + '.'
+    } else if (results) {
+      hint = 'You no longer own this finish.'
+      action('owned', 'Inventory', true)
     } else {
       hint = weapon.value || rarity.value || collection.value ? 'Try a different filter.' : 'Get your first finish in the shop or open a crate.'
       action('crates', 'Crates')
       action('shop', 'Browse shop', true)
     }
     text('lkStatus', notice || hint)
+  }
+
+  function updateStacks() {
+    for (const button of stacks.querySelectorAll('button')) {
+      const key = button.dataset.stack as Collection
+      const img = button.querySelector('img')!
+      if (!img.src) img.src = getCrateThumbnail(key)
+      button.setAttribute('aria-pressed', String((revealing ? crate : selected) === key))
+      button.querySelector('small')!.textContent = gold(sealed(key)) + ' sealed'
+    }
   }
 
   function render(reset = false) {
@@ -269,29 +348,36 @@ export function locker(options: Options) {
       button.setAttribute('aria-pressed', String(button.dataset.locker === tab))
     for (const button of $('lkCases').querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.case === crate))
-    const all = SKINS.filter(s => cases ? s.collection === crate : inventory ? copies(s) > 0 : price(s) !== null)
+    stacks.hidden = !inventory || !COLLECTIONS.some(sealed) || !!results
+    if (!stacks.hidden) {
+      if (!selected && !collection.value && !weapon.value && !rarity.value)
+        selected = crate = COLLECTIONS.find(sealed)!
+      updateStacks()
+    }
+    const all = SKINS.filter(s => results ? results.items[s.id] : cases ? s.collection === crate : inventory ? copies(s) > 0 : price(s) !== null)
     if (inventory && !all.length) collection.value = weapon.value = rarity.value = ''
-    hide('lkFilters', cases || !all.length)
+    hide('lkFilters', cases || !!results || !all.length)
+    hide('lkDone', !results || !!auto)
     hide('lkCases', !cases)
     hide('lkOdds', !cases)
     dialog.dataset.tab = tab
-    const choices = all.filter(s => cases || ((!collection.value || collection.value === s.collection) &&
+    const choices = all.filter(s => cases || results || ((!collection.value || collection.value === s.collection) &&
       (!weapon.value || weapon.value === s.weapon) && (!rarity.value || rarity.value === s.tier))).sort(rarityOrder)
-    if (!choices.some(s => s === selected)) selected = cases ? undefined : choices[0]
-    if (prize && !copies(prize) && !revealing) prize = undefined
-    text('lkHeading', cases ? 'Possible drops' : inventory ? 'Your finishes' : 'Weapon shop')
-    text('lkCount', cases ? all.length + ' finishes' : choices.length + ' / ' + (inventory ? SKINS.length : all.length))
+    if (typeof selected !== 'string' && !choices.some(s => s === selected)) selected = cases ? undefined : choices[0]
+    text('lkHeading', results ? 'Crate results' : cases ? 'Possible drops' : inventory ? 'Your finishes' : 'Weapon shop')
+    text('lkCount', results ? gold(results.count) + (results.count === 1 ? ' drop' : ' drops') :
+      cases ? all.length + ' finishes' : choices.length + ' / ' + (inventory ? SKINS.length : all.length))
     images.clear()
     const focused = (document.activeElement as HTMLElement)?.dataset.skin
     const scroll = reset ? 0 : list.scrollTop
     list.innerHTML = choices.map(s => {
-      const r = tier(s), qty = copies(s)
+      const r = tier(s), qty = results?.items[s.id] ?? copies(s)
       const odds = cases ? r.chance / all.filter(x => x.tier === s.tier).length : 0
       const value = cases ? odds + '%' : inventory ? '×' + gold(qty) : coins(r.price!)
       const tag = equipped(s) ? '<span class="lkBadge" aria-label="Equipped" title="Equipped">' + icon('check') + '</span>' :
         qty && !inventory ? '<span class="lkBadge">×' + gold(qty) + '</span>' : ''
-      const info = cases ? odds + '% chance' : inventory ? gold(qty) + ' owned' : r.price + ' coins'
-      return `<button class="lkCard" data-skin="${s.id}" aria-pressed="${s === (prize ?? selected)}" style="--rarity:${r.color}"
+      const info = cases ? odds + '% chance' : results ? gold(qty) + ' received' : inventory ? gold(qty) + ' owned' : r.price + ' coins'
+      return `<button class="lkCard" data-skin="${s.id}" aria-pressed="${s === selected}" style="--rarity:${r.color}"
           aria-label="${label(s)}, ${r.name}, ${info}${equipped(s) ? ', equipped' : ''}">
           <span class="lkStats"><small>${r.name}</small><b>${value}</b></span>
           <img alt="" data-art="${s.id}" draggable="false">
@@ -313,22 +399,48 @@ export function locker(options: Options) {
     showDetail()
   }
 
-  function switchTo(next: Tab, skin?: Skin) {
+  function switchTo(next: Tab, item?: Skin | Collection) {
+    clearAuto()
     tab = next
-    prize = undefined
-    selected = skin
+    results = undefined
+    selected = item
+    if (typeof selected === 'string') crate = selected
     collection.value = weapon.value = rarity.value = notice = ''
     // The shop sells regular finishes. Crate exclusives can be inspected in Crates.
     for (const entry of rarity.options) entry.hidden = tab === 'shop' && ['legendary', 'knife'].includes(entry.value)
     weapon.querySelector<HTMLOptionElement>('option[value=knife]')!.hidden = tab === 'shop'
     render(true)
-    if (skin) list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if (item && typeof item !== 'string') list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function clearAuto() {
+    clearTimeout(auto?.timer)
+    auto = undefined
+  }
+  function stopAuto() {
+    if (!auto) return
+    clearAuto()
+    notice = pending ? 'Finishing the current crate…' : 'Auto open stopped.'
+    if (revealing) finishReveal()
+    else render()
   }
   function finishReveal() {
     revealing = false
+    if (auto && results) {
+      if (results.count >= auto.limit || !sealed(crate)) clearAuto()
+      else {
+        // One request at a time, capped at the initial stack. A purchase in
+        // another tab must never extend an ongoing run.
+        auto.timer = window.setTimeout(() => {
+          if (!auto) return
+          if (!dialog.open || document.hidden || !sealed(crate) || !dialog.contains(document.activeElement)) return stopAuto()
+          void apply({ kind: 'open', collection: crate, quantity: 1 })
+        }, 1100)
+      }
+    }
     render(true)
-    actions.querySelector('button.primary')?.scrollIntoView({ block: 'nearest' })
-    actions.querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true })
+    if (!auto && !document.hidden && !document.querySelector('#tradeDialog[open]'))
+      actions.querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true })
   }
 
   async function apply(op: SkinAction) {
@@ -337,47 +449,70 @@ export function locker(options: Options) {
     pending = true
     notice = ''
     showDetail()
+    let opened = false
     try {
       const receipt = await options.act(op)
       if (current !== generation || !dialog.open) return
       if (op.kind === 'open') {
-        selected = undefined
-        prize = skinById(Object.keys(receipt.receive.items)[0])
-        if (prize && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const drops = (receipt.drops ?? []).map(skinById).filter(s => !!s)
+        if (drops.length !== op.quantity) throw Error('Check your inventory for the results.')
+        results ??= { count: 0, items: {} }
+        results.count += drops.length
+        for (const { id } of drops) results.items[id] = (results.items[id] ?? 0) + 1
+        selected = drops.sort(rarityOrder)[0]
+        opened = true
+        if (!auto) notice = ''
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
           revealing = true
-          preview!.reveal(prize, finishReveal)
+          preview!.reveal(selected, finishReveal)
         }
+      } else if (op.kind === 'buyCrate') {
+        switchTo('inventory', op.collection)
+        notice = gold(op.quantity) + ' sealed ' + crateLabel(op.collection, op.quantity) + ' added.'
       } else if (op.kind === 'buy') {
         switchTo('inventory', skinById(op.skin))
         notice = 'Purchase complete.'
+      } else if (op.kind === 'sellCrate') {
+        notice = 'Refunded ' + gold(receipt.receive.coins) + ' coins.'
       } else if (op.kind === 'sell') {
         if (!state.owned[op.skin]) collection.value = weapon.value = rarity.value = ''
         notice = 'Sold for ' + gold(receipt.receive.coins) + ' coins.'
-      }
-      else notice = op.skin ? 'Equipped for your next match.' : 'Default finish restored.'
+      } else notice = op.skin ? 'Equipped for your next match.' : 'Default finish restored.'
     } catch (error) {
-      if (current === generation) notice = error instanceof Error ? error.message : 'Please try again.'
+      if (current !== generation) return
+      clearAuto()
+      notice = error instanceof Error ? error.message : 'Please try again.'
     } finally {
-      pending = false
-      if (dialog.open) {
-        if (revealing) { balance(); showDetail() }
+      if (current === generation && dialog.open) {
+        pending = false
+        if (revealing) {
+          balance()
+          if (!stacks.hidden) updateStacks()
+          showDetail()
+          actions.querySelector<HTMLButtonElement>('[data-act=skip]')?.focus()
+        } else if (opened) finishReveal()
         else render()
-        if (revealing) actions.querySelector<HTMLButtonElement>('[data-act=skip]')?.focus()
       }
     }
   }
 
-  function close() {
+  function cancelOpening() {
     generation++
+    clearAuto()
+    pending = revealing = false
+    preview?.clear()
+  }
+  function close() {
+    cancelOpening()
     confirm.dialog.close()
     dialog.close()
-    revealing = false
-    preview?.clear()
     images.clear()
   }
   function navigate(e: MouseEvent) {
     const next = (e.target as Element).closest('button')?.dataset.locker as Tab | 'trade' | undefined
-    if (!next || revealing) return
+    if (!next) return
+    if (auto) cancelOpening()
+    if (revealing || pending) return
     if (next === 'trade') {
       close()
       if (username) options.trade()
@@ -396,9 +531,15 @@ export function locker(options: Options) {
   $('lkClose').onclick = close
   dialog.oncancel = e => {
     e.preventDefault()
-    if (revealing) finishReveal()
+    if (auto) stopAuto()
+    else if (revealing) finishReveal()
     else close()
   }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopAuto() })
+  window.addEventListener('pagehide', stopAuto)
+  document.addEventListener('focusin', e => {
+    if (auto && e.target instanceof Element && !dialog.contains(e.target)) stopAuto()
+  })
   dialog.onclick = e => { if (e.target === dialog) close() }
   $('lkCases').onclick = e => {
     const key = (e.target as Element).closest('button')?.dataset.case as Collection | undefined
@@ -406,15 +547,27 @@ export function locker(options: Options) {
     crate = key
     switchTo('crates')
   }
-  $('lkFilters').onchange = () => { notice = ''; render(true) }
+  stacks.onclick = e => {
+    const key = (e.target as Element).closest('button')?.dataset.stack as Collection | undefined
+    if (key) switchTo('inventory', key)
+  }
+  $('lkDone').onclick = () => switchTo('inventory', sealed(crate) ? crate : selected)
+  $('lkFilters').onchange = () => {
+    if (typeof selected === 'string') selected = undefined
+    notice = ''
+    render(true)
+  }
   list.onclick = e => {
     const button = (e.target as Element).closest('button')
-    if (button?.hasAttribute('data-clear')) return switchTo(tab)
+    if (button?.hasAttribute('data-clear')) {
+      weapon.value = rarity.value = collection.value = ''
+      return render(true)
+    }
     const skin = skinById(button?.dataset.skin)
     if (!skin) return
     selected = skin
-    prize = undefined
     notice = ''
+    stacks.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
     for (const card of list.querySelectorAll('button')) card.tabIndex = card === button ? 0 : -1
     list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
     button!.setAttribute('aria-pressed', 'true')
@@ -439,18 +592,34 @@ export function locker(options: Options) {
   $('lkOut').onclick = () => preview?.scaleBy(1 / 1.2)
   actions.onclick = e => {
     const what = (e.target as Element).closest('button')?.dataset.act
-    const skin = prize ?? selected
+    if (what === 'stop') return stopAuto()
     if (what === 'skip') return finishReveal()
-    if (what === 'signIn') { close(); options.signIn() }
-    if (what === 'refresh') options.refresh()
-    if (what === 'shop' || what === 'crates') switchTo(what)
-    if (what === 'case') switchTo('crates')
-    if (what === 'open') void apply({ kind: 'open', collection: crate })
+    if (pending || revealing || auto) return
+    if (what === 'signIn') { close(); return options.signIn() }
+    if (what === 'refresh') return options.refresh()
+    if (what === 'shop' || what === 'crates') return switchTo(what)
+    if (what === 'case') return switchTo('crates')
+    if (what === 'stack') return switchTo('inventory', crate)
+    if (what === 'buyCrate' || what === 'buyTen') {
+      const quantity = what === 'buyTen' ? 10 : 1
+      return confirm.show(crate, 'buy', quantity, () => void apply({ kind: 'buyCrate', collection: crate, quantity }))
+    }
+    if (what === 'sellCrate') return confirm.show(crate, 'sell', sealed(crate),
+      quantity => void apply({ kind: 'sellCrate', collection: crate, quantity }))
+    if (what === 'open') return void apply({ kind: 'open', collection: crate, quantity: 1 })
+    if (what === 'openTen') return confirm.show(crate, 'open', 10,
+      () => void apply({ kind: 'open', collection: crate, quantity: 10 }))
+    if (what === 'auto') return confirm.show(crate, 'auto', sealed(crate), limit => {
+      auto = { limit }
+      void apply({ kind: 'open', collection: crate, quantity: 1 })
+    })
+    const skin = typeof selected === 'string' ? undefined : selected
     if (!skin) return
     if (what === 'owned') switchTo('inventory', skin)
     if (what === 'equip') void apply({ kind: 'equip', weapon: skin.weapon, skin: equipped(skin) ? null : skin.id })
-    if (what === 'buy' || what === 'sell')
-      confirm.show(skin, what === 'sell', copies(skin), equipped(skin), op => void apply(op))
+    if (what === 'buy') confirm.show(skin, 'buy', 1, () => void apply({ kind: 'buy', skin: skin.id }))
+    if (what === 'sell') confirm.show(skin, 'sell', copies(skin),
+      quantity => void apply({ kind: 'sell', skin: skin.id, quantity }), equipped(skin))
   }
   return {
     close,

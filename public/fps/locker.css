@@ -86,11 +86,16 @@
 }
 .lkCases {grid-template-columns:1fr 1fr}
 .lkCases button {display:flex;align-items:center;justify-content:center;gap:.55em;font:700 18px/1 Cond,Arial,sans-serif;letter-spacing:.03em}
-.lkCases [data-case=breakwater] {--accent:var(--tide)}
-.lkCases [data-case=foundry] {--accent:var(--ember)}
+.lkCases :is([data-case=breakwater],[data-stack=breakwater]) {--accent:var(--tide)}
+.lkCases :is([data-case=foundry],[data-stack=foundry]) {--accent:var(--ember)}
 .lkCases button[aria-pressed=true] {
   border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,#082332);color:var(--accent)
 }
+#lkStacks {margin-bottom:14px}
+#lkStacks button {height:80px;gap:0;text-align:left;padding:4px 6px}
+#lkStacks img {width:50%;min-width:0;max-width:148px;object-fit:contain;filter:drop-shadow(0 4px 3px #01121b80)}
+#lkStacks span {flex:1;min-width:5.4em}
+#lkStacks small {display:block;color:var(--soft);font:600 14px/1.4 Barlow,Arial,sans-serif;letter-spacing:0;text-transform:none}
 #lkOdds {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4em 1.35em;margin-top:1em}
 #lkOdds span {display:flex;align-items:center;justify-content:space-between;color:var(--rarity);font-size:.875em}
 #lkOdds b {font-size:1.12em}
@@ -98,6 +103,7 @@
 .lkCaption h3 {font-size:1.19em;letter-spacing:.09em}
 .lkCaption span {color:var(--soft);font-size:.94em}
 .lkCaption:after {content:"";height:1px;flex:1;background:var(--rule);align-self:center}
+#lkDone {order:1;font-weight:600;color:var(--tide);padding:5px 0}
 #lkList {
   flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
   scrollbar-color:#4e757d transparent;scrollbar-width:thin;
@@ -183,6 +189,10 @@
 @media(prefers-reduced-motion:reduce) {.lkDetail.opening #lkStage:before {animation:none}}
 .lkFooter {grid-row:4;min-width:0}
 #lkStatus {color:var(--soft);text-align:center;font-size:15px;margin:1.1em 0 .8em;min-height:1.35em}
+#lkProgress {display:block;appearance:none;width:100%;height:5px;border:0;margin-bottom:12px;background:#04192599}
+#lkProgress::-webkit-progress-bar {background:transparent}
+#lkProgress::-webkit-progress-value {background:var(--gold)}
+#lkProgress::-moz-progress-bar {background:var(--gold)}
 #lkActions,.lkConfirmButtons {display:flex;align-items:stretch;gap:10px}
 #lkActions button,.lkConfirmButtons button {
   display:flex;justify-content:center;align-items:center;gap:.45em;flex:1;padding:12px 9px;
@@ -194,6 +204,10 @@
 #lkActions .primary .lkCoins {color:#1e2b32;padding-left:.55em;border-left:1px solid #1e2b3259}
 #lkActions button.primary:focus-visible,#lockerConfirm button.primary:focus-visible {outline:3px solid #194064;outline-offset:-5px}
 #lkActions button:disabled {opacity:.65}
+#lkActions:has([data-act=openTen]) {display:grid;grid-template-columns:1fr 1fr}
+#lkActions [data-act=openTen]:enabled {color:var(--gold);border-color:var(--gold)}
+#lkActions [data-act=stack] {overflow-wrap:anywhere}
+#lkActions [data-act=buyTen] {flex:1;white-space:nowrap}
 
 /* Sale and direct purchase review */
 #lockerConfirm {width:min(440px,92vw);max-height:93dvh;overflow-y:auto;overscroll-behavior:contain;padding:22px 26px;background:linear-gradient(140deg,#103849,#071d2b)}
@@ -211,6 +225,7 @@
 .lkConfirmButtons {margin-top:8px}
 .lkConfirmButtons .primary {font-size:18px}
 @media(max-width:1020px) {
+  #lkStacks button {height:67px;font-size:17px}
   #lkList {grid-template-columns:repeat(2,minmax(0,1fr))}
   .lkBody {grid-template-columns:48% minmax(0,1fr)}
   .lkHead {gap:14px}
@@ -227,6 +242,10 @@
   #lkBalance {font-size:18px}
   #lkClose {width:33px;height:33px}
   .lkFilters,.lkCases {gap:5px}
+  #lkStacks {margin-bottom:9px}
+  #lkStacks button {height:58px;font-size:16px}
+  #lkStacks small {font-size:13px}
+  #lkDone {font-size:14px}
   .lkFilters select {font-size:13px;height:35px}
   #lkOdds {gap:5px 10px;margin-top:10px}
   #lkOdds span {font-size:12px}
@@ -244,8 +263,10 @@
   #lkStatus {font-size:13px;margin:.75em 0}
   #lkActions button {font-size:18px;padding-block:10px}
   #lkActions button:not(.primary) {font-size:16px}
+  #lkActions:has(button:nth-child(3)) {gap:6px}
+  #lkActions:has(button:nth-child(3)) button {font-size:16px;padding-inline:4px;letter-spacing:.02em}
 }
-@media(max-width:705px) and (min-height:505px), (max-width:559px) {
+@media(max-width:705px) and (min-height:580px), (max-width:559px) {
   #lockerDialog {--pad:12px}
   .lkHead {padding-inline:8px;gap:6px}
   .lkHead .lockerTabs {flex:auto;min-width:0}
@@ -253,6 +274,7 @@
   .lkHead .lockerTabs svg {display:none}
   .lkBody {display:flex;flex-direction:column}
   .lkDetail {order:-1;flex:none;height:clamp(208px,40dvh,400px);padding:12px var(--pad);border-bottom:1px solid var(--rule)}
+  .lkDetail:has([data-act=openTen]) {height:clamp(250px,45dvh,410px)}
   .lkCatalog {flex:1;border-right:0}
   .lkDetailTitle {padding-right:84px}
   #lkTitle {font-size:clamp(24px,6.8vw,34px);margin:4px 0 0}
@@ -298,11 +320,15 @@
   #lkTags {font-size:12px}
   .lkCases button {font-size:15px;height:34px}
   .lkCaption {margin:8px 0 4px}
+  .lkCaption:has(#lkDone:not([hidden])) {gap:5px}
+  #lkDone {font-size:13px}
+  #lkStacks button {font-size:14px}
+  #lkActions:has(button:nth-child(3)) button {font-size:14px}
   #lkOdds {gap:4px 8px}
   #lkOdds span {font-size:11px}
   .lkFilters select {padding:0 2px;font-size:12px}
 }
-@media(max-height:505px) and (min-width:560px) {
+@media(max-height:579px) and (min-width:560px) {
   #lockerDialog {--pad:10px}
   .lkHead {height:40px}
   .lkDetail {padding:12px 17px}
@@ -312,9 +338,18 @@
   #lkControls button {width:29px;height:29px}
   #lkControls {min-height:30px}
   .lkCases button {height:33px;font-size:16px}
+  #lkStacks button {height:48px;font-size:14px}
+  #lkStacks small {font-size:12px}
+  #lkActions:has([data-act=openTen]) button {padding-block:7px}
   .lkFilters select {font-size:12px;padding-inline:2px}
   #lkOdds span {font-size:11px}
   #lkOdds {margin-top:6px;gap:3px 8px}
   .lkCaption {margin:8px 0 4px}
   .lkCaption h3 {font-size:15px}
+}
+@media(max-height:374px) and (min-width:560px) {
+  .lkDetail:has([data-act=openTen]) #lkControls {
+    position:absolute;right:var(--pad);top:50%;transform:translateY(-72%);z-index:2;display:grid;gap:2px
+  }
+  .lkDetail:has([data-act=openTen]) #lkControls span {display:none}
 }

@@ -406,6 +406,15 @@ const studios = new WeakMap<T.WebGLRenderer, ReturnType<typeof studio>>()
 const pictures = new Map<string, string>()
 export function illustration(renderer: T.WebGLRenderer, id: Item, skin?: string) {
   const key = finish(id, skin)?.id ?? id
+  return thumbnail(renderer, key, () => {
+    const m = model(id, skin)
+    if (id === 'vest' || id === 'helmet' || id === 'smoke' || id === 'bomb') m.rotation.y = -.54
+    else if (id === 'knife') m.rotation.z = -1.21
+    else m.rotation.set(.1, Math.PI / 2 + .13, .025)
+    return m
+  })
+}
+export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => T.Object3D) {
   const ready = pictures.get(key)
   if (ready) return ready
   // Render targets belong to a single GL context. Only the final PNG can
@@ -414,10 +423,7 @@ export function illustration(renderer: T.WebGLRenderer, id: Item, skin?: string)
   if (!set) studios.set(renderer, set = studio())
   const { scene, camera, target, ctx, image, pixels } = set
   const { width: w, height: h } = target
-  const m = model(id, skin)
-  if (id === 'vest' || id === 'helmet' || id === 'smoke' || id === 'bomb') m.rotation.y = -.54
-  else if (id === 'knife') m.rotation.z = -1.21
-  else m.rotation.set(.1, Math.PI / 2 + .13, .025)
+  const m = create()
   const bounds = new T.Box3().setFromObject(m), dims = bounds.getSize(new T.Vector3())
   m.position.sub(bounds.getCenter(new T.Vector3()))
   camera.position.set(0, .36, 3)

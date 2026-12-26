@@ -116,8 +116,10 @@ Your profile has **Change password** and **Sign out** controls. Changing your pa
 The online FPS lobby has four collection controls beside your account. Guests can preview the artwork. Sign in to buy, equip, sell or trade. The **Armory** still uses match gold for weapons and gear.
 
 - **Shop** sells specific gun finishes from Common through Epic. Drag the model to rotate it. Pinch, scroll or use the zoom buttons to see the details.
-- **Crates** shows the 17 possible finishes in each collection. Choose Breakwater or Foundry and check the odds before spending **20 account coins**. Each opening awards one copy. Skipping the animation or reloading leaves the reward in your inventory.
-- **Inventory** filters your copies by weapon, collection and rarity. Equip one finish per weapon or choose **Use default**. Selling a copy returns the listed number of coins. Check the quantity and total before confirming.
+- In **Crates**, choose Breakwater or Foundry and check the odds for all 17 finishes. **Buy 1** costs **20 account coins** and **Buy 10** costs **200**. The crates stay sealed in **Inventory** until you decide what to do with them.
+- Select a sealed stack in **Inventory**. **Sell** lets you choose how many to return for a full **20 coins each**. **Open 1** or **Open 10** uses crates from that stack with no additional charge. Ten openings happen together. The results show the number of copies of each finish.
+- **Auto open** opens one sealed crate at a time from the selected stack. It never buys more. Use **Stop auto open**, close the locker or switch tabs to stop after the current crate. Skipping a reveal or reloading keeps any rewards already awarded.
+- Filter your finishes in **Inventory** by weapon, collection and rarity. Equip one finish per weapon or choose **Use default**. Selling a finish returns the amount in the table. Check the quantity and total before confirming.
 
 | Rarity | Chance per crate | Shop coins | Resale per copy |
 | --- | ---: | ---: | ---: |
@@ -134,7 +136,7 @@ Your selection takes effect on a fresh online join. Teammates, opponents and spe
 
 ### Live trading
 
-1. Both players sign in and stay in the online FPS lobby. Open **Trade**, enter the other player's username and choose **Invite**. The invitation lasts 30 seconds. Players can have different match regions selected.
+1. Both players sign in and stay in the online FPS lobby. Open **Trade**, enter the other player's username and choose **Invite**. The invitation lasts 30 seconds and appears in all the recipient's signed-in lobby tabs. Open **Trade** to see a pending invitation again. The first tab to accept continues the trade. Players can have different match regions selected.
 2. After the other player accepts, select skins from your inventory. Select a skin again to add another copy, or use **−** to remove one. Enter an amount and choose **Set** to offer coins. Each player offers something and at least one side includes a skin. You can pay entirely in coins for a skin.
 3. Check **You give** and **You receive**, then choose **Review trade** and **Confirm trade**. Both people must confirm the same offer. An edit clears both confirmations. Only the offered items and amounts are shared.
 

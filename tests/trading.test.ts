@@ -32,14 +32,13 @@ function game(t: TestContext) {
   t.after(() => sql.close())
   const hall = new TradeHall(db)
   const issue = (user: Tab, message: TradeOrder) => hall.message(user, JSON.stringify(message))
-  function join(username: string) {
+  function join(username: string, session = username + '-private') {
     const tab = new Tab()
-    const session = username + '-private'
     sql.prepare("INSERT OR IGNORE INTO accounts(id, username, username_key, password_hash, created_at, coins) VALUES (?,?,?,'test',1,700)")
       .run(username, username, username.toLowerCase())
     sql.prepare('INSERT OR IGNORE INTO sessions(digest, account_id, expires_at) VALUES (?,?,999999)').run(session, username)
     hall.open(tab, { username, session })
-    assert.deepEqual(tab.last, { t: 'ready', username })
+    assert.deepEqual(tab.messages[0], { t: 'ready', username })
     return tab
   }
   const a = join('Blackfin'), b = join('Ada')
@@ -66,10 +65,11 @@ function game(t: TestContext) {
   return { a, b, hall, db, sql, join, issue, invite, start, offer, confirm, locker, receipts }
 }
 
-test('an invitation reserves each account across tabs, but only the invited socket can accept it', async t => {
+test('an outgoing invitation stays with its sender tab and outsiders cannot control it', async t => {
   const { a, b, hall, join, issue, invite } = game(t)
   const second = join('Blackfin'), c = join('Anchor')
   const id = await invite()
+  assert.deepEqual(second.messages, [{ t: 'ready', username: 'Blackfin' }])
   await issue(second, { t: 'cancel', id })
   await issue(c, { t: 'accept', id })
   await issue(a, { t: 'accept', id })
@@ -85,11 +85,141 @@ test('an invitation reserves each account across tabs, but only the invited sock
   assert.equal(b.last.t, 'invite')
 })
 
+test('incoming invitations reach older and newer tabs and reopen with the same ID and deadline', async t => {
+  const { a, b, join, issue, invite } = game(t)
+  const hidden = join('Ada')
+  const id = await invite()
+  const incoming = b.last
+  assert.deepEqual(hidden.last, incoming)
+  t.mock.timers.tick(5000)
+  const late = join('Ada', 'Ada-second-session')
+  assert.deepEqual(late.messages, [{ t: 'ready', username: 'Ada' }, incoming])
+  // Both opening Trade and inviting back should reveal the pending request.
+  for (const request of [{ t: 'sync' }, { t: 'invite', username: 'Blackfin' }] as const) {
+    const count = b.messages.length
+    await issue(b, request)
+    assert.deepEqual(b.messages.slice(count), [incoming])
+  }
+  await issue(late, { t: 'cancel', id })
+  for (const tab of [a, b, hidden, late])
+    assert.deepEqual(tab.last, { t: 'cancelled', id, message: 'Invitation declined.' })
+})
+
+test('the first recipient tab to accept owns the trade while stale siblings cannot cancel it', async t => {
+  const { a, b, hall, join, invite, issue, offer, confirm, receipts } = game(t)
+  const sibling = join('Ada')
+  const id = await invite()
+  await Promise.all([b, sibling].map(tab => issue(tab, { t: 'accept', id })))
+  const recipients = [b, sibling]
+  const winners = recipients.filter(tab => tab.messages.some(m => m.t === 'state'))
+  assert.equal(winners.length, 1)
+  const winner = winners[0], other = recipients.find(tab => tab !== winner)!
+  assert.equal(winner.state.id, id)
+  assert.equal(a.messages.filter(m => m.t === 'state').length, 1)
+  assert.deepEqual(other.messages.find(m => m.t === 'cancelled'), {
+    t: 'cancelled', id, message: 'Trade accepted in another tab.',
+  })
+  await issue(other, { t: 'sync' })
+  assert.match(JSON.stringify(other.last), /another tab/i)
+  for (const action of ['accept', 'cancel'] as const) {
+    await issue(other, { t: action, id })
+    const reply = other.last
+    assert.ok(reply.t === 'error' && /no longer active in this tab/i.test(reply.message))
+  }
+  await offer(a, blade)
+  assert.equal(other.messages.some(m => m.t === 'state'), false)
+  hall.close(other)
+  await offer(winner, pay)
+  await confirm(a)
+  await confirm(winner)
+  assert.deepEqual(a.last, { t: 'done', id })
+  assert.equal(receipts(), 2)
+})
+
+test('a pending invitation survives closing one recipient tab but ends when the last one leaves', async t => {
+  const { a, b, hall, join, invite, issue, receipts } = game(t)
+  const extra = join('Ada')
+  const id = await invite()
+  hall.close(extra)
+  const replacement = join('Ada')
+  assert.deepEqual(replacement.last, b.last)
+  hall.close(b)
+  await issue(replacement, { t: 'sync' })
+  assert.equal(replacement.last.t, 'invite')
+  assert.equal(a.last.t, 'invite')
+  hall.close(replacement)
+  assert.equal(a.messages.at(-1)?.t, 'cancelled')
+  const back = join('Ada')
+  assert.equal(back.messages.length, 1)
+  await issue(a, { t: 'invite', username: 'Ada' })
+  const fresh = back.last
+  assert.ok(fresh.t === 'invite' && fresh.id !== id)
+  await issue(back, { t: 'accept', id })
+  assert.equal(back.messages.at(-1)?.t, 'error')
+  await issue(back, { t: 'accept', id: fresh.id })
+  assert.equal(a.state.id, fresh.id)
+  assert.equal(receipts(), 0)
+})
+
+test('sender disconnect clears pending invitations on every recipient tab', async t => {
+  const { a, b, hall, join, invite } = game(t)
+  const id = await invite()
+  const late = join('Ada')
+  hall.close(a)
+  for (const tab of [b, late]) {
+    const msg = tab.last
+    assert.ok(msg.t === 'cancelled' && msg.id === id)
+  }
+})
+
+test('a closing recipient socket cannot block a live sibling before its close event arrives', async t => {
+  const { a, b, hall, join, invite, issue, offer } = game(t)
+  const live = join('Ada')
+  const id = await invite()
+  b.readyState = 2
+  await issue(live, { t: 'accept', id })
+  hall.close(b)
+  assert.equal(live.state.id, id)
+  await offer(a, blade)
+  assert.deepEqual(live.state.receive, blade)
+})
+
+test('an expired background tab never sees a new invitation for its signed-in sibling', async t => {
+  const { b, sql, join, invite, issue } = game(t)
+  const expired = join('Ada', 'old-session')
+  sql.prepare('UPDATE sessions SET expires_at=0 WHERE digest=?').run(expired.attachment.session)
+  const id = await invite()
+  await issue(expired, { t: 'sync' })
+  assert.equal(expired.messages.some(m => m.t === 'invite'), false)
+  await issue(b, { t: 'accept', id })
+  assert.equal(b.state.id, id)
+})
+
+for (const action of ['accept', 'cancel'] as const) {
+  test('a stale session cannot ' + action + ' an invitation for a signed-in sibling', async t => {
+    const { a, b, sql, join, invite, issue } = game(t)
+    const expired = join('Ada', 'old-session')
+    const id = await invite()
+    assert.deepEqual(expired.last, b.last)
+    sql.prepare('DELETE FROM sessions WHERE digest=?').run(expired.attachment.session)
+    await issue(expired, { t: action, id })
+    await issue(b, { t: 'accept', id })
+    assert.equal(a.state.id, id)
+    assert.equal(b.state.id, id)
+    assert.equal(expired.messages.some(m => m.t === 'state'), false)
+  })
+}
+
 test('timers release seats and invitations are rate limited across reconnects', async t => {
   const { a, b, join, issue, invite, start, receipts } = game(t)
   await invite()
-  t.mock.timers.tick(30000)
+  t.mock.timers.tick(29000)
+  const late = join('Ada')
+  await issue(late, { t: 'sync' })
+  t.mock.timers.tick(1000)
   assert.equal(a.last.t, 'cancelled')
+  assert.deepEqual(b.last, a.last)
+  assert.deepEqual(late.last, a.last)
   await start()
   t.mock.timers.tick(120000)
   assert.equal(b.last.t, 'cancelled')

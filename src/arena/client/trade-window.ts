@@ -303,7 +303,10 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
       refresh()
     }
     busy = false
-    if (dialog.open) render()
+    if (dialog.open) {
+      render()
+      if (connected && !state && !invite) link.send({ t: 'sync' })
+    }
   }
   link.onMessage = m => {
     busy = false
@@ -351,7 +354,10 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
       present()
       render()
       refresh()
-      if (!state && !invite) name.focus()
+      if (!state && !invite) {
+        name.focus()
+        link.send({ t: 'sync' })
+      }
     },
     sync(user?: string, locker?: Locker) {
       if (user !== username) {

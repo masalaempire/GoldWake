@@ -45,7 +45,8 @@ export function collection(account: Account, showLoadout: (equipped?: Loadout) =
       if (!saving && sessionStorage.getItem(key) === data.last.id) {
         sessionStorage.removeItem(key)
         const prize = skinById(Object.keys(data.last.receive.items)[0])
-        toast(prize ? 'In your inventory · ' + prize.name : 'Inventory updated.')
+        toast(data.last.drops?.length === 10 ? '10 finishes added to your inventory.' :
+          prize ? 'In your inventory · ' + prize.name : 'Inventory updated.')
       }
     }
     active = data
@@ -75,8 +76,7 @@ export function collection(account: Account, showLoadout: (equipped?: Loadout) =
     saving = true
     try {
       sessionStorage.setItem(key, id)
-      // Reuse the identical intent after an ambiguous network failure. A
-      // second opening is only possible from a new explicit player action.
+      // A retry must never consume a second crate, including during Auto open.
       for (let attempt = 0; ; attempt++) {
         let reply: Reply
         try { reply = await request(body) }
@@ -116,7 +116,7 @@ export function collection(account: Account, showLoadout: (equipped?: Loadout) =
       read++
       saving = refreshAfterSave = false
       username = name
-      if (rotated) trades.sync(undefined)
+      if (rotated) { menu.close(); trades.sync(undefined) }
       display()
     }
     if (username) void refresh()

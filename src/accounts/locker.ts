@@ -9,6 +9,9 @@ const signedOut = () => new AccountError(401, 'Account changed. Sign in again.')
 const invalid = () => new AccountError(400, 'Invalid item, quantity or price.')
 const changed = () => new AccountError(409, 'This request has already been used with different terms.')
 const empty = (): Offer => ({ coins: 0, items: {} })
+// Sealed stacks share the receipt trigger with finishes, but cannot resolve
+// through skinById, so they can never be equipped, traded or sold as skins.
+const crateId = (collection: Collection) => 'crate:' + collection
 const whole = (n: unknown, min: number): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= MAX_TOTAL
 
@@ -43,10 +46,17 @@ export function readOffer(input: unknown): Offer {
   return { coins, items: valid }
 }
 
-function action(body: Record<string, unknown>): SkinAction {
+type LegacyOpen = { kind: 'open'; collection: Collection; quantity?: undefined }
+function action(body: Record<string, unknown>): SkinAction | LegacyOpen {
   const { kind, collection, weapon, skin, quantity } = body
-  if (kind === 'open' && COLLECTIONS.some(c => c === collection))
-    return { kind, collection: collection as Collection }
+  const set = COLLECTIONS.find(c => c === collection)
+  if (set) {
+    if ((kind === 'buyCrate' || kind === 'open') && (quantity === 1 || quantity === 10))
+      return { kind, collection: set, quantity }
+    if (kind === 'sellCrate' && whole(quantity, 1) && quantity * CRATE_PRICE <= MAX_TOTAL)
+      return { kind, collection: set, quantity }
+    if (kind === 'open' && quantity === undefined) return { kind, collection: set }
+  }
   const finish = skinById(skin)
   if (kind === 'buy' && finish && RARITY[finish.tier].price !== null)
     return { kind, skin: finish.id }
@@ -61,9 +71,18 @@ function prepareReceipt(id: string, op: SkinAction): Receipt {
   const give = empty(), receive = empty()
   const result: Receipt = { id, kind: op.kind, at: Date.now(), give, receive }
   switch (op.kind) {
+    case 'buyCrate':
+      give.coins = CRATE_PRICE * op.quantity
+      receive.items[crateId(op.collection)] = op.quantity
+      break
+    case 'sellCrate':
+      give.items[crateId(op.collection)] = op.quantity
+      receive.coins = CRATE_PRICE * op.quantity
+      break
     case 'open':
-      give.coins = CRATE_PRICE
-      receive.items[rollCrate(op.collection).id] = 1
+      give.items[crateId(op.collection)] = op.quantity
+      result.drops = Array.from({ length: op.quantity }, () => rollCrate(op.collection).id)
+      for (const drop of result.drops) receive.items[drop] = (receive.items[drop] ?? 0) + 1
       break
     case 'buy':
       give.coins = RARITY[skinById(op.skin)!.tier].price!
@@ -88,7 +107,14 @@ export async function readLocker(db: D1Database, session: string): Promise<Locke
     FROM sessions s JOIN accounts a ON s.account_id=a.id WHERE s.digest=? AND s.expires_at>?`)
     .bind(session, Date.now()).first<{ username: string; coins: number; owned: string; equipped: string; last: string | null }>()
   if (!row) throw signedOut()
-  return { username: row.username, coins: row.coins, owned: JSON.parse(row.owned), equipped: JSON.parse(row.equipped),
+  const owned: Locker['owned'] = JSON.parse(row.owned)
+  const crates = {} as Locker['crates']
+  for (const collection of COLLECTIONS) {
+    const id = crateId(collection)
+    crates[collection] = owned[id] ?? 0
+    delete owned[id]
+  }
+  return { username: row.username, coins: row.coins, owned, crates, equipped: JSON.parse(row.equipped),
     ...(row.last && { last: JSON.parse(row.last) }) }
 }
 
@@ -119,11 +145,12 @@ function insert(db: D1Database, session: string, username: string, request: stri
       WHERE s.digest=? AND s.expires_at>? AND a.username=?), ?, ?, ?, ?)`)
     .bind(session, Date.now(), username, result.id, request, JSON.stringify(result), settlement)
 }
-function failure(error: unknown): never {
+function failure(error: unknown, kind?: SkinAction['kind']): never {
   const message = error instanceof Error ? error.message : ''
   if (message.includes('NOT NULL constraint failed: skin_receipts.account_id')) throw signedOut()
   if (message.includes('insufficient coins')) throw new AccountError(409, 'Not enough account coins.')
-  if (message.includes('missing skin')) throw new AccountError(409, 'A skin is no longer available in that quantity.')
+  if (message.includes('missing skin')) throw new AccountError(409, kind === 'open' || kind === 'sellCrate'
+    ? 'Not enough unopened crates in this collection.' : 'A skin is no longer available in that quantity.')
   if (message.includes('wallet full')) throw new AccountError(409, 'This would exceed the account coin limit.')
   throw error
 }
@@ -139,6 +166,10 @@ export async function changeLocker(db: D1Database, session: string, body: Record
   }
   const old = await receipt(db, session, id)
   if (old) return prior(old)
+  // A stale tab may recover its original paid opening, but cannot start one
+  // under the old terms or accidentally consume a newly purchased crate.
+  if (op.kind === 'open' && op.quantity === undefined)
+    throw new AccountError(409, 'Refresh the game to use your crate inventory.')
   const result = prepareReceipt(id, op)
   try {
     await insert(db, session, username, key, result).run()
@@ -147,7 +178,7 @@ export async function changeLocker(db: D1Database, session: string, body: Record
     // A competing retry or a lost acknowledgement can both end here.
     const saved = await receipt(db, session, id)
     if (saved) return prior(saved)
-    failure(error)
+    failure(error, op.kind)
   }
 }
 

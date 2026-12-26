@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clip } from '../catalog.ts'
 import { type Collection, type Skin } from '../skins.ts'
-import { illustration, lightArms, model } from './arms.ts'
+import { illustration, lightArms, model, thumbnail } from './arms.ts'
 import { chestModel } from './locker-chest.ts'
 
 // One lazy, transparent WebGL surface for the locker and trade thumbnails.
@@ -11,6 +11,7 @@ function renderer() {
   return surface ??= new T.WebGLRenderer({ alpha: true, antialias: true })
 }
 export const getSkinThumbnail = (skin: Skin) => illustration(renderer(), skin.weapon, skin.id)
+export const getCrateThumbnail = (key: Collection) => thumbnail(renderer(), 'crate:' + key, () => displayModel(key).pivot)
 
 function displayModel(item: Skin | Collection) {
   const pivot = new T.Group(), crate = typeof item === 'string' ? chestModel(item) : null
