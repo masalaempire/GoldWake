@@ -2,6 +2,7 @@ import {BARREL,GUN_HEIGHT,mount} from '../../shared/gunnery.ts'
 import * as T from 'three'
 import {Batch,cached,canvasTexture,shadow,shaded,unlit} from './batch.ts'
 import type {V} from './batch.ts'
+import {CLOTH,enrich} from './surface.ts'
 import {CRESTS,DECK,RESPAWN,STATIONS,clamp,deckWidth,lerp,random,TAU} from '../../shared/world.ts'
 import type {Ship} from '../../shared/world.ts'
 
@@ -216,7 +217,7 @@ function cloth(flag:number,style:'main'|'side'|'flag'){
       c.lineWidth=6;c.strokeStyle=cream;c.stroke()
       c.rotate(Math.PI/4);c.fillStyle=cream;c.fillRect(-14,-14,28,28)
     })
-    cloths.set(key,new T.MeshLambertMaterial({map:tx,side:T.DoubleSide,flatShading:true,emissive:0xffac7b,emissiveIntensity:.042}))
+    cloths.set(key,enrich(new T.MeshLambertMaterial({map:tx,side:T.DoubleSide,flatShading:true,emissive:0xffac7b,emissiveIntensity:.042}),CLOTH))
   }
   return cloths.get(key)!
 }

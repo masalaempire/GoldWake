@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {Post,tier} from './post.ts'
 import {Sea} from './art/sea.ts'
 import {Boat} from './art/ship.ts'
 import {islandArt} from './art/island.ts'
@@ -14,6 +15,7 @@ const homeIsles:Island[]=[
 ]
 export class Stage{
   renderer:T.WebGLRenderer
+  post:Post
   scene=new T.Scene()
   camera=new T.PerspectiveCamera(44,1,.055,1280)
   sea=new Sea(this.scene)
@@ -23,7 +25,10 @@ export class Stage{
   quality=1
   lastFrame=0
   constructor(canvas:HTMLCanvasElement){
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+    this.renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
+    this.post=new Post(this.renderer)
+    // Cool water shadows against warm sails.
+    this.post.grade={shade:new T.Vector3(.93,.99,1.08),gleam:new T.Vector3(1.035,1,.95),mood:new T.Vector3(1.02,1.05,1.04),bloom:.18}
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=T.PCFShadowMap
     this.scene.add(this.lobby)
@@ -44,6 +49,8 @@ export class Stage{
     this.renderer.setSize(w,h,false)
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix()
     this.renderer.shadowMap.enabled=this.quality>.66
+    this.sea.detail(tier(this.quality)==='high'?3072:2048)
+    this.post.resize(this.quality)
   }
   flag(n:number){
     if(this.demo.flag===n)return
@@ -65,7 +72,8 @@ export class Stage{
     this.demo.update(t,{sail:1,speed:4,sunk:0,turn:.08,cannons:[0,0,0,0]})
     this.rival.update(t*.92,{sail:1,speed:3,sunk:0,turn:0,cannons:[]},false)
     this.sea.update(v,t,homeIsles,[{x:0,z:0,yaw:0,speed:4.6},{x:27,z:27,yaw:.77,speed:3}],true,{x:0,z:0})
-    this.renderer.render(this.scene,v)
+    this.post.world(this.scene,v)
+    this.post.finish()
   }
   play(){
     this.lobby.visible=false
