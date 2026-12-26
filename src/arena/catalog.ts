@@ -127,7 +127,7 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
     8, 40, 1640, 265, 54, 135, .037, .012, { zoom: 2 }),
   kite: gun(PRIMARY, 'Kite', 2850, 'Scout rifle', 'A 3× scope and five rounds. Work the bolt between shots.',
     5, 20, 2210, 950, 83, 165, .071, .038, { zoom: 3 }),
-  long: gun(PRIMARY, 'Long rifle', 3500, 'Sniper rifle', 'Wide hip-fire spread. Use the 4× scope for pinpoint shots. Slow to reload.',
+  long: gun(PRIMARY, 'Long rifle', 3500, 'Sniper rifle', 'Wide hip-fire spread. Plant your feet and use the 4× scope for pinpoint shots. Slow to reload.',
     1, 16, 1710, 750, 106, 180, .087, .056, { zoom: 4 }),
   knife: { ...tool(KNIFE, 'Boarding knife', 0, 'Melee', 'Slash within 2.2 m. Move faster with the knife drawn.'),
     damage: 56, head: 100, range: 2.2, auto: true },

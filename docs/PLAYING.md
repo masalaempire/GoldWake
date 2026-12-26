@@ -190,13 +190,15 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 
 ### Weapon handling
 
-Every gun has hip-fire spread. The crosshair tightens as you crouch. At a full crouch, the radius shrinks by 68% for single-projectile guns and 55% for shotguns. Crouching also reduces recoil. Try firing standing and crouched at the round target opposite the middle spawn on Breakwater.
+Every gun has hip-fire spread. Sprinting widens the crosshair as you accelerate. Jumping or falling widens it even more, including at the top of a jump and through a scope. Slow to a walk and land before taking a precise shot. Holding Shift while standing still has no penalty.
+
+On the ground, a full crouch reduces the spread radius by 68% for single-projectile guns and 55% for shotguns. Crouching also reduces recoil. Try the round target opposite the middle spawn on Breakwater to compare stances.
 
 **Ada** deals 30 body damage or 60 on a headshot before armor. The two gold marks beside its name show the steady shots you have left. Fire a pair, then pause for a full second. The third shot kicks up and sideways if you fire too soon. Each shot restarts the timer, including single taps. Switching away and back won't reset it early.
 
 The **Riptide** climbs briefly, then sweeps side to side. The **Corsair** climbs farther and deals 34 body damage. Pull against the recoil or pause for half a second to let either gun settle. **Trident** fires a three-round burst per tap. Release the trigger before the next burst.
 
-Hold **right click** or **Q** for the 2× scope on Ada and Harrier, 3× on Kite or 4× on the Long rifle. The scope tightens spread by 92% on Ada, Harrier and Kite. The scoped Long rifle shoots exactly along the sight. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it, drag to look, use the left stick to move and tap the belt to switch.
+Hold **right click** or **Q** for the 2× scope on Ada and Harrier, 3× on Kite or 4× on the Long rifle. When steady, the scope tightens spread by 92% on Ada, Harrier and Kite. The scoped Long rifle shoots exactly along the sight when grounded and steady. Switching weapons cancels zoom. On touchscreens, tap **Scope** to toggle it, drag to look, use the left stick to move and tap the belt to switch.
 
 | Armory section | Weapons |
 | --- | --- |

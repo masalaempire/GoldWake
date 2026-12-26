@@ -1,7 +1,7 @@
 import type { Impact } from './aim.ts'
 import type { ArenaMode, Item, Phase, Side, WeaponId } from './catalog.ts'
 import type { Vec } from './map.ts'
-import type { Body, Input, Pose } from './sim.ts'
+import { movementSpread, type Body, type Input, type Pose } from './sim.ts'
 import type { InputPacket } from './inputs.ts'
 import type { Rules } from './rules.ts'
 import { heldSkin, skinByCode, skinById, type Loadout } from './skins.ts'
@@ -52,21 +52,26 @@ export type Board = {
 // Frequent movement uses small tuples. Send full-precision angles for aiming,
 // and round positions once here, before retaining the same poses for rewind.
 // Additive v4 tail: old clients ignore it and old servers omit it. The
-// recorded pose, including the equipped finish, outlives the actor's seat.
-export type Packed = [number, number, number, number, number, number, number, number, number, number, WeaponId, number?]
+// recorded pose retains the finish and movement cone for spectators/replays.
+export type Packed = [number, number, number, number, number, number, number, number, number, number, WeaponId, number?, number?]
 const round = (n: number) => Math.round(n * 1000) / 1000 || 0
-export function pack(p: Pose, equipped?: Loadout): Packed {
+export function pack(p: Pose | Body, equipped?: Loadout, speed = 1): Packed {
   const result: Packed = [p.id, p.life, p.side, +p.alive, round(p.x), round(p.y), round(p.z), round(p.yaw), round(p.pitch),
     Math.round(p.duck * 100) + (p.aim ? 128 : 0), p.gun]
   const skin = skinById(equipped ? heldSkin(equipped, p.gun) : p.skin)
   if (skin && skin.weapon === p.gun) result.push(skin.code)
+  const extra = Math.round(movementSpread(p, speed) * 1000)
+  if (extra) {
+    result[11] ??= 0
+    result[12] = extra
+  }
   return result
 }
 export function unpack(a: Packed): Pose {
   const skin = a[11] && skinByCode(a[11])
   return { id: a[0], life: a[1], side: a[2] as Side, alive: !!a[3], x: a[4], y: a[5], z: a[6],
     yaw: a[7], pitch: a[8], duck: (a[9] & 127) / 100, aim: a[9] >= 128, gun: a[10],
-    ...(skin && skin.weapon === a[10] && { skin: skin.id }) }
+    ...(skin && skin.weapon === a[10] && { skin: skin.id }), ...(a[12] && { moveSpread: a[12] / 1000 }) }
 }
 export type Snapshot = Board & {
   host?: number; mode?: ArenaMode; bomb?: BombState; rules?: Rules

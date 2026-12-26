@@ -1,15 +1,15 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import { shotRay, shotSpread, trace } from '../src/arena/aim.ts'
-import { TICK, WEAPONS } from '../src/arena/catalog.ts'
+import { GUN_GROUPS, TICK, WEAPONS } from '../src/arena/catalog.ts'
 import { Prediction } from '../src/arena/client/prediction.ts'
 import { Replay } from '../src/arena/client/replay.ts'
 import { Arena } from '../src/arena/game.ts'
 import { direction } from '../src/arena/map.ts'
-import { decode, encode, unpack, type Snapshot } from '../src/arena/protocol.ts'
+import { decode, encode, pack, unpack, type Snapshot } from '../src/arena/protocol.ts'
 import { clearSpray } from '../src/arena/recoil.ts'
 import { defaults } from '../src/arena/rules.ts'
-import { AIM, DUCK, FIRE, RELOAD, copyBody, drive, fresh, load, type Body, type Input } from '../src/arena/sim.ts'
+import { AIM, DUCK, FIRE, JUMP, RELOAD, RUN, copyBody, drive, fresh, load, movementSpread, type Body, type Input } from '../src/arena/sim.ts'
 import { random } from '../src/shared/world.ts'
 
 function input(p: Body, n: number, options: Partial<Input> = {}): Input {
@@ -22,6 +22,95 @@ function automatic(gun: 'riptide' | 'corsair', seed = 12127489) {
   p.spray.seed = seed
   return p
 }
+
+test('only actual sprint movement adds ground spread, independent of direction and lobby speed', () => {
+  for (const speed of [.5, 1, 2.5]) {
+    const rules = { ...defaults('elimination'), speed }
+    function travel(keys: number, x: number, f: number) {
+      const p = fresh(1, 1, 0, 0)
+      p.gun = 'harrier'
+      p.belt[1] = load('harrier')
+      for (let n = 1; n <= 14; n++) drive(p, input(p, n, { keys, x, f }), 'live', undefined, rules)
+      return p
+    }
+    for (const keys of [0, DUCK | RUN, AIM | RUN]) assert.equal(movementSpread(travel(keys, 1, 1), speed), 0)
+    assert.equal(movementSpread(travel(RUN, 0, 0), speed), 0)
+    for (const [x, f] of [[0, 1], [1, 0], [-1, 1]]) {
+      const p = travel(RUN, x, f)
+      assert.ok(Math.abs(movementSpread(p, speed) - .04) < .0001)
+      drive(p, input(p, 15, { keys: AIM, ms: 0 }), 'live', undefined, rules)
+      assert.ok(movementSpread(p, speed) > .039, 'a key release cannot cancel momentum')
+      for (let n = 16; n <= 28; n++) drive(p, input(p, n, { keys: 0 }), 'live', undefined, rules)
+      assert.equal(movementSpread(p, speed), 0)
+    }
+  }
+})
+
+test('airborne spread starts on takeoff, persists through the apex and ends on landing', () => {
+  const p = fresh(1, 1, 0, 0)
+  const shot = drive(p, input(p, 1, { keys: JUMP | FIRE }), 'live')!
+  assert.equal(shot.gun, 'flint')
+  assert.equal(movementSpread(p), .08)
+  let apex = false, falling = false
+  for (let n = 2; n < 60 && !p.grounded; n++) {
+    drive(p, input(p, n, { keys: DUCK }), 'live')
+    if (p.grounded) break
+    apex ||= Math.abs(p.vy) < .2
+    falling ||= p.vy < -1
+    assert.equal(movementSpread(p), .08)
+  }
+  assert.ok(apex && falling && p.grounded)
+  assert.equal(movementSpread(p), 0)
+  for (const gun of ['knife', 'smoke', 'bomb'] as const)
+    assert.equal(shotSpread({ gun, aim: false }, 0, .08), 0)
+})
+
+test('sprints and jumps widen the actual shot pattern for all guns, including both shotguns', () => {
+  for (const gun of GUN_GROUPS.flatMap(group => group.items)) {
+    const p = fresh(1, 1, 0, 0)
+    p.gun = gun
+    function radius() {
+      const { impacts, origin } = trace(p, { gun, aim: false }, [], false, undefined, false, () => .999999)
+      assert.equal(impacts.length, WEAPONS[gun].pellets)
+      return Math.max(...impacts.map(q => Math.hypot(q.x - origin.x, q.y - origin.y) / (origin.z - q.z)))
+    }
+    const still = radius()
+    p.keys = RUN
+    p.vx = 7.35
+    const sprint = radius()
+    p.grounded = false
+    const jump = radius()
+    assert.ok(Math.abs(still - WEAPONS[gun].spread) < .00001, gun)
+    assert.ok(Math.abs(sprint - still - .04) < .00001, gun)
+    assert.ok(Math.abs(jump - still - .08) < .00001, gun)
+  }
+})
+
+test('a scoped Long rifle loses perfect accuracy in a jump, with the same sight for spectators', t => {
+  const a = new Arena(2)
+  a.join(1, 'Shooter')
+  const p = a.players.get(1)!.body
+  a.buy(1, 'long', p.life)
+  const prediction = new Prediction()
+  prediction.accept(a.sample()(1, true), 0, true)
+  const i = input(p, 1, { keys: JUMP | FIRE | AIM })
+  const roll = t.mock.method(Math, 'random', () => .81)
+  const shot = prediction.apply(i)!
+  assert.equal(roll.mock.callCount(), 0)
+  a.input(1, i)
+  const event = a.events.find(e => e.t === 'shot')!
+  assert.equal(event.aim, true)
+  assert.ok(!p.aim && p.reload > 0)
+  assert.deepEqual(p, prediction.body)
+  const cone = shotSpread(shot, p.duck, movementSpread(p))
+  const impact = event.impacts[0], o = event.origin
+  assert.ok(Math.abs(Math.hypot(impact.x - o.x, impact.y - o.y) / (o.z - impact.z) - cone * .9) < 1e-8)
+  assert.equal(cone, .08)
+  const actor = unpack(pack(p, { long: 'breakwater-long' }))
+  assert.equal(actor.skin, 'breakwater-long')
+  assert.equal(movementSpread(actor), cone)
+  assert.equal(movementSpread(unpack(pack(fresh(1, 1, 0, 0)))), 0)
+})
 
 test('recoil starts at zero, then a sustained burst climbs and sweeps both ways at any tick rate', () => {
   for (const id of ['riptide', 'corsair'] as const) {

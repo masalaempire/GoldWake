@@ -121,7 +121,7 @@ h1{font-size:5.72em;letter-spacing:-.029em;line-height:1.11;transform:skew(-6deg
 #reticle i{left:var(--gap,4px);top:-1px;width:6px;height:2px;transform-origin:calc(-1 * var(--gap,4px)) 1px}
 #reticle i:nth-child(2){transform:rotate(90deg)}#reticle i:nth-child(3){transform:rotate(180deg)}#reticle i:nth-child(4){transform:rotate(270deg)}
 #reticle b{width:2px;height:2px;left:-1px;top:-1px}
-#reticle.scope i{display:none}#reticle.scope b{width:4px;height:4px;left:-2px;top:-2px;background:var(--ember)}
+#reticle.scope:not(.moving) i{display:none}#reticle.scope b{width:4px;height:4px;left:-2px;top:-2px;background:var(--ember)}
 #crossHit{font:bold 24px/1 Arial,sans-serif;text-shadow:0 1px 3px #001;color:white}
 #damage{top:calc(50% + 38px);font:700 19px/1 Cond,sans-serif;color:white;text-shadow:0 1px 4px #091921}
 #match{position:absolute;left:50%;transform:translateX(-50%);top:var(--gap);display:flex;align-items:stretch;font-variant-numeric:tabular-nums;

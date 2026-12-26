@@ -7,6 +7,7 @@ import { clearSpray, hasSpray, recoil, settle, type Spray } from './recoil.ts'
 import type { Rules } from './rules.ts'
 
 export const AIM = 1, RUN = 2, DUCK = 4, JUMP = 8, FIRE = 16, RELOAD = 32, USE = 64, DROP = 128
+const WALK_SPEED = 5.55, SPRINT_SPEED = 7.35
 export type Input = {
   n: number; life: number; ms: number; x: number; f: number
   yaw: number; pitch: number; keys: number; slot: number; seen: number
@@ -14,6 +15,8 @@ export type Input = {
 export type Pose = Vec & {
   id: number; life: number; side: Side; alive: boolean
   yaw: number; pitch: number; duck: number; aim: boolean; gun: WeaponId; skin?: string
+  // Remote views only. The local player and host use the simulated body.
+  moveSpread?: number
 }
 export type Load = { id: WeaponId; mag: number; reserve: number }
 export type Belt = Partial<Record<Slot, Load>>
@@ -72,7 +75,7 @@ function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: Arena
 }
 export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier = 1) {
   const duck = !!(i.keys & DUCK)
-  const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? 7.35 : 5.55) * (p.gun === 'knife' ? 1.095 : 1)
+  const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? SPRINT_SPEED : WALK_SPEED) * (p.gun === 'knife' ? 1.095 : 1)
   const scale = speed * multiplier / Math.max(1, Math.hypot(i.f, i.x))
   // Gun kick changes the sight line without steering a running player.
   const s = Math.sin(i.yaw), c = Math.cos(i.yaw)
@@ -104,6 +107,22 @@ export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier
       p.grounded = true
     }
   }
+}
+
+// Extra radius at one metre. A jump stays inaccurate through its apex.
+// Normalize room speed so ordinary walking never counts as sprinting.
+export function movementSpread(p: Pose | Body, multiplier = 1) {
+  if (!WEAPONS[p.gun].spread) return 0
+  if (!('grounded' in p)) return p.moveSpread ?? 0
+  if (!p.grounded) return .08
+  const speed = Math.hypot(p.vx, p.vz) / multiplier
+  // Ramp up with actual sprint speed. Releasing Shift or tapping scope
+  // while still above walking speed cannot instantly steady the weapon.
+  // The saved keys retain the scope input even if this shot began a reload.
+  const sprinting = (p.keys & RUN) && !(p.keys & (DUCK | AIM))
+  const fraction = sprinting ? speed / SPRINT_SPEED : (speed - WALK_SPEED) / (SPRINT_SPEED - WALK_SPEED)
+  // Ignore the tiny residual velocity as movement settles.
+  return fraction < .01 ? 0 : .04 * Math.min(fraction, 1)
 }
 
 export function equip(p: Body, id: WeaponId, instant = false) {

@@ -85,7 +85,7 @@ Paths in this table are relative to [src/arena/](src/arena/). Elimination defaul
 
 **Online connection failures.** A working `/health` confirms HTTP reachability. A game join also needs an accepted WebSocket upgrade, `hello`, and a first frame. Both Beijing routes use [isGameSite](src/arena/beijing.ts) to check exact HTTPS origins. A new hostname can load the page yet get 403 on both routes. See `tests/beijing.test.ts` and `tests/beijing-relay.test.ts`.
 
-**Appearance on the wire.** A fresh signed-in FPS seat takes a snapshot of equipped finishes. Its own `hello` includes that selection. Each public pose appends only the held finish’s compact code at index 11 when present. This is an optional extension of FPS v4. Old readers ignore it and missing or incompatible codes draw the original model. Never reuse a stored skin ID or public code for another item.
+**Appearance on the wire.** A fresh signed-in FPS seat takes a snapshot of equipped finishes. Its own `hello` includes that selection. Public poses can append the held finish’s compact code at index 11 (zero for the default) and the movement spread radius in millimetres at one metre at index 12 for spectator and replay sights. Both fields are optional extensions of FPS v4. Old readers ignore them and missing or incompatible codes draw the original model. Never reuse a stored skin ID or public code for another item.
 
 ## Pirate Gold Race
 

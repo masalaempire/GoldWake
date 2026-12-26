@@ -7,7 +7,7 @@ import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isG
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
-import { current, eyes, type Body } from '../sim.ts'
+import { current, eyes, movementSpread, type Body } from '../sim.ts'
 import { heldSkin, skinById } from '../skins.ts'
 import { illustration } from './arms.ts'
 import type { Connection } from './connection.ts'
@@ -372,9 +372,10 @@ export class Hud {
     hide('optic', !view.scoped)
     hide('haze', !view.inSmoke)
     hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
-    $('reticle').className = view.scoped ? 'scope' : ''
     const sight = clip?.actor ?? view.spectator ?? p
-    const radius = .5 * innerHeight * shotSpread(sight, sight.duck) / Math.tan(view.camera.fov * Math.PI / 360)
+    const movement = movementSpread(sight, f.rules?.speed)
+    $('reticle').className = view.scoped ? (movement > 0 && sight.aim ? 'scope moving' : 'scope') : ''
+    const radius = .5 * innerHeight * shotSpread(sight, sight.duck, movement) / Math.tan(view.camera.fov * Math.PI / 360)
     $('reticle').style.setProperty('--gap', (isGun(sight.gun) ? Math.max(2, radius) : 4).toFixed(1) + 'px')
     hide('crossHit', !this.damageAt || now - this.damageAt > (this.kill ? 310 : 173))
     hide('damage', !this.damageAt || now - this.damageAt > 620)

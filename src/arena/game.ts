@@ -275,7 +275,8 @@ export class Arena {
     const rewind = Math.min(MAX_REWIND, p.score.ping ? p.score.ping + 55 : MAX_REWIND)
     const time = clip(i.seen, this.now - rewind, this.now)
     const targets = this.history.frames.length ? this.history.sample(time) : [...this.players.values()].map(q => q.body)
-    const { hits, impacts, origin } = trace(p.body, shot, targets, this.board.phase === 'warmup', this.map, this.rules?.damage === 'heads')
+    const { hits, impacts, origin } = trace(p.body, shot, targets, this.board.phase === 'warmup', this.map,
+      this.rules?.damage === 'heads', Math.random, this.rules?.speed)
     this.events.push({ t: 'shot', id, gun, origin, impacts, n: i.n, at: this.now, aim: shot.aim, soft: shot.soft })
     for (const hit of hits.values()) {
       const q = this.players.get(hit.id)
@@ -501,7 +502,7 @@ export class Arena {
 
   sample() {
     const all = [...this.players.values()]
-    const poses = all.map(p => pack(p.body, p.equipped))
+    const poses = all.map(p => pack(p.body, p.equipped, this.rules?.speed))
     this.history.push(this.now, poses.map(unpack))
     const roster = all.map(p => p.score)
     const host = this.board.phase === 'warmup' ? this.host : undefined

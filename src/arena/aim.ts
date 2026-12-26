@@ -1,6 +1,6 @@
 import { WEAPONS, canScope, clip, lerp, wrap } from './catalog.ts'
 import { BREAKWATER, at, direction, wallDistance, type Vec } from './map.ts'
-import { eyeHeight, eyes, type Pose, type Shot } from './sim.ts'
+import { eyeHeight, eyes, movementSpread, type Body, type Pose, type Shot } from './sim.ts'
 
 export const MAX_REWIND = 230
 export function blend(a: Pose, b: Pose, k: number): Pose {
@@ -67,13 +67,14 @@ function offsetRay(yaw: number, pitch: number, angle: number, radius: number): V
   return { x: k * (h * Math.sin(yaw) + right * Math.cos(yaw)),
     z: k * (-h * Math.cos(yaw) + right * Math.sin(yaw)), y: k * (Math.sin(pitch) + up * Math.cos(pitch)) }
 }
-// Radius in the sight plane at one metre. The server and crosshair use
-// the same continuous crouch amount. Only a fitted optic can tighten the cone.
-export function shotSpread(shot: Shot, duck: number) {
+// Radius in the sight plane at one metre. Apply the movement penalty after
+// stance and optics so even a pinpoint scope loses accuracy in the air.
+export function shotSpread(shot: Shot, duck: number, movement = 0) {
   const g = WEAPONS[shot.gun]
+  if (!g.spread) return 0
   const stance = 1 - clip(duck, 0, 1) * (g.pellets > 1 ? .55 : .68)
   const optic = shot.aim && canScope(shot.gun) ? (shot.gun === 'long' ? 0 : .08) : 1
-  return g.spread * stance * optic
+  return g.spread * stance * optic + movement
 }
 
 // Only the host samples the disk. Square root gives uniform area and the
@@ -96,15 +97,16 @@ function pellet(yaw: number, pitch: number, j: number, cone: number, spin: numbe
 export type Hit = { id: number; life: number; head: boolean; damage: number }
 export type Impact = Vec & { kind: 'wall' | 'body' | 'air' | 'target' }
 
-export function trace(shooter: Pose, shot: Shot, players: Pose[], practice = false, map = BREAKWATER, headsOnly = false, random = Math.random) {
+export function trace(shooter: Pose | Body, shot: Shot, players: Pose[], practice = false, map = BREAKWATER,
+  headsOnly = false, random = Math.random, speed = 1) {
   const g = WEAPONS[shot.gun], o = eyes(shooter)
   const hits = new Map<number, Hit>(), impacts: Impact[] = []
   const targets = players.filter(p => p.alive && p.side !== shooter.side && p.id !== shooter.id)
-  const cone = shotSpread(shot, shooter.duck)
+  const cone = shotSpread(shot, shooter.duck, movementSpread(shooter, speed))
   const spin = g.pellets > 1 ? random() * Math.PI * 2 : 0
   for (let j = 0; j < g.pellets; j++) {
     const v = g.pellets > 1 ? pellet(shooter.yaw, shooter.pitch, j, cone, spin, random) :
-      shotRay(shooter.yaw, shooter.pitch, cone, random, shot.gun === 'long' ? .01 : 0)
+      shotRay(shooter.yaw, shooter.pitch, cone, random, shot.gun === 'long' && !shot.aim ? .01 : 0)
     const wall = wallDistance(o, v, map)
     let d = Math.min(wall, g.range), victim: Pose | undefined, head = false
     for (const target of targets) {
