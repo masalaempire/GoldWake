@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { Identity } from '../arena/progress.ts'
-import { MAX_PASSWORD, MIN_PASSWORD, NAME_RESERVED, TERMS_VERSION, USERNAME_HINT, type Profile } from '../shared/account.ts'
+import { MAX_PASSWORD, MIN_PASSWORD, NAME_RESERVED, USERNAME_HINT, type Profile } from '../shared/account.ts'
 import { cleanName } from '../shared/protocol.ts'
 
 export const SESSION_SECONDS = 30 * 24 * 60 * 60
@@ -20,13 +20,12 @@ export function sessionDigest(request: Request) {
 
 export async function profile(db: D1Database, session?: string, now = Date.now()) {
   if (!session) return null
-  const row = await db.prepare(`SELECT username, kills, deaths, assists, headshots, coins, terms_version,
+  const row = await db.prepare(`SELECT username, kills, deaths, assists, headshots, coins,
     EXISTS (SELECT 1 FROM account_owner WHERE account_id = accounts.id) AS owner
     FROM accounts JOIN sessions ON accounts.id = sessions.account_id
-    WHERE digest = ? AND expires_at > ?`).bind(session, now).first<Profile & { owner: number; terms_version: string | null }>()
+    WHERE digest = ? AND expires_at > ?`).bind(session, now).first<Profile & { owner: number }>()
   if (!row) return null
-  const { owner, terms_version, ...user } = row
-  if (terms_version !== TERMS_VERSION) user.review = true
+  const { owner, ...user } = row
   if (owner === 1) user.admin = true
   return user
 }
@@ -116,37 +115,10 @@ export async function checkOwnerPassword(db: D1Database, derive: Derive, session
   return owner.id
 }
 
-export async function acceptTerms(db: D1Database, session: string | undefined, version: unknown, now = Date.now()) {
-  if (version !== TERMS_VERSION) throw new AccountError(409, 'The terms have changed. Refresh the page to read them.')
-  await db.prepare(`UPDATE accounts SET terms_version = ?, terms_at = ? WHERE id =
-    (SELECT account_id FROM sessions WHERE digest = ? AND expires_at > ?)`).bind(TERMS_VERSION, now, session ?? '', now).run()
-  const user = await profile(db, session, now)
-  if (!user) throw new AccountError(401, 'Please sign in again.')
-  return user
-}
-
-/** Erase an account. Foreign keys remove its sessions, items and receipts and unlink its kills. */
-export async function deleteAccount(db: D1Database, derive: Derive, session: string | undefined, ip: string, value: unknown) {
-  const now = Date.now()
-  const saved = await db.prepare(`SELECT id, username_key, password_hash,
-    EXISTS (SELECT 1 FROM account_owner WHERE account_id = accounts.id) AS owner
-    FROM accounts JOIN sessions ON accounts.id = sessions.account_id
-    WHERE digest = ? AND expires_at > ?`).bind(session ?? '', now).first<Credentials & { owner: number }>()
-  if (!saved) throw new AccountError(401, 'Please sign in again.')
-  const password = readPassword(value)
-  await limit(db, ip, saved.username_key, false, now)
-  if (!await matches(derive, password, saved.password_hash)) throw new AccountError(401, 'Incorrect password.')
-  if (saved.owner) throw new AccountError(409, 'Assign a new site owner before deleting this account.')
-  await db.prepare('DELETE FROM accounts WHERE id = ? AND password_hash = ?').bind(saved.id, saved.password_hash).run()
-}
-
 export type Action = 'register' | 'login' | 'password'
 export async function signIn(db: D1Database, derive: Derive, action: Action, body: Record<string, unknown>,
     ip: string, session?: string, now = Date.now()) {
   const changing = action === 'password', register = action === 'register'
-  // Consent must be an explicit act for the exact version that was shown.
-  if (register && body.terms !== TERMS_VERSION)
-    throw new AccountError(400, 'Accept the current Terms and Privacy Notice to create an account.')
   const password = readPassword(body.password)
   const username = changing ? '' : readName(body.username)
   const old = changing ? await db.prepare(`
@@ -161,8 +133,8 @@ export async function signIn(db: D1Database, derive: Derive, action: Action, bod
   if (register) {
     id = crypto.randomUUID()
     hash = await passwordHash(derive, password)
-    statements.push(db.prepare(`INSERT INTO accounts (id, username, username_key, password_hash, created_at, terms_version, terms_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(username_key) DO NOTHING`).bind(id, username, key, hash, now, TERMS_VERSION, now))
+    statements.push(db.prepare(`INSERT INTO accounts (id, username, username_key, password_hash, created_at)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(username_key) DO NOTHING`).bind(id, username, key, hash, now))
   } else {
     const saved = old ?? await db.prepare('SELECT id, username_key, password_hash FROM accounts WHERE username_key = ?')
       .bind(key).first<Credentials>()

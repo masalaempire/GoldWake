@@ -578,6 +578,3 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #graphicsDetails summary{color:var(--gold);font-weight:600;padding:.3em 0}
 #graphicsOptions{padding:.35em 0 .5em .9em;border-left:2px solid var(--rule)}
 #graphicsReload{color:var(--gold)}
-.legalLinks{position:absolute;right:var(--pad);bottom:1.4%;display:flex;gap:1.2em;font-size:14px}
-.legalLinks a{color:var(--soft)}
-@media(max-width:700px){.legalLinks{right:auto;left:50%;transform:translateX(-50%);bottom:.4%}}

@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { acceptTerms, AccountError, deleteAccount, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
+import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
 import { bridgeReady, playTicket, readIdentity, readReport, recordKill } from './progress.ts'
 import { manageAccount } from './admin.ts'
 import { arenaIdentity, changeLocker, readLocker } from './locker.ts'
@@ -75,11 +75,6 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
       return json(await manageAccount(db, derive, session, ip, action.slice('admin/'.length), body))
     if (action === 'logout') {
       if (session) await db.prepare('DELETE FROM sessions WHERE digest = ?').bind(session).run()
-      return json({ profile: null, beijing }, 200, sessionCookie(secure))
-    }
-    if (action === 'accept') return json({ profile: await acceptTerms(db, session, body.terms), beijing })
-    if (action === 'delete') {
-      await deleteAccount(db, derive, session, ip, body.password)
       return json({ profile: null, beijing }, 200, sessionCookie(secure))
     }
     if (action === 'ticket') {

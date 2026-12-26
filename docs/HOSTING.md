@@ -49,17 +49,6 @@ To publish your own instance, choose a unique Worker name in [wrangler.jsonc](..
 
 **Public repository.** Commit the schema in `migrations/` and review the staged changes with `git diff --cached`. Keep account exports, passwords and hashes, private keys, session material and real player records outside the repository. Review all changes to code that can run in the production Worker before merging to `main`.
 
-### Terms, privacy and consent
-
-The [terms](../public/legal/terms.html) and [privacy notice](../public/legal/privacy.html) take the operator's details from [legal.json](../legal.json). `npm run build:cloudflare` stops while any of them are blank. Have a lawyer review both pages for the places you operate before the first release.
-
-1. Fill in `operator`, `address`, `contact`, `law` and `courts`. These are published.
-2. Apply [0004_terms.sql](../migrations/0004_terms.sql) to the remote D1 database **before** releasing the Worker. Sign-in and signup read its columns.
-3. Release. New accounts must tick the box. Existing accounts are asked to accept on their next visit.
-4. When a change matters, edit the pages and change `TERMS_VERSION` in [account.ts](../src/shared/account.ts). Everyone is asked again. Update the privacy table whenever stored data, retention or a processor changes.
-
-Players can delete their account from the profile. This removes the account, sessions, items and receipts, and unlinks its kill records. The site owner must be reassigned first.
-
 ### Weapon inventory and trades
 
 **Local checks.** With the local Worker running, use `npm run test:accounts`, `npm run test:trade` and `GAME_URL=http://127.0.0.1:8787 npm run test:fps`. Use two browser profiles for the trading window. Set both clients to NEA for local matches. Selecting Beijing or Auto can contact a live host. The [owner tools](#account-owner) can fund disposable local accounts. There are no public test grants or forced crate outcomes.

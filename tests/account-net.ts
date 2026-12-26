@@ -1,4 +1,3 @@
-import { TERMS_VERSION } from '../src/shared/account.ts'
 // Two real sessions, a real local Worker and its D1 database. Never create
 // test accounts or enter a matchmaking queue on a deployed game.
 import assert from 'node:assert/strict'
@@ -41,7 +40,7 @@ class Player {
     const res = await fetch(base.origin + '/api/account' + (action ? '/' + action : ''), {
       redirect: 'error', method: action ? 'POST' : 'GET',
       headers: { 'Content-Type': 'application/json', Origin: base.origin, Cookie: this.cookie },
-      body: action ? JSON.stringify(action === 'logout' ? {} : { username: this.username, password: this.password, ...(action === 'register' && { terms: TERMS_VERSION }) }) : undefined,
+      body: action ? JSON.stringify(action === 'logout' ? {} : { username: this.username, password: this.password }) : undefined,
     })
     assert.equal(res.status, 200, 'account ' + action)
     const cookie = res.headers.get('Set-Cookie')
