@@ -17,6 +17,7 @@ import { Hud } from './hud.ts'
 import { lobbySettings } from './lobby-settings.ts'
 import { Replay } from './replay.ts'
 import { $, Armory, hide, icons, lineup, seconds, text, toast } from './ui.ts'
+import { graphicsMenu } from './graphics-menu.ts'
 import { View } from './view.ts'
 
 declare const ARENA_REGIONS: boolean
@@ -261,13 +262,8 @@ function start() {
   range('mouse', ctl.sensitivity, n => { ctl.sensitivity = n })
   range('scope', ctl.scope, n => { ctl.scope = n })
   range('fov', view.fov, n => { view.fov = n })
-  const quality = $<HTMLSelectElement>('quality'), sight = $<HTMLSelectElement>('sight')
-  quality.value = String(view.quality)
-  quality.onchange = () => {
-    localStorage.setItem('gw:fps:quality', quality.value)
-    view.quality = Number(quality.value)
-    view.resize()
-  }
+  const sight = $<HTMLSelectElement>('sight')
+  graphicsMenu(view.graphics, () => view.resize())
   sight.value = localStorage.getItem('gw:fps:sight') || '#7bffdf'
   const setSight = () => document.documentElement.style.setProperty('--aim', sight.value)
   sight.onchange = () => { setSight(); localStorage.setItem('gw:fps:sight', sight.value) }

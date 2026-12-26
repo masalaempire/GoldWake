@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { lacquer, physical } from './pbr.ts'
 import { canvasTexture, type Batch } from '../../client/art/batch.ts'
-import type { Skin, Collection, FinishWeapon } from '../skins.ts'
+import { skinById, type Skin, type Collection, type FinishWeapon } from '../skins.ts'
 
 // Dark enamel, accent, bright etch, metal. Names live in skins.ts and
 // recipes follow the weapon rather than depending on its catalog order.
@@ -49,6 +50,17 @@ export function palette(skin: Skin) {
   return { dark, accent, light, metal }
 }
 
+/** How strongly each rarity glows. Lower tiers stay plain lacquer. */
+const power = { common: 0, uncommon: 0, rare: 0, epic: 1.5, legendary: 2.6, knife: 2.2 }
+export type Flair = { core: number; edge: number; motes: number; ring: boolean; molten: boolean }
+/** Shot effects of an Epic, Legendary or Knife finish. */
+export function flair(id?: string): Flair | undefined {
+  const skin = skinById(id)
+  if (!skin || !power[skin.tier]) return
+  const { accent, light } = palette(skin)
+  return { core: light, edge: accent, motes: skin.tier === 'epic' ? 7 : 16, ring: skin.tier !== 'epic', molten: skin.collection === 'foundry' }
+}
+
 // Coordinates are millimetres from the trigger towards the muzzle and
 // down towards the magazine. A common space carries a motif across panel
 // joins. Top faces get a second projection so they also read from the hip.
@@ -57,7 +69,7 @@ export function enamel(panels: Batch, skin: Skin, front: number) {
   const left = blade ? 54 : rifle ? -365 : -165, top = blade ? -82 : rifle ? -264 : -164
   const width = (blade ? 500 : front * 1000 + 12) - left
   const height = (blade ? 64 : rifle ? 330 : 255) - top
-  const material = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide,
+  const material = physical ? lacquer(power[skin.tier], skin.tier === 'legendary') : new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide,
     flatShading: true, specular: 0x303336, shininess: 26 })
   const mesh = panels.mesh(material, false)
   const g = mesh.geometry, p = g.getAttribute('position'), n = g.getAttribute('normal')
@@ -72,20 +84,31 @@ export function enamel(panels: Batch, skin: Skin, front: number) {
     uv[2 * i + 1] = 1 - (down * 1000 - top) / height
   }
   g.setAttribute('uv', new T.BufferAttribute(uv, 2))
-  const w = rifle ? 768 : 512, h = blade ? 160 : rifle ? 320 : 288
+  const sharp = physical ? 4 : 1
+  const w = sharp * (rifle ? 768 : 512), h = sharp * (blade ? 160 : rifle ? 320 : 288)
   material.map = canvasTexture(w, h, c => {
     c.scale(w / width, h / height)
     c.translate(-left, -top)
     draw(c, skin)
   })
+  if (power[skin.tier]) {
+    material.emissiveMap = canvasTexture(w, h, c => {
+      c.scale(w / width, h / height)
+      c.translate(-left, -top)
+      draw(c, skin, true)
+    })
+    if (!physical) material.emissive.set(0x8a8a8a)
+  }
   return mesh
 }
 
 const hex = (rgb: number) => '#' + rgb.toString(16).padStart(6, '0')
 const circle = Math.PI * 2
-function draw(c: CanvasRenderingContext2D, skin: Skin) {
+// The glow pass repeats the artwork with everything but its light lines dimmed.
+function draw(c: CanvasRenderingContext2D, skin: Skin, glow = false) {
   const { dark, accent, light, metal } = palette(skin)
-  const base = hex(dark), ink = hex(accent), gleam = hex(light), trim = hex(metal)
+  const dim = (rgb: number, k: number) => hex([16, 8, 0].reduce((sum, s) => sum + (Math.round((rgb >> s & 255) * k) << s), 0))
+  const base = glow ? '#000000' : hex(dark), ink = glow ? dim(accent, .34) : hex(accent), gleam = hex(light), trim = glow ? dim(metal, .16) : hex(metal)
   let state = skin.code
   const roll = () => ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const ground = c.createLinearGradient(-75, 175, 195, -225)
@@ -410,7 +433,7 @@ function draw(c: CanvasRenderingContext2D, skin: Skin) {
       case 'ada':
         // Nested copper channels and fine hairline cracks run from
         // buttstock to muzzle, crossing the gaps between shroud panels.
-        path('#50304d', 'M-353 201 L80 -170 260 -120 220 -20 298 150 150 261 -33 38Z')
+        path(glow ? base : '#50304d', 'M-353 201 L80 -170 260 -120 220 -20 298 150 150 261 -33 38Z')
         path(ink, 'M44 25 L246 -92 188 -22 377 -151 263 13 88 54Z')
         path(base, 'M67 21 L188 -25 236 165 203 313 139 67Z')
         const fault = 'M-396 148 L-256 119 -305 88 -49 21 21 3 66 -37 154 -7 228 -42 256 -38 348 -91 392 -32 481 -87 467 -55 659 -126 625 -63 911 -11'
@@ -484,6 +507,7 @@ function draw(c: CanvasRenderingContext2D, skin: Skin) {
     }
   }
 
+  if (glow) return
   // Salt flecks or fine abrasion. The seed keeps pattern placement
   // identical for the player, their teammates and the item preview.
   c.globalAlpha = .39

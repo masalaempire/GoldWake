@@ -1,4 +1,5 @@
 import { Batch, shaded, type V } from './batch.ts'
+import { LEAF } from './surface.ts'
 import { TAU } from '../../shared/world.ts'
 const palmColors=[0x218c61,0x388e42,0x16934e,0x7aba3e,0x51b432,0x6bc844]
 export function palm(b:Batch,p:V,height:number,r:()=>number,close:boolean){
@@ -11,6 +12,7 @@ export function palm(b:Batch,p:V,height:number,r:()=>number,close:boolean){
     if(close)b.tube(point(i/n),point((i+.15)/n),w*1.026,0x613725,7)
   }
   const o=point(1),k=(u:number,v:number,w:number):V=>[o[0]+u,o[1]+v,o[2]+w]
+  b.matter(LEAF)
   for(let j=0;j<(close?12:8);j++){
     const th=j*2.399+a,cs=Math.cos(th),sn=Math.sin(th),len=height*(.32+r()*.25),up=(j%3)*.19+.15
     const leaf=(t:number,side:number):V=>{
@@ -27,11 +29,13 @@ export function palm(b:Batch,p:V,height:number,r:()=>number,close:boolean){
       }
     }
   }
+  b.matter()
   if(close)for(let i=0;i<4;i++)b.rock(k((r()-.5)*.7,-.32,(r()-.5)*.7),[.28,.38,.28],0x774023,[0,r()*2,r()])
 }
 export function sprig(b:Batch,o:V,r:()=>number,size:number,flower=false){
   const [x,y,z]=o
   const a=r()*TAU
+  b.matter(LEAF)
   for(let i=0;i<7;i++){
     const t=i*2.395+a,s=Math.sin(t),c=Math.cos(t),l=size*(.32+r()*.54)
     const tip:V=[x+s*l,y+size*(.34+r()*.85),z+c*l]
@@ -43,4 +47,5 @@ export function sprig(b:Batch,o:V,r:()=>number,size:number,flower=false){
       b.tri(o,edge(d),center,col);b.tri(edge(d),tip,center,col)
     }
   }
+  b.matter()
 }

@@ -1,10 +1,15 @@
 import * as T from 'three'
 import { Batch, unlit, type V } from '../../../client/art/batch.ts'
+import { crateFittings, downpipe, harborWall, ivy, roofTiles } from './dressing.ts'
+import { harborScenery, sea, type Hill } from './scatter.ts'
+import { Kind, physical, type Mirror } from '../pbr.ts'
+import { CLOTH } from '../../../client/art/surface.ts'
 import { palm, sprig } from '../../../client/art/flora.ts'
 import { random } from '../../../shared/world.ts'
 import { BREAKWATER, type Block } from '../../map.ts'
-import { daylight, faces, floor, Panels, sky, tau, type Face } from './surfaces.ts'
+import { cloudy, daylight, faces, floor, illuminate, Panels, sky, tau, type Face } from './surfaces.ts'
 import { harborTiles, paving } from './harbor-paint.ts'
+import type { Weather } from '../sky.ts'
 
 const ivory = 0xffedcf, sand = 0xe3bc87, terra = 0xc45636, cobalt = 0x24639a
 const wood = 0x975532, ink = 0x203b52, gold = 0xffba43, jade = 0x11878c
@@ -14,16 +19,20 @@ function awning(b: Batch, f: Face, u: number, y: number, w: number, color: numbe
   const { point, bar } = f
   const n = Math.round(w / .43) | 1
   const p = (i: number, dy: number, out: number) => point(u + w * (i / n - .5), y + dy, out)
+  b.matter(CLOTH)
   for (let i = 0; i < n; i++) {
     const tint = i % 2 ? ivory : color
     b.quad(p(i, -.37, .79), p(i + 1, -.37, .79), p(i + 1, 0, .02), p(i, 0, .02), tint)
     b.quad(p(i, -.53, .8), p(i + 1, -.53, .8), p(i + 1, -.37, .79), p(i, -.37, .79), tint)
     b.quad(p(i, -.53, .8), p(i + .22, -.62, .81), p(i + .78, -.62, .81), p(i + 1, -.53, .8), tint)
   }
+  b.matter()
   bar(u, y, .04, w + .18, .1, .12, wood)
   for (const i of [0, n]) b.tube(p(i, -.67, .03), p(i, -.4, .78), .029, wood, 5)
 }
+const lanterns: V[] = []
 function lantern(b: Batch, lit: Batch, f: Face, u: number, y: number) {
+  lanterns.push(f.point(u, y - .25, .9))
   const { point, bar } = f
   bar(u, y + .26, .16, .07, .075, .31, ink)
   b.tube(point(u, y + .09, .23), point(u, y + .23, .23), .18, ink, 6, .045)
@@ -60,6 +69,7 @@ function cargo(b: Batch, panels: Panels, a: Block, r: () => number) {
       const n = Math.max(1, Math.round(f.width / 2.4))
       for (let i = 0; i < n; i++) f.panel(style === 'pallet' ? 'fresh' : 'crate', f.width * ((i + .5) / n - .5),
         height / 2, f.width / n)
+      crateFittings(b, f)
     }
   }
   for (const y of [base + .06, h - .068])
@@ -99,6 +109,7 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
   const low = deck || quay, kiosk = style === 'kiosk', market = style === 'market' || style === 'fish' || kiosk
   const cap = low ? sand : market ? terra : ivory
   if (!rim) panels.top(deck ? 'boards' : low ? 'limestone' : 'clay', a, Math.ceil(w / 4), Math.ceil(d / 4))
+  if (!rim && !low) roofTiles(b, a, r)
   // Corner joints are carved sandstone. Keep all playable roofs flat.
   b.box([x, h - .1, z], [w + .12, .184, d + .12], cap)
   b.box([x, h - .225, z], [w + .063, .074, d + .063], low ? cobalt : color)
@@ -133,6 +144,9 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
         const tile = center ? side ? 'ember' : 'tide' : gate ? side ? 'spice' : 'sea'
           : ['peach', 'villa', 'yellow', 'green', 'villa'][i % 5]
         panel(tile, u, h / 2, span)
+        harborWall(b, f, tile, u, span, false)
+        if (i % 3 === 1) downpipe(b, f, u - span / 2 + .16, h)
+        else if (i % 3 === 2 && h > 4) ivy(b, f, u + span * .33, 2.1, r)
         bar(u - span / 2 + .04, h / 2, .047, .139, h - .25, .102, sand)
         if (i % 2) lantern(b, lights, f, u + span / 2 - .12, 3.17)
         if (!gate && !center && !nz && (i + (side ?? 0)) % 3 === 0) {
@@ -148,6 +162,9 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
         const tile = shop ? stall : width < 2.9 ? 'villa' :
           front ? 'harbor' : nx ? 'peach' : side ? 'spice' : 'sea'
         panel(tile, u, height / 2, span)
+        harborWall(b, f, tile, u, span, !!front)
+        if (!shop && nx) downpipe(b, f, width / 2 - .24, h)
+        if (!shop && nz && !front) ivy(b, f, span * .3, 1.9, r)
         if (shop) {
           awning(b, f, u, h * (kiosk ? .94 : .72), span * .94, tint)
           // Leave the spawn-facing shelves flush around their practice plates.
@@ -194,7 +211,7 @@ function bunting(b: Batch, start: V, end: V, sag: number, count: number) {
   }
   for (let i = 0; i < count; i++) {
     b.tube(pos(i), pos(i + 1), .022, ink, 4)
-    b.tri(pos(i + .14), pos(i + .89), pos(i + .58, i % 3 === 0 ? -.85 : -.63), palette[i % palette.length])
+    b.matter(CLOTH).tri(pos(i + .14), pos(i + .89), pos(i + .58, i % 3 === 0 ? -.85 : -.63), palette[i % palette.length]).matter()
   }
 }
 function lighthouse(b: Batch, lights: Batch, x: number, z: number) {
@@ -232,13 +249,17 @@ function sailboat(b: Batch, x: number, z: number, color: number) {
 
 function seafront(scene: T.Scene, panels: Panels, lights: Batch) {
   const b = new Batch(), r = random(9044)
-  b.box([0, -2.4, 0], [226, .55, 226], 0x16acc3)
+  b.chamfer = false
+  const hills: Hill[] = []
+  if (physical) sea(scene, 226, -2.12)
+  else b.box([0, -2.4, 0], [226, .55, 226], 0x16acc3)
   b.box([0, -1, 0], [37, 1.96, 49], sand)
   for (let i = 0; i < 46; i++) {
     const a = i * tau / 46, radius = 62 + r() * 33, x = Math.sin(a) * radius, z = Math.cos(a) * radius
     const h = r() * 18 + 6
     b.rock([x, -6, z], [13, h, 14], 0x7295ab, [0, a, 0])
     b.rock([x, h * .32 - 1, z], [10, h * .48, 11], 0x70a970, [0, a, 0])
+    hills.push({ center: [x, h * .32 - 1, z], size: [10, h * .48, 11], turn: a })
   }
   for (const s of [-1, 1]) {
     // A gap in each waterfront reveals sails. The bell tower and light are
@@ -289,7 +310,9 @@ function seafront(scene: T.Scene, panels: Panels, lights: Batch) {
   b.tube([-4, 24, 36], [-4, 25.35, 36], .186, gold, 8, .016)
   b.gem([-4, 24.46, 36], [.38, .53, .38], gold)
   scene.add(b.mesh(undefined, false))
-  const clouds = new Batch()
+  harborScenery(scene, BREAKWATER, hills)
+  // Ray-marched clouds replace the modeled ones. The gulls stay.
+  const birds = new Batch(), clouds = cloudy() ? new Batch() : birds
   for (let i = 0; i < 14; i++) {
     const a = tau * i / 14, x = 106 * Math.cos(a), z = 106 * Math.sin(a), y = r() * 24 + 17
     clouds.rock([x, y - 1.5, z], [24, 1.85, 13], 0xd4f2fc, [0, -a + Math.PI / 2, 0], 1)
@@ -303,25 +326,33 @@ function seafront(scene: T.Scene, panels: Panels, lights: Batch) {
       const u = x * .57 + j * 2.4, v = z * .57 + j * 3.15, h = y - 3.2 + r() * 4
       for (const k of [-1, 1]) {
         const mid: V = [u + k * .48, h + .34, v + k * .27]
-        clouds.tri([u, h, v], mid, [u + k * 1.27, h + .24, v + k * .68], 0x425e71)
+        birds.tri([u, h, v], mid, [u + k * 1.27, h + .24, v + k * .68], 0x425e71)
       }
     }
   }
-  scene.add(clouds.mesh(new T.MeshBasicMaterial({ vertexColors: true, fog: false }), false))
+  scene.add(birds.mesh(new T.MeshBasicMaterial({ vertexColors: true, fog: false }), false))
 }
 
-export function harbor(scene: T.Scene, defusal: boolean) {
-  scene.fog = new T.FogExp2(0xb7e6ed, .011)
+// A bright trade-wind noon: separate white heaps over deep blue.
+const fair: Weather = {
+  horizon: 0xfff0cc, middle: 0x65d9f9, zenith: 0x1761b0,
+  sun: new T.Vector3(-22, 31, 17), light: new T.Color(1.12, 1.03, .88), shade: new T.Color(.36, .52, .74), bounce: new T.Color(.42, .5, .56),
+  cover: .56, base: 1150, top: 2900, veil: .4, disc: new T.Color(1, .93, .72), glow: .7,
+}
+export function harbor(scene: T.Scene, defusal: boolean, mirror: Mirror) {
+  scene.fog = new T.FogExp2(0xb7e6ed, .0082)
   scene.background = new T.Color(0x8fe4ec)
-  daylight(scene, [-22, 36, 17], 34, 0xfff1d7, 0xfffcf4, 0xb6c9e8)
-  sky(scene, 0xfff0cc, 0x65d9f9, 0x1761b0)
-  floor(scene, BREAKWATER, c => paving(c, defusal))
-  const b = new Batch(), lights = new Batch(), panels = new Panels(harborTiles()), r = random(46103)
+  daylight(scene, [-22, 31, 17], 34, 0xffe9c4, 0xfffcf4, 0xb6c9e8)
+  sky(scene, fair)
+  floor(scene, BREAKWATER, c => paving(c, defusal), mirror, .565)
+  const b = new Batch(), lights = new Batch(), panels = new Panels(harborTiles, { crate: Kind.wood, fresh: Kind.wood, boards: Kind.wood,
+    azulejo: Kind.ceramic, mosaic: Kind.ceramic, clay: Kind.clay }), r = random(46103)
   for (const a of BREAKWATER.solids) {
     if (a.kind === 'crate') cargo(b, panels, a, r)
     else architecture(b, lights, panels, a, r)
   }
   bunting(b, [-19.6, 8.8, 0], [19.6, 8.8, 0], 2.25, 34)
+  illuminate(scene, lanterns, 0xffb454, 1.5, 5)
   seafront(scene, panels, lights)
   scene.add(b.mesh(), lights.mesh(unlit, false), panels.mesh())
 }

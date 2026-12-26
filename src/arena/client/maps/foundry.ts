@@ -2,7 +2,11 @@ import * as T from 'three'
 import { Batch, canvasTexture, unlit, type V } from '../../../client/art/batch.ts'
 import { random } from '../../../shared/world.ts'
 import { FOUNDRY, type Block } from '../../map.ts'
-import { daylight, faces, floor, Panels, sky, tau, type Face } from './surfaces.ts'
+import { cloudy, daylight, faces, floor, illuminate, marching, Panels, sky, tau, type Face } from './surfaces.ts'
+import { freight, millWall, rooftop, utilities } from './dressing.ts'
+import { foundryScenery } from './scatter.ts'
+import { clock, Kind, renderer, type Mirror } from '../pbr.ts'
+import { plume, type Weather } from '../sky.ts'
 import { apron, millTiles } from './mill-paint.ts'
 
 const safety = 0xffba38, ink = 0x273447, iron = 0x4f6171, zinc = 0xb5c0c0, red = 0xd8402a
@@ -23,7 +27,9 @@ function lamp(b: Batch, lit: Batch, f: Face, u: number, y: number, w: number, co
   f.bar(u, y + .121, .15, w + .35, .06, .37, iron)
   lit.box(f.point(u, y, .23), f.nx ? [.053, .126, w] : [w, .126, .053], color)
 }
+const fires: V[] = []
 function firebox(b: Batch, lit: Batch, f: Face, u: number, w: number, y: number, h: number) {
+  fires.push(f.point(u, y * .8, 1.1))
   f.panel('kiln', u, y, w, h)
   for (const s of [-1, 1]) {
     f.bar(u + s * w * .4, y, .066, .14, h * .74, .16, ink)
@@ -85,7 +91,9 @@ function cargo(b: Batch, lit: Batch, panels: Panels, a: Block) {
         for (let j = 0; j < 6; j++) bar(width * .397 * s, .83 + .32 * j, .073, .38, .055, .08, zinc)
       }
     } else {
-      panel(nz && height > 1.9 ? 'doors' : west ? 'boxA' : 'boxB')
+      const tile = nz && height > 1.9 ? 'doors' : west ? 'boxA' : 'boxB'
+      panel(tile)
+      freight(b, f, tile)
       if (train) {
         for (const s of [-1, 1]) lamp(b, lit, f, s * width * .37, height * .83, .42, 0xff533a)
       }
@@ -146,6 +154,8 @@ function perimeter(b: Batch, lit: Batch, f: Face, a: Block) {
     } else {
       const tile = i % 5 === 3 ? 'mill' : i % 3 ? 'glass' + id : 'garage' + id
       panel(tile, u, h / 2, span)
+      millWall(b, f, tile, u, span)
+      if (tile === 'mill') utilities(b, f, u + span * .38, i, west)
     }
     bar(u - span / 2 + .12, h / 2, .046, .23, h - .18, .143, iron)
     if (i % 2 || site) lamp(b, lit, f, u, h - .43, 2, west ? 0xffdc88 : 0x9bfaff)
@@ -161,6 +171,7 @@ function building(b: Batch, lit: Batch, panels: Panels, a: Block, index: number)
   const tint = booth ? safety : west ? amber : cyan
   const site = Math.abs(x) === 27 && d === 2
   if (!rim) panels.top('roof', a, Math.ceil(w / 5), Math.ceil(d / 5))
+  rooftop(b, a, index)
   b.box([x, .113, z], [w + .048, .226, d + .048], ink)
   b.box([x, h - .12, z], [w + .18, .222, d + .18], ink)
   b.box([x, h - .24, z], [w + .08, .071, d + .08], zinc)
@@ -206,6 +217,8 @@ function building(b: Batch, lit: Batch, panels: Panels, a: Block, index: number)
             spawnExit ? (i ? 'glass' : 'garage') + id : bay === 0 && nz === 1 ? 'mill' :
               bay <= 1 ? 'garage' + id : bay <= 3 ? 'glass' + id : west ? 'brick' : 'steel'
           panel(tile, u, h / 2, span)
+          millWall(b, f, tile, u, span)
+          if (tile === 'brick' || tile === 'steel' || tile === 'mill') utilities(b, f, u + span * (tile === 'mill' ? .4 : .12), index + i + (nx ? 1 : 0), west)
         }
         if (i) bar(u - span / 2, h / 2, .039, .16, h - .28, .089, ink)
         if (span >= 3.4 && (i || !long || bay % 2)) lamp(b, lit, f, u, h - .48, span * .4, west ? 0xffe0a3 : 0xaefaff)
@@ -259,6 +272,7 @@ function crane(b: Batch, lights: Batch, x: number, z: number, s: number) {
   b.hoop(p(5, 10.61), .83, .179, ink, [0, .27, 0], 10)
 }
 
+const stacks: V[] = []
 function chimney(b: Batch, lights: Batch, clouds: Batch, x: number, z: number, h: number, r: () => number) {
   for (let j = 0; j < 7; j++) {
     const y = h * j / 7, radius = 2.34 - .158 * j
@@ -274,6 +288,7 @@ function chimney(b: Batch, lights: Batch, clouds: Batch, x: number, z: number, h
     }
   }
   lights.box([x + 1.48, h + 1.45, z], [.29, .46, .41], red)
+  if (cloudy()) stacks.push([x, h + 1.2, z])
   for (let j = 0; j < 11; j++) {
     const size = 1.38 + j * .36
     clouds.rock([x + j * j * .132 - r() * 1.1, h + 1.14 * j + 1.56 + r(), z + r() * 2.2 - 1],
@@ -319,6 +334,7 @@ function roofline(b: Batch, lights: Batch, x: number, z: number, w: number, h: n
 
 function port(scene: T.Scene, lights: Batch) {
   const b = new Batch(), clouds = new Batch(), r = random(911)
+  b.chamfer = false
   b.box([0, -.73, 0], [191, 1.2, 191], 0x53576a)
   for (let j = 0; j < 55; j++) {
     const a = j * tau / 55, radius = 87 + r() * 30, x = Math.sin(a) * radius, z = Math.cos(a) * radius
@@ -363,13 +379,18 @@ function port(scene: T.Scene, lights: Batch) {
     storage(b, lights, x, z, h, w)
   crane(b, lights, -4.8, -52, 1)
   crane(b, lights, -13, 62, -1)
-  scene.add(b.mesh(undefined, false), clouds.mesh(unlit, false))
+  scene.add(b.mesh(undefined, false))
+  if (cloudy()) {
+    for (const at of stacks.splice(0)) scene.add(plume(renderer!, dusk, clock, at, 30, Math.round(marching() * .6), 0xa98d88))
+    return
+  }
+  scene.add(clouds.mesh(unlit, false))
   const disk = canvasTexture(256, 256, c => {
     const g = c.createRadialGradient(128, 128, 0, 128, 128, 128)
     g.addColorStop(0, '#fffdef')
     g.addColorStop(.225, '#ffef9b')
-    g.addColorStop(.23, '#ffd975c6')
-    g.addColorStop(.46, '#ff954d5e')
+    g.addColorStop(.23, '#ffb55ca8')
+    g.addColorStop(.46, '#ff84423c')
     g.addColorStop(1, '#ff904500')
     c.fillStyle = g
     c.fillRect(0, 0, 256, 256)
@@ -380,17 +401,26 @@ function port(scene: T.Scene, lights: Batch) {
   scene.add(sun)
 }
 
-export function works(scene: T.Scene, defusal: boolean) {
+// Broken cloud at sunset, lit from low behind the chimneys.
+const dusk: Weather = {
+  horizon: 0xffda92, middle: 0xf59a6a, zenith: 0x415280,
+  sun: new T.Vector3(-67, 44, -112), light: new T.Color(1.5, .74, .36), shade: new T.Color(.3, .27, .42), bounce: new T.Color(.62, .3, .24),
+  cover: .6, base: 1300, top: 2700, veil: .75, disc: new T.Color(1.5, 1, .5), glow: 1,
+}
+export function works(scene: T.Scene, defusal: boolean, mirror: Mirror) {
   scene.background = new T.Color(0xffba84)
-  scene.fog = new T.FogExp2(0xe5b1a1, .0065)
-  sky(scene, 0xffda92, 0xf59a6a, 0x415280)
+  scene.fog = new T.FogExp2(0xe5b1a1, .0046)
+  sky(scene, dusk)
   daylight(scene, [-36, 49, -44], 59, 0xffc48c, 0xfff1eb, 0xa4bfe9)
-  floor(scene, FOUNDRY, c => apron(c, defusal))
-  const b = new Batch(), lights = new Batch(), panels = new Panels(millTiles(defusal))
+  floor(scene, FOUNDRY, c => apron(c, defusal), mirror, .53)
+  const b = new Batch(), lights = new Batch(), panels = new Panels(() => millTiles(defusal), { cement: Kind.stone, brick: Kind.brick,
+    garageA: Kind.brick, glassA: Kind.brick, kiln: Kind.fire }, Kind.metal)
   FOUNDRY.solids.forEach((a, i) => {
     if (a.kind === 'block' || a.kind === 'rim') building(b, lights, panels, a, i)
     else cargo(b, lights, panels, a)
   })
   port(scene, lights)
-  scene.add(b.mesh(), panels.mesh(), lights.mesh(unlit, false))
+  foundryScenery(scene, FOUNDRY, lights)
+  illuminate(scene, fires, 0xff7a2c, 26, 13)
+  scene.add(b.mesh(), panels.mesh(.2), lights.mesh(unlit, false))
 }

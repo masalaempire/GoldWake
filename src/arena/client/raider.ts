@@ -3,6 +3,7 @@ import { Batch, cached, shadow } from '../../client/art/batch.ts'
 import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
 import { BREAKWATER, ground } from '../map.ts'
 import type { Pose } from '../sim.ts'
+import { REFLECTED } from './mirror.ts'
 import { model } from './arms.ts'
 
 // The neck, head and crouch offset match the shared hit volumes. A compact
@@ -16,6 +17,7 @@ export class Raider {
   private shade = cached('fps-shade', () => shadow(1.4, 1.3, .58))
   private gun?: WeaponId
   private finish?: string
+  get skin() { return this.finish }
   private walk = 0
   private last?: Pose
   private footstep = 0
@@ -85,6 +87,18 @@ export class Raider {
     this.grip.position.set(.108, .129, -.482)
     this.grip.scale.setScalar(.77)
     this.arms.add(this.grip)
+  }
+  // Shadows follow the graphics menu. A changed weapon needs marking again.
+  private casting?: string
+  cast(on: boolean) {
+    const key = on + ':' + this.gun + this.finish
+    if (this.casting === key) return
+    this.casting = key
+    this.root.traverse(o => {
+      if (o instanceof T.Mesh && o !== this.shade) o.castShadow = on
+      if (on) o.layers.enable(REFLECTED)
+      else o.layers.disable(REFLECTED)
+    })
   }
   update(p: Pose, now: number) {
     this.root.visible = p.alive

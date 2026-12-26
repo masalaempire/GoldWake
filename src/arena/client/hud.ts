@@ -370,7 +370,7 @@ export class Hud {
       text('stats', fps + ' FPS  ·  ' + route + (this.net.ping || '–') + ' ms')
     }
     hide('optic', !view.scoped)
-    hide('haze', !view.inSmoke)
+    hide('haze', !view.inSmoke || view.volumetric)
     hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
     const sight = clip?.actor ?? view.spectator ?? p
     const movement = movementSpread(sight, f.rules?.speed)

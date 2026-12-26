@@ -3,6 +3,7 @@ import { Batch, cached, shaded, type V } from '../../client/art/batch.ts'
 import { CATALOG, WEAPONS, isGun, type GunId, type Item, type WeaponId } from '../catalog.ts'
 import { skinById, type Skin } from '../skins.ts'
 import { enamel, palette } from './finish-art.ts'
+import { physical, studioLight } from './pbr.ts'
 import { outline } from './inspection.ts'
 
 const black = 0x162433, iron = 0x35475c, edge = 0x718692, gold = 0xe4a044, light = 0xffdc88
@@ -267,6 +268,74 @@ function firearm(b: Batch, panels: Batch, id: GunId, skin?: Skin) {
   }
 }
 
+// Hardware added over the base shapes. Everything stays below the sight line.
+function hardware(b: Batch, id: GunId, trim: number) {
+  const { front: f, radius: r, grip, sight: h } = patterns[id], long = !!grip
+  const stocked = long && id !== 'wisp' && id !== 'kite'
+  // Place a point in the tilted frame of a part, as Batch.box would.
+  const tilt = (c: V, angle: number, x: number, y: number, z: number): V =>
+    [c[0] + x, c[1] + y * Math.cos(angle) - z * Math.sin(angle), c[2] + y * Math.sin(angle) + z * Math.cos(angle)]
+  const half = (id === 'twin' ? .154 : long ? .129 : .113) / 2, end = long ? grip + .105 : f - .094
+  const screw = (x: number, y: number, z: number, size: number, turn: number) => {
+    const s = Math.sign(x)
+    b.tube([x - s * .002, y, z], [x + s * .004, y, z], size, edge, 14, size * .86)
+    b.box([x + s * .0042, y, z], [.0022, size * 1.5, size * .28], 0x0b1119, [turn, 0, 0])
+  }
+  for (const s of [-1, 1]) {
+    screw(s * (half + .003), -.03, .028, .0095, s * .6)
+    screw(s * (half + .003), -.03, -.156, .0095, s * 1.2)
+    for (const z of [-.25, -end + .07]) if (-z < end - .03 && z < -.2) screw(s * (half + .001), .001, z, .0075, z * 9)
+    // Engraved scrollwork inlaid along the lock plate.
+    const scroll: V[] = []
+    for (let i = 0; i <= 22; i++) {
+      const t = i / 22
+      scroll.push([s * (half + .0118), .018 + Math.sin(t * Math.PI * 4) * .0165, .024 - t * .182])
+    }
+    b.line(scroll, .0014, light, 6)
+    if (stocked) {
+      // Stitching around the cheek leather and two screws in the butt plate.
+      for (let i = 0; i < 10; i++) b.box(tilt([0, -.063, .177], -.31, s * .0645, .055, -.1 + i * .021), [.002, .0028, .012], 0xe8cda0, [-.31, 0, 0])
+      screw(s * .0665, -.085, .25, .011, .4)
+    }
+    // Checkered grip panels.
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++)
+      b.gem(tilt([0, -.111, .032], .385, s * .0475, .05 - i * .021, -.03 + j * .02), [.004, .0095, .0085], leather, [.385, 0, 0])
+  }
+  // A curved trigger, ribbed guard and bore.
+  b.line([[0, -.052, -.078], [0, -.072, -.084], [0, -.09, -.08], [0, -.103, -.069]], .0065, edge, 8)
+  const bores = id === 'twin' ? [-.036, .036] : [0]
+  for (const x of bores) {
+    b.hoop([x, .054, -f - .001], id === 'blunder' ? .12 : r * .92, .0045, trim)
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, k = id === 'blunder' ? .1 : r * .62
+      b.box([x + Math.cos(a) * k, .054 + Math.sin(a) * k, -f - .0015], [.004, .004, .002], iron, [0, 0, a])
+    }
+    for (let i = 0; i < 3; i++) b.hoop([x, .054, -f + .075 + i * .011], r * 1.06, .0028, i === 1 ? light : trim)
+  }
+  if (long) {
+    for (const z of stocked ? [.27, -grip - .02] : [-grip - .02]) {
+      const y = z > 0 ? -.19 : -.069
+      b.tube([0, y + .022, z], [0, y, z], .007, edge, 10)
+      b.hoop([0, y - .014, z], .017, .0038, edge, [0, Math.PI / 2, 0])
+    }
+    for (let i = 0; i < 9; i++) b.box([0, -.0625, -.235 - i * .021], [half * 1.35, .006, .009], black)
+    // Ejection port with a brass casing seated inside.
+    if (WEAPONS[id].auto) {
+      b.box([half + .005, .064, -.105], [.006, .034, .078], 0x0b1119)
+      b.tube([half + .0055, .062, -.135], [half + .0055, .062, -.082], .0095, gold, 14)
+      b.tube([half + .0055, .062, -.146], [half + .0055, .062, -.135], .0045, 0xb47734, 12, .0092)
+    }
+  }
+  if (h > .17) for (let i = 0; i < 16; i++) {
+    // Knurling on the elevation turret.
+    const a = i * Math.PI / 8, top = id === 'long' ? h + .07 : id === 'kite' ? h : h + .048
+    if (id !== 'kite' && (id === 'long' || id === 'harrier' || id === 'ada')) {
+      const k = id === 'long' ? .0355 : .0225, z = id === 'long' ? -.17 : -.111
+      b.box([Math.cos(a) * k, top, z + Math.sin(a) * k], [.0032, .018, .0032], edge, [0, -a, 0])
+    }
+  }
+}
+
 function equipment(b: Batch, panels: Batch, id: Item, skin?: Skin) {
   if (id === 'knife') {
     const ink = skin && palette(skin), trim = ink?.metal ?? gold
@@ -320,7 +389,10 @@ export function model(id: Item, skin?: string) {
   const selected = finish(id, skin)
   return cached('fps-' + (selected?.id ?? id), () => {
     const b = new Batch(), panels = selected ? new Batch() : b
-    if (id !== 'vest' && id !== 'helmet' && isGun(id)) firearm(b, panels, id, selected)
+    if (id !== 'vest' && id !== 'helmet' && isGun(id)) {
+      firearm(b, panels, id, selected)
+      if (physical) hardware(b, id, selected ? palette(selected).metal : patterns[id].trim)
+    }
     else equipment(b, panels, id, selected)
     const piece = b.mesh(undefined, false)
     if (selected) piece.add(enamel(panels, selected, selected.weapon === 'knife' ? 0 : patterns[selected.weapon].front))
@@ -388,14 +460,15 @@ export function lightArms(scene: T.Scene) {
   light.position.set(-1, 2, 1)
   const rim = new T.DirectionalLight(0xabf5ff, 1.45)
   rim.position.set(2, 1, -1)
-  scene.add(light, rim, new T.HemisphereLight(0xfff8ea, 0xc6b1ae, 1.93))
+  scene.add(light, rim, new T.HemisphereLight(0xfff8ea, 0xc6b1ae, physical ? .55 : 1.93))
 }
 
 // One reusable surface for the whole catalog. Rendering an image never
 // resizes or clears the game canvas, even when an equipped finish changes.
-function studio() {
+function studio(r: T.WebGLRenderer) {
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, .4, -.4, .01, 8)
   lightArms(scene)
+  if (physical) scene.environment = studioLight(r)
   const tile = document.createElement('canvas')
   const w = tile.width = 420, h = tile.height = 168
   const target = new T.WebGLRenderTarget(w, h, { samples: 4, colorSpace: T.SRGBColorSpace })
@@ -420,7 +493,7 @@ export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => 
   // Render targets belong to a single GL context. Only the final PNG can
   // be shared safely between the locker preview and the game renderer.
   let set = studios.get(renderer)
-  if (!set) studios.set(renderer, set = studio())
+  if (!set) studios.set(renderer, set = studio(renderer))
   const { scene, camera, target, ctx, image, pixels } = set
   const { width: w, height: h } = target
   const m = create()

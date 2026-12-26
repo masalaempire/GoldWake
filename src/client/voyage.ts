@@ -344,7 +344,7 @@ export class Voyage{
   render(t:number,dt:number,input:Input=blankInput){
     const f=this.frame,p=this.player
     if(!p||!f)return
-    const {camera,renderer,sea,scene}=this.stage
+    const {camera,renderer,sea,scene,post}=this.stage
     const settle=1-Math.exp(-dt*15)
     this.time=t
     const now=performance.now()/1000
@@ -447,7 +447,7 @@ export class Voyage{
     this.treasure(t,loc,f.loot??[],p.id)
     this.effects(dt,at)
     sea.update(camera,t,this.islands,[...this.ships.values()].filter(sh=>!sh.sunk),false,loc)
-    renderer.render(scene,camera)
+    post.world(scene,camera)
     if(!p.dead&&!p.station&&!(optics&&this.aim>.42)){
       const carry=!!p.held
       const slot=carry?(f.loot?.find(i=>i.id===p.held)?.value===MYTHIC?-2:-1):p.item
@@ -489,6 +489,7 @@ export class Voyage{
       renderer.render(this.handScene,this.handView)
       renderer.autoClear=true
     }
+    post.finish()
     this.recoil*=Math.exp(-dt*9)
   }
 }

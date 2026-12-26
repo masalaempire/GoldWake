@@ -6,6 +6,17 @@ import type {Island,Point} from '../../shared/world.ts'
 
 // Stylized ocean. The dense area follows the viewer. Waves are functions of
 // world position, so the sea and whitecaps don't slide when the player moves.
+// These shaders mix display colors. Hand linear light to the renderer, which
+// encodes it again only when drawing straight to the canvas.
+const linear=`
+  vec3 linear(vec3 c){return mix(c/12.92,pow((max(c,0.)+.055)/1.055,vec3(2.4)),step(.04045,c));}
+`
+const skyColor=`
+  vec3 skyColor(float h){
+    vec3 color=mix(vec3(.63,.878,.925),vec3(.14,.69,.905),smoothstep(-.03,.25,h));
+    return mix(color,vec3(.034,.332,.684),smoothstep(.16,.76,h));
+  }
+`
 const waterVertex=`
   uniform float time;
   uniform vec2 focus;
@@ -27,7 +38,7 @@ const waterVertex=`
 const coastline=coastWaves.map(([size,n,phase])=>
   size.toFixed(2)+'*sin(theta*'+n.toFixed(1)+'+('+phase.toFixed(2)+'))').join('+')
 const gl=(n:number)=>n.toFixed(4)
-const waterFragment=`
+const waterFragment=linear+skyColor+`
   uniform float time;
   uniform vec3 sun;
   uniform vec3 shores[6];
@@ -80,6 +91,12 @@ const waterFragment=`
         flow+=max(0.,sin(ripple*3.1-time*4.9+b*3.))*(1.-smoothstep(2.,11.,ripple));
       }
     }
+    // Wind ripples catch the sky between the broad facets of the swell.
+    vec2 q=p*2.1+vec2(u*.55,-u*.38),s=p*5.3-vec2(u*.8,u*.62);
+    float near=1.-smoothstep(10.,95.,d);
+    vec2 slope=.34*(vec2(noise(q+vec2(.35,0.)),noise(q+vec2(0.,.35)))-noise(q));
+    slope+=.2*near*(vec2(noise(s+vec2(.35,0.)),noise(s+vec2(0.,.35)))-noise(s));
+    vec3 fine=normalize(vec3(n.x*.8-slope.x*(.35+.65*near),n.y,n.z*.8-slope.y*(.35+.65*near)));
     float foamDist=r+.64*a+.19*sin(time*1.4+p.x*.7+p.y*.95);
     float shallows=1.-smoothstep(.45,23.,r+4.*a-2.);
     float brightness=clamp(.44+rise*.95+n.z*1.39+n.x*1.07+.18*a,0.,1.);
@@ -87,10 +104,15 @@ const waterFragment=`
     vec3 bright=mix(vec3(.006,.47,.49),vec3(.043,.78,.68),brightness);
     vec3 surf=mix(deep,bright,min(1.,shallows+menu*.23));
     surf=mix(surf,vec3(.19,.9,.79),1.-smoothstep(.2,7.,r));
-    float fresnel=pow(1.-max(dot(n,dir),0.),4.);
-    surf=mix(surf,vec3(.08,.49,.67),fresnel*.39);
-    float reflectDot=max(0.,dot(reflect(-dir,n),sun));
-    float glint=pow(reflectDot,98.)*smoothstep(.43,.86,b);
+    // Sunlight entering the back of a crest leaves its thin top glowing green.
+    float toward=max(0.,dot(-dir,normalize(vec3(sun.x,.12,sun.z))));
+    float crest=smoothstep(.02,.24,rise+(b-.5)*.09);
+    surf+=vec3(.01,.4,.3)*crest*(.2+.8*toward*toward)*(1.-smoothstep(50.,190.,d));
+    vec3 bounce=reflect(-dir,fine);
+    float fresnel=.02+.98*pow(1.-max(dot(fine,dir),0.),5.);
+    surf=mix(surf,skyColor(abs(bounce.y)),min(.55,fresnel*.62));
+    float reflectDot=max(0.,dot(bounce,sun));
+    float glint=pow(reflectDot,260.)*smoothstep(.3,.7,b)+.12*pow(reflectDot,40.);
     float line=sin(foamDist*2.-u*1.45);
     float foam=(1.-smoothstep(.22,.91,foamDist))*.92+flow*.65;
     foam+=smoothstep(.8,.96,line+a*.26)*(1.-smoothstep(.8,4.,r))*.72;
@@ -114,11 +136,12 @@ const waterFragment=`
     float white=smoothstep(.66,.78,b*.59+a*.25+rise*.96+n.x*.46);
     float mask=clamp(foam*(.59+b)+white*(1.-smoothstep(26.,136.,d)),0.,1.);
     surf=mix(surf,vec3(.76,1.,.95),mask);
-    surf+=vec3(1.,.8,.48)*glint*1.7;
     surf+=.057*step(.96,abs(sin(p.y*6.+p.x*2.4+a*5.+u*.8)))*smoothstep(.5,.76,b)*(1.-smoothstep(14.,61.,d));
     float haze=1.-exp(-d*d*.000009);
     surf=mix(surf,vec3(.57,.85,.89),haze);
+    surf=linear(surf)+vec3(1.,.74,.4)*glint*3.*(1.-mask)*(1.-shadow)*(1.-haze);
     gl_FragColor=vec4(surf,1.);
+    #include <colorspace_fragment>
   }
 `
 const skyVertex=`
@@ -129,18 +152,18 @@ const skyVertex=`
     gl_Position=p.xyww;
   }
 `
-const skyFragment=`
+const skyFragment=linear+skyColor+`
   uniform vec3 sun; varying vec3 d;
   void main(){
     vec3 dir=normalize(d);
     float h=max(dir.y,0.);
     float f=max(0.,dot(sun,dir));
-    vec3 color=mix(vec3(.63,.878,.925),vec3(.14,.69,.905),smoothstep(-.03,.25,h));
-    color=mix(color,vec3(.034,.332,.684),smoothstep(.16,.76,h));
+    vec3 color=skyColor(h);
     color+=vec3(.67,.34,.11)*pow(f,9.)*.86;
     color+=vec3(1.,.63,.12)*pow(f,84.)*.63;
-    color+=vec3(1.,.94,.56)*smoothstep(.9987,.9992,f);
+    color=linear(color)+vec3(5.,4.1,2.4)*smoothstep(.9987,.9992,f);
     gl_FragColor=vec4(color,1.);
+    #include <colorspace_fragment>
   }
 `
 function oceanGrid(){
@@ -164,19 +187,26 @@ function oceanGrid(){
   return g
 }
 const cloudShader=new T.ShaderMaterial({
-  vertexShader:`varying float lightness;varying float high;
+  uniforms:{sun:{value:new T.Vector3()}},
+  vertexShader:`varying float lightness;varying float high;varying vec3 ray;
   void main(){
     high=position.y;
+    ray=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
     lightness=dot(normalize(normal),normalize(vec3(-.4,.85,.32)));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   }`,
-  fragmentShader:`varying float lightness;varying float high;
+  fragmentShader:linear+`uniform vec3 sun;varying float lightness;varying float high;varying vec3 ray;
   void main(){
     float k=smoothstep(.19,.86,lightness*.45+smoothstep(20.,58.,high)*.76);
-    gl_FragColor=vec4(mix(vec3(.68,.84,.91),vec3(1.,.985,.902),k),1.);
+    vec3 color=linear(mix(vec3(.68,.84,.91),vec3(1.,.985,.902),k));
+    // Thin cloud near the sun scatters light forward toward the viewer.
+    color+=vec3(.5,.34,.16)*pow(max(0.,dot(normalize(ray),sun)),7.);
+    gl_FragColor=vec4(color,1.);
+    #include <colorspace_fragment>
   }`,
   side:T.DoubleSide
 })
+const snap=new T.Vector3(),turn=new T.Quaternion()
 type Trail=Point&{yaw:number;speed:number}
 export class Sea {
   root=new T.Group()
@@ -193,12 +223,13 @@ export class Sea {
   }
   constructor(scene:T.Scene){
     scene.add(this.root)
-    scene.fog=new T.FogExp2(0xa7dfe8,.00294)
+    scene.fog=new T.FogExp2(0xa7dfe8,.0023)
     const sky=new T.Mesh(new T.SphereGeometry(750,22,14),new T.ShaderMaterial({
       side:T.BackSide,uniforms:{sun:this.uniforms.sun},vertexShader:skyVertex,fragmentShader:skyFragment,depthWrite:false}))
     sky.frustumCulled=false;sky.renderOrder=-1000
     this.ocean=new T.Mesh(oceanGrid(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:waterVertex,fragmentShader:waterFragment,side:T.DoubleSide}))
     this.ocean.frustumCulled=false
+    cloudShader.uniforms.sun.value=this.sun
     this.root.add(this.ocean,sky,this.clouds,new T.HemisphereLight(0xfff7eb,0x92cdd1,1.62),this.light,this.light.target)
     const fill=new T.DirectionalLight(0xffcf87,.62)
     fill.position.set(7,4,3);this.root.add(fill)
@@ -227,6 +258,12 @@ export class Sea {
       obj.add(a,b);this.gulls.push(obj);this.root.add(obj)
     }
   }
+  detail(size:number){
+    const {shadow}=this.light
+    if(shadow.mapSize.x===size)return
+    shadow.mapSize.set(size,size)
+    shadow.map?.dispose();shadow.map=null
+  }
   update(cam:T.Camera,t:number,shores:Island[],boats:Trail[],menu:boolean,focus:Point){
     const pos=cam.position
     this.uniforms.time.value=t
@@ -236,6 +273,14 @@ export class Sea {
     const lightTarget=this.light.target.position
     lightTarget.set(focus.x,1,focus.z)
     this.light.position.copy(lightTarget).addScaledVector(this.sun,76)
+    // Move the shadow map in whole texels so edges stay still as you walk.
+    this.light.updateMatrixWorld();this.light.target.updateMatrixWorld()
+    const view=this.light.shadow.camera
+    view.position.copy(this.light.position);view.lookAt(lightTarget);view.updateMatrixWorld()
+    const step=68/this.light.shadow.mapSize.x
+    snap.copy(lightTarget).applyQuaternion(turn.copy(view.quaternion).invert())
+    snap.set(Math.round(snap.x/step)*step-snap.x,Math.round(snap.y/step)*step-snap.y,0).applyQuaternion(view.quaternion)
+    lightTarget.add(snap);this.light.position.add(snap)
     const ds=(a:Point)=>(a.x-pos.x)**2+(a.z-pos.z)**2
     const sorted=shores.filter(i=>menu||i.home).sort((a,b)=>ds(a)-ds(b))
     this.uniforms.shores.value.forEach((o,k)=>{
