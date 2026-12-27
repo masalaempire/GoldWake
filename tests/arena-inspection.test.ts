@@ -92,6 +92,55 @@ test('knife swings alternate, settle within the attack interval and restart from
   trail.material.dispose()
 })
 
+test('each cut sweeps the blade across the sights, including a held return cut', () => {
+  const kit = firstPerson('knife'), { root, support } = kit, cycle = WEAPONS.knife.cycle
+  const trail = knifeTrail()
+  for (const aspect of [390 / 844, 1, 4 / 3, 3282 / 1910, 2.35]) {
+    const swing = new KnifeSwing(), camera = new PerspectiveCamera(54, aspect, .03, 5)
+    root.scale.setScalar(.72 * Math.min(1, .61 + .39 * aspect))
+    for (let i = 0; i < 3; i++) {
+      const start = 1000 + i * cycle, direction = i === 1 ? -1 : 1
+      const previous = root.position.clone(), rotation = root.quaternion.clone()
+      swing.strike(start, swing.carrying ? kit : undefined)
+      const sample = (t: number) => {
+        const now = start + t * cycle
+        knifePose(kit, swing, now, aspect, 0, 0, 0, 0, undefined, true)
+        traceBlade(trail, kit, swing, now, aspect)
+        root.updateMatrixWorld()
+        // Project the middle of the steel independently of the trail.
+        return new Vector3(.006, .288, 0).applyMatrix4(root.matrixWorld).project(camera)
+      }
+      sample(0)
+      if (i) {
+        assert.ok(root.position.distanceTo(previous) < 1e-6)
+        assert.ok(root.quaternion.angleTo(rotation) < 1e-6)
+      }
+      sample(.12)
+      assert.ok(!trail.visible, 'the wind-up should leave no backwards trail')
+      const load = sample(.18)
+      assert.ok(load.x * direction > .4, 'blade must start on the outside')
+      const contact = sample(.3)
+      assert.ok(Math.abs(contact.x) < .2 && Math.abs(contact.y) < .12, 'cut missed the sights')
+      assert.ok(new Vector3(1, 0, 0).applyQuaternion(root.quaternion).x * direction < -.5, 'edge must lead')
+      assert.ok(trail.visible)
+      const finish = sample(.48)
+      assert.ok(finish.x * direction < -.58 && finish.y < load.y - .26, 'incomplete follow-through')
+      assert.ok((load.x - finish.x) * direction > 1.2, 'less than 60% of the viewport swept')
+      sample(.999)
+      assert.ok(swing.carrying && !trail.visible)
+      assert.ok(support.getWorldPosition(new Vector3()).y < -.4, 'guard popped up between cuts')
+    }
+    const released = 1000 + 3 * cycle
+    knifePose(kit, swing, released + 200, aspect, 0, 0, 0, 0)
+    assert.ok(!swing.carrying)
+    const rest = root.position.clone()
+    knifePose(kit, new KnifeSwing(), released + 200, aspect, 0, 0, 0, 0)
+    assert.ok(rest.distanceTo(root.position) < 1e-6, 'release did not return to idle')
+  }
+  trail.geometry.dispose()
+  trail.material.dispose()
+})
+
 test('the knife leads with the knuckles and keeps the wrist seated through both cuts and inspection', () => {
   const kit = firstPerson('knife'), { root } = kit
   const fist = root.getObjectByName('knife-fist')!, cuff = fist.getObjectByName('knife-cuff')!

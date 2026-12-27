@@ -3,7 +3,7 @@ import { Batch, cached, shadow } from './batch.ts'
 import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
 import { BREAKWATER, ground } from '../map.ts'
 import type { Pose } from '../sim.ts'
-import { KnifeSwing } from './knife-motion.ts'
+import { cutCenter, cutEnd, cutStart, KnifeSwing } from './knife-motion.ts'
 import { remoteModel } from './arms.ts'
 
 // The neck, head and crouch offset match the shared hit volumes. A compact
@@ -12,6 +12,8 @@ export class Raider {
   root = new T.Group()
   private torso = new T.Group()
   private arms = new T.Group()
+  private weaponArm = new T.Group()
+  private offhand = new T.Group()
   private legs: T.Object3D[] = []
   private grip = new T.Group()
   private shade = cached('fps-shade', () => shadow(1.4, 1.3, .58))
@@ -61,6 +63,7 @@ export class Raider {
       return b.mesh(undefined, false)
     }))
     this.torso.add(this.arms)
+    this.arms.add(this.weaponArm, this.offhand)
     this.arms.position.y = 1.294
     for (const s of [-1, 1]) {
       const leg = cached('fps-boot', () => {
@@ -75,7 +78,7 @@ export class Raider {
       leg.position.x = .134 * s
       this.root.add(leg)
       this.legs.push(leg)
-      this.arms.add(cached(key + 'arm' + s, () => {
+      const arm = cached(key + 'arm' + s, () => {
         const b = new Batch()
         b.tube([s * .249, .016, -.02], [s * .315, -.14, -.252], .107, color, 8, .095)
         b.tube([s * .317, -.138, -.231], [s * .315, -.157, -.28], .103, shirt)
@@ -83,11 +86,17 @@ export class Raider {
         b.tube([s * .315, -.149, -.264], [x, .003, z], .081, skin, 8, .069)
         b.rock([x, .028, z], [.086, .097, .087], leather, [0, 0, 0], 1)
         return b.mesh(undefined, false)
-      }))
+      })
+      if (s < 0) {
+        // Pivot at the shoulder so the free hand can clear the cut.
+        this.offhand.position.set(-.249, .016, -.02)
+        arm.position.copy(this.offhand.position).negate()
+        this.offhand.add(arm)
+      } else this.weaponArm.add(arm)
     }
     this.grip.position.set(.108, .129, -.482)
     this.grip.scale.setScalar(.77)
-    this.arms.add(this.grip)
+    this.weaponArm.add(this.grip)
   }
   // Puddles and sun shadows only draw scenery. Never reveal a hidden
   // fighter through an indirect view, even after a weapon change.
@@ -118,18 +127,23 @@ export class Raider {
     if (p.gun === 'knife') {
       const t = this.swing.progress(now)
       const direction = this.swing.backhand ? -1 : 1
-      const draw = T.MathUtils.smoothstep(t, 0, .1) - T.MathUtils.smoothstep(t, .1, .29)
-      const cut = T.MathUtils.smoothstep(t, .11, .39) - T.MathUtils.smoothstep(t, .5, .93)
-      this.arms.rotation.y = direction * (.57 * cut - .27 * draw)
-      this.arms.rotation.x += .16 * draw - .3 * cut
-      this.grip.rotation.z = .47 - direction * (.93 * cut - .34 * draw)
-      this.grip.rotation.x -= .57 + .52 * cut
+      const active = T.MathUtils.smoothstep(t, 0, cutStart) * (1 - T.MathUtils.smoothstep(t, cutEnd, .94))
+      const cut = T.MathUtils.smoothstep(t, cutStart, 2 * cutCenter - cutStart)
+      const side = direction * (2 * cut - 1)
+      // Sweep both the shoulder and point across the aim line. Offset
+      // the pivot to account for the grip resting right of centre.
+      this.offhand.rotation.set(-.74 * active, .48 * active, 0)
+      this.weaponArm.rotation.set((.14 - .39 * cut) * active, (.23 + .8 * side) * active, 0)
+      this.grip.rotation.z = T.MathUtils.lerp(.47, .69 * side, active)
+      this.grip.rotation.x -= .57 + 1.72 * cut * (1 - cut)
       // Keep the centre of the handle in the palm as the wrist rotates.
       this.grip.position.set(0, .09 * this.grip.scale.x, 0).applyQuaternion(this.grip.quaternion)
       this.grip.position.x += .112
       this.grip.position.y += .028
       this.grip.position.z -= .454
     } else {
+      this.offhand.rotation.set(0, 0, 0)
+      this.weaponArm.rotation.set(0, 0, 0)
       this.grip.position.set(.108, .129, -.482)
       this.arms.rotation.x += recoil * (isGun(p.gun) ? .19 : -.55)
     }

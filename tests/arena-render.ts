@@ -9,6 +9,7 @@ import { Post } from '../src/arena/client/post.ts'
 import { Raider } from '../src/arena/client/raider.ts'
 import { Smoke } from '../src/arena/client/smoke.ts'
 import { noise } from '../src/arena/client/volume.ts'
+import { WEAPONS } from '../src/arena/catalog.ts'
 import { fresh } from '../src/arena/sim.ts'
 import { cloudBetween } from '../src/arena/utility.ts'
 
@@ -64,6 +65,22 @@ function run() {
   own.charge.value = 1
   check(panel(remote).emissiveMap === null && !panel(remote).emissive.getHex(), 'remote gun glows')
   check(panel(own.root).emissiveMap && panel(model('ada', 'foundry-ada')).emissiveMap, 'local glow lost')
+
+  const fighter = { ...fresh(2, 1, 0, 0), x: 0, yaw: 0, pitch: 0, gun: 'knife' as const }
+  raider.update(fighter, 1100)
+  const blade = raider.root.getObjectByProperty('geometry', (model('knife') as T.Mesh).geometry)!
+  const cycle = WEAPONS.knife.cycle
+  for (let i = 0; i < 2; i++) {
+    const start = 1200 + i * cycle, direction = i ? -1 : 1
+    raider.swing.strike(start)
+    const bladeX = (phase: number) => {
+      raider.update(fighter, start + phase * cycle)
+      return blade.localToWorld(new T.Vector3(.006, .288, 0)).x * direction
+    }
+    check(bladeX(.18) > .45 && Math.abs(bladeX(.3)) < .08 && bladeX(.45) < -.45, 'remote slash missed its arc')
+  }
+  raider.update(fresh(2, 1, 0, 0), 2000)
+  check(raider.swing.progress(2000) === 1 && !raider.swing.backhand, 'switch left remote swing active')
 
   let inGame = true
   const settings = { ...startup }, before = sheet()

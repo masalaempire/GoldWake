@@ -3,7 +3,7 @@ import { PotatoResolution, potatoScale } from '../../client/render-scale.ts'
 import { Batch, cached, unlit } from './batch.ts'
 import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
 import { arenaMap, blocked, distance, ground, type ArenaMap, type Vec } from '../map.ts'
-import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
+import { eyes, FIRE, type Body, type Pose, type Shot } from '../sim.ts'
 import { cloudBetween } from '../utility.ts'
 import type { Effect, Hazard, Snapshot } from '../protocol.ts'
 import { barrel, firstPerson, illustrations, lightArms, model, sight } from './arms.ts'
@@ -342,7 +342,10 @@ export class View {
   fire(shot: Shot) {
     this.flashAt = performance.now()
     this.lastShot = shot.gun
-    if (shot.gun === 'knife') this.swing.strike(this.flashAt, this.safeArea ? this.arm : undefined)
+    if (shot.gun === 'knife') {
+      const carry = this.safeArea || this.swing.carrying
+      this.swing.strike(this.flashAt, carry ? this.arm : undefined)
+    }
     if (isGun(shot.gun) && shot.gun !== 'wisp')
       this.light(new T.Vector3(.12, -.12, -.9).applyQuaternion(this.camera.quaternion).add(this.camera.position), 9, 90)
     this.blast.color.set(this.style?.edge ?? 0xffa54a)
@@ -462,7 +465,8 @@ export class View {
     const age = this.lastShot === p.gun ? Math.max(0, now - this.flashAt) : Infinity
     if (p.gun === 'knife') {
       const swing = this.spectator ? this.fighters.get(p.id)?.swing ?? this.swing : this.swing
-      knifePose(this.arm!, swing, now, this.camera.aspect, draw, stride, this.stride, inspection, inset)
+      const held = p === local && !!(local.keys & FIRE)
+      knifePose(this.arm!, swing, now, this.camera.aspect, draw, stride, this.stride, inspection, inset, held)
       if (this.style) traceBlade(this.wake, this.arm!, swing, now, this.camera.aspect)
       charge.value = clip(1 - swing.progress(now), 0, 1)
     } else {
