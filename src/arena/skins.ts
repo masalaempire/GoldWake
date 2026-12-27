@@ -82,9 +82,10 @@ export function heldSkin(equipped: Loadout | undefined, gun: string) {
   return equipped?.[gun as FinishWeapon]
 }
 export type Offer = { coins: number; items: Record<string, number> }
+export type CrateBatch = 1 | 10
 export type SkinAction =
-  | { kind: 'buyCrate'; collection: Collection; quantity: 1 | 10 }
-  | { kind: 'open'; collection: Collection; quantity: 1 | 10 }
+  | { kind: 'buyCrate'; collection: Collection; quantity: number }
+  | { kind: 'open'; collection: Collection; quantity: CrateBatch }
   | { kind: 'sellCrate'; collection: Collection; quantity: number }
   | { kind: 'buy'; skin: string }
   | { kind: 'sell'; skin: string; quantity: number }

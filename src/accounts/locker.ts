@@ -51,9 +51,9 @@ function action(body: Record<string, unknown>): SkinAction | LegacyOpen {
   const { kind, collection, weapon, skin, quantity } = body
   const set = COLLECTIONS.find(c => c === collection)
   if (set) {
-    if ((kind === 'buyCrate' || kind === 'open') && (quantity === 1 || quantity === 10))
+    if (kind === 'open' && (quantity === 1 || quantity === 10))
       return { kind, collection: set, quantity }
-    if (kind === 'sellCrate' && whole(quantity, 1) && quantity * CRATE_PRICE <= MAX_TOTAL)
+    if ((kind === 'buyCrate' || kind === 'sellCrate') && whole(quantity, 1) && quantity * CRATE_PRICE <= MAX_TOTAL)
       return { kind, collection: set, quantity }
     if (kind === 'open' && quantity === undefined) return { kind, collection: set }
   }

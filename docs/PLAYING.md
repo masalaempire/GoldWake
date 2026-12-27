@@ -118,9 +118,9 @@ Your profile has **Change password** and **Sign out** controls. Changing your pa
 The online FPS lobby has four collection controls beside your account. Guests can preview the artwork. Sign in to buy, equip, sell or trade. The **Armory** still uses match gold for weapons and gear.
 
 - **Shop** sells specific gun finishes from Common through Epic. Drag the model to rotate it. Pinch, scroll or use the zoom buttons to see the details.
-- In **Crates**, choose Breakwater or Foundry and check the odds for all 17 finishes. **Buy 1** costs **20 account coins** and **Buy 10** costs **200**. The crates stay sealed in **Inventory** until you decide what to do with them.
-- Select a sealed stack in **Inventory**. **Sell** lets you choose how many to return for a full **20 coins each**. **Open 1** or **Open 10** uses crates from that stack with no additional charge. Ten openings happen together. The results show the number of copies of each finish.
-- **Auto open** opens one sealed crate at a time from the selected stack. It never buys more. Use **Stop auto open**, close the locker or switch tabs to stop after the current crate. Skipping a reveal or reloading keeps any rewards already awarded.
+- In **Crates**, choose Breakwater or Foundry and check the odds for all 17 finishes. Select **Buy crates** and type a quantity, or use **Max** for as many as you can afford. **Buy 10** starts the same order at ten. Review the total at **20 account coins each** before confirming.
+- Select a sealed stack in **Inventory**. **Sell** refunds **20 coins each**. **Open 1** or **Open 10** uses crates from that stack at no additional charge. Each set of results shows the copies you received and how many crates remain. Choose **Open 10 more** or **Open 1 more** to open the next set immediately.
+- **Auto open** lets you choose **1 at a time** or **10 at a time**. With 23 crates, choosing ten opens two batches and leaves three sealed. Auto open never buys more. Use **Stop auto open**, close the locker or switch tabs to stop after the current batch. You keep any rewards already granted if you skip a reveal or reload.
 - Filter your finishes in **Inventory** by weapon, collection and rarity. Equip one finish per weapon or choose **Use default**. Selling a finish returns the amount in the table. Check the quantity and total before confirming.
 
 | Rarity | Chance per crate | Shop coins | Resale per copy |

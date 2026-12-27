@@ -7,6 +7,7 @@ import { changeLocker, crateTier, readLocker, readOffer, rollCrate, settleTrade,
 import { accountApi } from '../src/accounts/api.ts'
 import { digest } from '../src/accounts/auth.ts'
 import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
+import { MAX_TOTAL } from '../src/shared/account.ts'
 
 const sea = 'breakwater-flint', forge = 'foundry-ada', knife = 'breakwater-knife'
 const token = 'a'.repeat(64), alice = digest(token), bob = 'bob-session'
@@ -106,6 +107,35 @@ test('20 coins buy a sealed crate that survives login and can be opened once at 
   sql.close()
 })
 
+test('custom purchases charge once for the whole stack and support consecutive ten-crate openings', async () => {
+  const { sql, act, state, call } = fixture(25 * CRATE_PRICE + 7)
+  const order = { kind:'buyCrate', collection:'foundry', quantity:23, price:1, username:'Alice', id:crypto.randomUUID() }
+  const purchase = await call(order)
+  assert.equal(purchase.status, 200)
+  const { receipt, locker } = await purchase.json()
+  assert.deepEqual(receipt.give, { coins:460, items:{} })
+  assert.deepEqual(receipt.receive, { coins:0, items:{ 'crate:foundry':23 } })
+  assert.equal(receipt.drops, undefined)
+  assert.equal(locker.coins, 47)
+  assert.deepEqual(await act(order), receipt)
+  await assert.rejects(act({ ...order, quantity:22 }), { status:409 })
+  await assert.rejects(act({ ...order, id:crypto.randomUUID(), quantity:3 }), { status:409 })
+  assert.deepEqual(await state(), locker)
+
+  await act({ kind:'buyCrate', collection:'foundry', quantity:2 })
+  for (const remaining of [15, 5]) {
+    const opened = await act({ kind:'open', collection:'foundry', quantity:10 })
+    assert.equal(opened.drops?.length, 10)
+    const current = await state()
+    assert.deepEqual(current.crates, { breakwater:0, foundry:remaining })
+    assert.equal(current.coins, 7)
+    assert.equal(Object.values(current.owned).reduce((sum, n) => sum + n, 0), 25 - remaining)
+  }
+  await assert.rejects(act({ kind:'open', collection:'foundry', quantity:10 }), { status:409 })
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM skin_receipts').get()?.n, 4)
+  sql.close()
+})
+
 test('ten sealed crates yield ten ordered rolls, stacking duplicates in a single retryable receipt', async t => {
   const { sql, act, state } = fixture(220)
   await act({ kind:'buyCrate', collection:'breakwater', quantity:1 })
@@ -171,7 +201,8 @@ test('invalid crate quantities and collection keys never create a receipt', asyn
     if (kind !== 'open') await assert.rejects(act({ kind, collection:'foundry' }), { status:400 })
     for (const collection of ['pirate', 'crate:foundry', '__proto__', null])
       await assert.rejects(act({ kind, collection, quantity:1 }), { status:400 })
-    if (kind !== 'sellCrate') await assert.rejects(act({ kind, collection:'foundry', quantity:2 }), { status:400 })
+    const quantity = kind === 'open' ? 2 : Math.floor(MAX_TOTAL / CRATE_PRICE) + 1
+    await assert.rejects(act({ kind, collection:'foundry', quantity }), { status:400 })
   }
   assert.deepEqual(await state(), before)
   assert.equal(sql.prepare('SELECT COUNT(*) n FROM skin_receipts').get()?.n, 0)

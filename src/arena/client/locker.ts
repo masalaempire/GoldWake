@@ -1,7 +1,8 @@
 import { icon } from '../../client/icons.ts'
+import { MAX_TOTAL } from '../../shared/account.ts'
 import { GUN_GROUPS, WEAPONS } from '../catalog.ts'
 import { COLLECTIONS, CRATE_PRICE, RARITY, SKINS, TIERS, skinById,
-  type Collection, type Locker, type Receipt, type Skin, type SkinAction } from '../skins.ts'
+  type Collection, type CrateBatch, type Locker, type Receipt, type Skin, type SkinAction } from '../skins.ts'
 import { $, gold, hide, text } from './ui.ts'
 import { getCrateThumbnail, getSkinThumbnail, lockerPreview } from './locker-preview.ts'
 
@@ -142,11 +143,16 @@ function confirmation() {
     <small id="lkConfirmType"></small><h2 id="lkConfirmTitle"></h2>
     <img alt="" id="lkConfirmImage">
     <div id="lkQuantity">
-      <label for="lkCopies" id="lkUnit">Copies</label><button id="lkMinus" aria-label="Sell one less">−</button>
-      <input type="number" id="lkCopies" inputmode="numeric" min="1" step="1" required>
-      <button id="lkPlus" aria-label="Sell one more">+</button>
+      <label for="lkCopies" id="lkUnit">Copies</label><button id="lkMinus" aria-label="Decrease quantity">−</button>
+      <input type="number" id="lkCopies" inputmode="numeric" min="1" step="1" required aria-describedby="lkWarning">
+      <button id="lkPlus" aria-label="Increase quantity">+</button>
+      <button id="lkMax" aria-label="Maximum affordable quantity">Max</button>
     </div>
-    <div id="lkTotal"></div>
+    <div id="lkBatch" class="segment" role="group" aria-label="Auto open batch size" hidden>
+      <button id="lkAutoOne">1 at a time</button>
+      <button id="lkAutoTen">10 at a time</button>
+    </div>
+    <div id="lkTotal" aria-live="polite"></div>
     <p id="lkWarning" role="status"></p>
     <div class="lkConfirmButtons">
       <button id="lkCancel" autofocus>Cancel</button>
@@ -155,46 +161,83 @@ function confirmation() {
   document.body.append(dialog)
   const copies = $<HTMLInputElement>('lkCopies'), confirm = $<HTMLButtonElement>('lkConfirm')
   const plus = $<HTMLButtonElement>('lkPlus'), minus = $<HTMLButtonElement>('lkMinus')
+  const max = $<HTMLButtonElement>('lkMax'), ten = $<HTMLButtonElement>('lkAutoTen')
+  copies.onfocus = () => copies.select()
   $('lkCancel').onclick = () => dialog.close()
+  function show(item: Skin | Collection, operation: string, submit: string) {
+    text('lkConfirmType', operation)
+    text('lkConfirm', submit)
+    $<HTMLImageElement>('lkConfirmImage').src = typeof item === 'string' ? getCrateThumbnail(item) : getSkinThumbnail(item)
+    dialog.showModal()
+  }
   return {
     dialog,
-    show(item: Skin | Collection, kind: 'buy' | 'sell' | 'open' | 'auto', amount: number,
-      proceed: (n: number) => void, equipped = false) {
-      const crate = typeof item === 'string', sale = kind === 'sell', opening = kind === 'open' || kind === 'auto'
+    open(item: Collection, mode: 'openTen' | 'auto', available: number, proceed: (batch: CrateBatch, limit: number) => void) {
+      const automatic = mode === 'auto'
+      hide('lkQuantity', true)
+      hide('lkBatch', !automatic)
+      ten.disabled = available < 10
+      function choose(batch: CrateBatch) {
+        const limit = automatic ? available - available % batch : batch
+        const left = available - limit
+        $('lkAutoOne').setAttribute('aria-pressed', String(batch === 1))
+        ten.setAttribute('aria-pressed', String(batch === 10))
+        text('lkConfirmTitle', gold(limit) + ' ' + crateLabel(item, limit))
+        let summary = 'One random finish per crate'
+        if (automatic && batch === 10) {
+          summary = gold(limit / 10) + (limit === 10 ? ' batch' : ' batches') + ' of 10'
+          if (left) summary += ' · ' + gold(left) + ' left sealed'
+        }
+        text('lkTotal', summary)
+        text('lkWarning', automatic ? 'Stop after any ' + (batch === 10 ? 'batch' : 'crate') + '. No new crates will be bought.' :
+          'All ten open together. Opened crates cannot be refunded.')
+        confirm.disabled = available < batch
+        confirm.onclick = () => {
+          dialog.close()
+          proceed(batch, limit)
+        }
+      }
+      $('lkAutoOne').onclick = () => choose(1)
+      ten.onclick = () => choose(10)
+      choose(automatic ? 1 : 10)
+      show(item, automatic ? 'Auto open' : 'Open crates', automatic ? 'Start auto open' : 'Open 10')
+    },
+    order(item: Skin | Collection, kind: 'buy' | 'sell', amount: number, proceed: (n: number) => void,
+      { equipped = false, balance = 0 } = {}) {
+      const crate = typeof item === 'string', sale = kind === 'sell', buyingCrates = crate && !sale
       const cost = crate ? CRATE_PRICE : sale ? tier(item).resale : price(item)!
-      text('lkConfirmType', sale ? 'Sell back to the shop' : kind === 'auto' ? 'Auto open' :
-        opening ? 'Open crates' : crate ? 'Buy sealed crates' : 'Buy a finish')
-      text('lkConfirmTitle', crate ? (sale ? '' : gold(amount) + ' ') + crateLabel(item, amount) : label(item))
-      $<HTMLImageElement>('lkConfirmImage').src = crate ? getCrateThumbnail(item) : getSkinThumbnail(item)
-      hide('lkQuantity', !sale)
+      const limit = buyingCrates ? Math.floor(Math.min(balance, MAX_TOTAL) / CRATE_PRICE) : amount
+      text('lkConfirmTitle', crate ? crateLabel(item, 1) : label(item))
+      hide('lkQuantity', !sale && !crate)
+      hide('lkMax', !buyingCrates)
+      hide('lkBatch', true)
       text('lkUnit', crate ? 'Crates' : 'Copies')
-      copies.max = String(amount)
-      copies.value = '1'
+      copies.max = String(limit)
+      copies.value = buyingCrates ? String(amount) : '1'
       function update() {
-        const n = sale ? copies.valueAsNumber : amount
-        const valid = copies.validity.valid
+        const n = copies.valueAsNumber, valid = copies.validity.valid
         minus.disabled = !valid || n === 1
-        plus.disabled = !valid || n === amount
+        plus.disabled = !valid || n === limit
+        max.disabled = n === limit
         confirm.disabled = !valid
-        text('lkConfirm', sale ? 'Confirm sale' : kind === 'auto' ? 'Start auto open' : opening ? 'Open 10' : 'Confirm purchase')
-        $('lkTotal').innerHTML = opening ? 'One random finish per crate' :
-          valid ? (sale ? 'You receive' : 'You pay') + coins(n * cost) : ''
-        text('lkWarning', !valid ? 'Choose a quantity from 1 to ' + gold(amount) + '.' :
+        $('lkTotal').innerHTML = (sale ? 'You receive' : 'You pay') + (valid ? coins(n * cost) : ' —')
+        const left = balance - n * cost
+        text('lkWarning', !valid ? 'Enter a whole number from 1 to ' + gold(limit) + '.' :
           sale && equipped && n === amount ? 'This is your last equipped copy. Your weapon will return to its default finish.' :
-          kind === 'auto' ? 'Opens your sealed crates one at a time. Stop anytime. No new crates will be bought.' :
-          opening ? 'All ten open together. Opened crates cannot be refunded.' :
-          crate && !sale ? 'Delivered sealed to Inventory. Sell back for ' + CRATE_PRICE + ' coins each or open later.' : '')
+          buyingCrates ? cost + ' coins each · ' + gold(left) + (left === 1 ? ' coin' : ' coins') + ' left after purchase' : '')
       }
       plus.onclick = () => { copies.stepUp(); update() }
       minus.onclick = () => { copies.stepDown(); update() }
+      max.onclick = () => { copies.value = String(limit); update() }
       copies.oninput = update
       confirm.onclick = () => {
         if (!copies.checkValidity()) return
         dialog.close()
-        proceed(sale ? copies.valueAsNumber : amount)
+        proceed(copies.valueAsNumber)
       }
       update()
-      dialog.showModal()
+      show(item, sale ? 'Sell back to the shop' : crate ? 'Buy sealed crates' : 'Buy a finish',
+        sale ? 'Confirm sale' : 'Confirm purchase')
     },
   }
 }
@@ -210,12 +253,13 @@ export function locker(options: Options) {
   let preview: ReturnType<typeof lockerPreview> | undefined
   let username: string | undefined, state: Locker | undefined
   let selected: Skin | Collection | undefined, crate: Collection = 'breakwater', tab: Tab = 'shop'
-  let results: { count: number; items: Record<string, number> } | undefined
-  let auto: { limit: number; timer?: number } | undefined
+  let results: { batch: CrateBatch; count: number; items: Record<string, number> } | undefined
+  let auto: { batch: CrateBatch; limit: number; timer?: number } | undefined
   let pending = false, revealing = false, generation = 0
   let notice = ''
   const copies = (s: Skin) => state?.owned[s.id] ?? 0
   const sealed = (key: Collection) => state?.crates[key] ?? 0
+  const repeatSize = () => results?.batch === 10 && sealed(crate) >= 10 ? 10 : 1
   const equipped = (s: Skin) => state?.equipped[s.weapon] === s.id
 
   function balance() {
@@ -248,11 +292,11 @@ export function locker(options: Options) {
     if (!revealing) preview!.show(skin ?? set)
     $('lkTags').innerHTML = !skin && !cases && !stack && !revealing ? icon('chest') + 'Weapon finishes' :
       mark(set) + names[set] + (skin ? '<span>' + tier(skin).name + '</span>' : '')
-    text('lkTitle', revealing ? (results?.count === 10 && !auto ? 'Opening 10 crates…' : 'Opening crate…') :
+    text('lkTitle', revealing ? (results?.batch === 10 ? 'Opening 10 crates…' : 'Opening crate…') :
       skin ? skin.name : cases || stack ? crateLabel(crate, 1) : tab === 'inventory' ? 'Inventory' : 'Weapon shop')
     text('lkSubtitle', revealing ? '' : skin ? weaponName(skin) + (qty ? ' · ' + gold(qty) + ' owned' : '') +
       (equipped(skin) ? ' · Equipped' : '') : stack ? gold(available) + ' sealed · ' + CRATE_PRICE + ' coins back each' :
-      cases ? CRATE_PRICE + ' coins · One finish per crate' : '')
+      cases ? CRATE_PRICE + ' coins each · One finish per crate' : '')
     showActions(skin, qty, available)
   }
 
@@ -262,7 +306,7 @@ export function locker(options: Options) {
       const opened = results?.count ?? 0
       progress.max = auto.limit
       progress.value = opened
-      text('lkStatus', 'Auto open · ' + gold(opened) + ' / ' + gold(auto.limit) + ' opened · ' + gold(available) + ' left')
+      text('lkStatus', 'Auto open ×' + auto.batch + ' · ' + gold(opened) + ' / ' + gold(auto.limit) + ' opened · ' + gold(available) + ' left')
       // Keep the stop control focused and clickable throughout every request and reveal.
       if (!actions.querySelector('[data-act=stop]')) {
         actions.replaceChildren()
@@ -286,10 +330,10 @@ export function locker(options: Options) {
         action('case', 'View crate', true)
         hint = 'Possible drop from a ' + crateLabel(crate, 1) + '.'
       } else {
-        action('buyCrate', 'Buy 1' + coins(CRATE_PRICE), true, state.coins < CRATE_PRICE)
+        action('buyCrate', 'Buy crates', true, state.coins < CRATE_PRICE)
         action('buyTen', 'Buy 10' + coins(10 * CRATE_PRICE), false, state.coins < 10 * CRATE_PRICE)
         hint = state.coins < CRATE_PRICE ? 'You need ' + gold(CRATE_PRICE - state.coins) + ' more coins.' :
-          'Delivered sealed. Open or resell in Inventory.'
+          'Choose a quantity. Open or resell in Inventory.'
       }
       if (available) action('stack', 'Owned ×' + gold(available))
     } else if (typeof selected === 'string') {
@@ -298,7 +342,7 @@ export function locker(options: Options) {
         action('openTen', 'Open 10', false, available < 10)
         action('auto', 'Auto open')
         action('sellCrate', 'Sell' + coins(CRATE_PRICE))
-        hint = 'Each crate gives one random finish.'
+        hint = available < 10 ? 'Each crate gives one random finish.' : 'Auto open one or ten crates at a time.'
       } else {
         hint = 'No sealed ' + crateLabel(crate, 0) + ' left.'
         action('case', 'Browse crates', true)
@@ -308,27 +352,24 @@ export function locker(options: Options) {
       if (qty) action('owned', 'Inventory')
       action('buy', 'Buy' + coins(amount), true, state.coins < amount)
       if (state.coins < amount) hint = 'You need ' + gold(amount - state.coins) + ' more coins.'
+    } else if (results) {
+      hint = !qty ? 'You no longer own this finish' : results.count > 1 ? gold(results.count) + ' finishes added' :
+        qty > 1 ? 'Duplicate added to inventory' : 'Added to inventory'
+      action('owned', 'Inventory', !qty && !available)
+      if (skin && qty) action('equip', equipped(skin) ? 'Use default' : 'Equip', !available)
+      if (available) action('again', 'Open ' + repeatSize() + ' more', true)
     } else if (skin && qty) {
       const active = equipped(skin)
-      if (results) {
-        if (available) action('stack', 'Crates ×' + gold(available))
-        action('owned', 'Inventory')
-        hint = results.count > 1 ? gold(results.count) + ' finishes added to your inventory.' :
-          qty > 1 ? 'Duplicate added to your inventory.' : 'Added to your inventory.'
-      } else {
-        action('sell', 'Sell ' + coins(tier(skin).resale))
-        if (!active && state.equipped[skin.weapon]) hint = 'Replaces ' + (skinById(state.equipped[skin.weapon])?.name ?? 'current finish') + '.'
-      }
+      action('sell', 'Sell ' + coins(tier(skin).resale))
+      if (!active && state.equipped[skin.weapon]) hint = 'Replaces ' + (skinById(state.equipped[skin.weapon])?.name ?? 'current finish') + '.'
       action('equip', active ? 'Use default' : 'Equip', true)
-    } else if (results) {
-      hint = 'You no longer own this finish.'
-      action('owned', 'Inventory', true)
     } else {
       hint = weapon.value || rarity.value || collection.value ? 'Try a different filter.' : 'Get your first finish in the shop or open a crate.'
       action('crates', 'Crates')
       action('shop', 'Browse shop', true)
     }
-    text('lkStatus', notice || hint)
+    const remaining = results && !pending && !revealing ? ' · ' + gold(available) + (available === 1 ? ' crate left' : ' crates left') : ''
+    text('lkStatus', (notice || hint) + remaining)
   }
 
   function updateStacks() {
@@ -420,21 +461,21 @@ export function locker(options: Options) {
   function stopAuto() {
     if (!auto) return
     clearAuto()
-    notice = pending ? 'Finishing the current crate…' : 'Auto open stopped.'
+    notice = pending ? 'Finishing the current opening…' : 'Auto open stopped.'
     if (revealing) finishReveal()
     else render()
   }
   function finishReveal() {
     revealing = false
     if (auto && results) {
-      if (results.count >= auto.limit || !sealed(crate)) clearAuto()
+      if (results.count >= auto.limit || sealed(crate) < auto.batch) clearAuto()
       else {
         // One request at a time, capped at the initial stack. A purchase in
         // another tab must never extend an ongoing run.
         auto.timer = window.setTimeout(() => {
           if (!auto) return
-          if (!dialog.open || document.hidden || !sealed(crate) || !dialog.contains(document.activeElement)) return stopAuto()
-          void apply({ kind: 'open', collection: crate, quantity: 1 })
+          if (!dialog.open || document.hidden || sealed(crate) < auto.batch || !dialog.contains(document.activeElement)) return stopAuto()
+          void apply({ kind: 'open', collection: crate, quantity: auto.batch })
         }, 1100)
       }
     }
@@ -446,6 +487,9 @@ export function locker(options: Options) {
   async function apply(op: SkinAction) {
     if (pending || revealing || !state) return
     const current = generation
+    // Only auto open collects multiple receipts. Stopping during a request
+    // still includes its drops, and a failed manual repeat keeps the old view.
+    const previous = auto ? results : undefined
     pending = true
     notice = ''
     showDetail()
@@ -456,7 +500,7 @@ export function locker(options: Options) {
       if (op.kind === 'open') {
         const drops = (receipt.drops ?? []).map(skinById).filter(s => !!s)
         if (drops.length !== op.quantity) throw Error('Check your inventory for the results.')
-        results ??= { count: 0, items: {} }
+        results = previous ?? { batch: op.quantity, count: 0, items: {} }
         results.count += drops.length
         for (const { id } of drops) results.items[id] = (results.items[id] ?? 0) + 1
         selected = drops.sort(rarityOrder)[0]
@@ -590,6 +634,8 @@ export function locker(options: Options) {
   $('lkReset').onclick = () => preview?.reset()
   $('lkIn').onclick = () => preview?.scaleBy(1.2)
   $('lkOut').onclick = () => preview?.scaleBy(1 / 1.2)
+  // Focus moves from Skip to Open more. Holding Enter must not start another batch.
+  actions.onkeydown = e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }
   actions.onclick = e => {
     const what = (e.target as Element).closest('button')?.dataset.act
     if (what === 'stop') return stopAuto()
@@ -601,25 +647,26 @@ export function locker(options: Options) {
     if (what === 'case') return switchTo('crates')
     if (what === 'stack') return switchTo('inventory', crate)
     if (what === 'buyCrate' || what === 'buyTen') {
-      const quantity = what === 'buyTen' ? 10 : 1
-      return confirm.show(crate, 'buy', quantity, () => void apply({ kind: 'buyCrate', collection: crate, quantity }))
+      if (!state) return
+      return confirm.order(crate, 'buy', what === 'buyTen' ? 10 : 1,
+        quantity => void apply({ kind: 'buyCrate', collection: crate, quantity }), { balance: state.coins })
     }
-    if (what === 'sellCrate') return confirm.show(crate, 'sell', sealed(crate),
+    if (what === 'sellCrate') return confirm.order(crate, 'sell', sealed(crate),
       quantity => void apply({ kind: 'sellCrate', collection: crate, quantity }))
     if (what === 'open') return void apply({ kind: 'open', collection: crate, quantity: 1 })
-    if (what === 'openTen') return confirm.show(crate, 'open', 10,
-      () => void apply({ kind: 'open', collection: crate, quantity: 10 }))
-    if (what === 'auto') return confirm.show(crate, 'auto', sealed(crate), limit => {
-      auto = { limit }
-      void apply({ kind: 'open', collection: crate, quantity: 1 })
+    if (what === 'again' && results && sealed(crate))
+      return void apply({ kind: 'open', collection: crate, quantity: repeatSize() })
+    if (what === 'auto' || what === 'openTen') return confirm.open(crate, what, sealed(crate), (batch, limit) => {
+      if (what === 'auto') auto = { limit, batch }
+      void apply({ kind: 'open', collection: crate, quantity: batch })
     })
     const skin = typeof selected === 'string' ? undefined : selected
     if (!skin) return
     if (what === 'owned') switchTo('inventory', skin)
     if (what === 'equip') void apply({ kind: 'equip', weapon: skin.weapon, skin: equipped(skin) ? null : skin.id })
-    if (what === 'buy') confirm.show(skin, 'buy', 1, () => void apply({ kind: 'buy', skin: skin.id }))
-    if (what === 'sell') confirm.show(skin, 'sell', copies(skin),
-      quantity => void apply({ kind: 'sell', skin: skin.id, quantity }), equipped(skin))
+    if (what === 'buy') confirm.order(skin, 'buy', 1, () => void apply({ kind: 'buy', skin: skin.id }))
+    if (what === 'sell') confirm.order(skin, 'sell', copies(skin),
+      quantity => void apply({ kind: 'sell', skin: skin.id, quantity }), { equipped: equipped(skin) })
   }
   return {
     close,

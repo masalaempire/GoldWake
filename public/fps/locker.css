@@ -208,19 +208,26 @@
 #lkActions [data-act=openTen]:enabled {color:var(--gold);border-color:var(--gold)}
 #lkActions [data-act=stack] {overflow-wrap:anywhere}
 #lkActions [data-act=buyTen] {flex:1;white-space:nowrap}
+#lkActions [data-act=again] {flex:1.25;white-space:nowrap}
 
-/* Sale and direct purchase review */
+/* Purchases, sales and crate openings */
 #lockerConfirm {width:min(440px,92vw);max-height:93dvh;overflow-y:auto;overscroll-behavior:contain;padding:22px 26px;background:linear-gradient(140deg,#103849,#071d2b)}
 #lockerConfirm small {font-size:15px;letter-spacing:.12em;color:var(--gold)}
 #lkConfirmTitle {margin-top:6px;font-size:29px;line-height:1.15}
 #lkConfirmImage {display:block;width:70%;height:clamp(52px,14dvh,120px);object-fit:contain;margin:16px auto}
 #lkTotal,#lkQuantity {display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--rule)}
 #lkQuantity label {margin-right:auto}
+#lkQuantity button {flex:none}
+#lkQuantity #lkMax {width:48px;font-size:16px;color:var(--tide)}
+#lkBatch {margin-bottom:14px}
+#lkBatch button {font-size:17px}
+#lkTotal {min-height:49px}
 #lkTotal .lkCoins {margin-left:auto;font:700 22px Cond,Arial,sans-serif}
 #lkCopies {min-width:0;width:6.4em;padding:6px 0;background:#081f2c;text-align:center;border:1px solid var(--rule);border-radius:4px;font-weight:600;appearance:textfield}
 #lkCopies::-webkit-outer-spin-button,#lkCopies::-webkit-inner-spin-button {appearance:none;margin:0}
 #lkCopies:focus-visible {outline:2px solid var(--gold)}
 #lkWarning {color:#ffb897;font-size:15px}
+#lkQuantity:not([hidden]):has(input:valid ~ #lkMax:not([hidden])) ~ #lkWarning {color:var(--soft)}
 #lkWarning:not(:empty) {margin-bottom:.82em}
 .lkConfirmButtons {margin-top:8px}
 .lkConfirmButtons .primary {font-size:18px}
@@ -311,6 +318,11 @@
   .lkCatalog {min-height:355px}
 }
 @media(max-width:359px) {
+  #lkConfirmTitle {font-size:24px}
+  .lkConfirmButtons .primary {flex:1.25;font-size:16px;letter-spacing:.03em;padding-inline:5px}
+  #lkQuantity {gap:4px}
+  #lkQuantity button {width:30px}
+  #lkQuantity #lkMax {width:39px}
   #lockerDialog {--pad:9px}
   .lkHead {gap:3px;padding-inline:4px}
   .lkHead .lockerTabs button {font-size:14px;letter-spacing:0}
