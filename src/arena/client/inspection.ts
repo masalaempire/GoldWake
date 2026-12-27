@@ -2,6 +2,7 @@ import * as T from 'three'
 import { isGun, PISTOL, WEAPONS, type WeaponId } from '../catalog.ts'
 import { frameInspection, type Handheld, type Insets } from './inspection-framing.ts'
 import { gunInspection } from './gun-inspection.ts'
+import { knifePalmY, orientKnife } from './hands.ts'
 import { AIM, FIRE, RELOAD, USE, DROP, type Body } from '../sim.ts'
 
 // This clock belongs to the local controller. Neither pressing Inspect nor
@@ -48,25 +49,29 @@ export function inspectInsets() {
   }
 }
 
-const turn = new T.Euler(), face = new T.Quaternion()
-const ease = T.MathUtils.smoothstep
+const face = new T.Quaternion()
+const { smoothstep: ease, lerp } = T.MathUtils
 
-// Raise the guard, show the near flat, turn edge-on to catch the light on
-// the reverse and roll back into the working grip. The long pauses have a
-// little drift, with the leading edge settling just after the wrist.
+// Keep the elbow tucked under the fist. Rock from one diagonal to the
+// other to show both flats without pushing the arm out at full extension.
 function knifeInspection(kit: Handheld, t: number, aspect: number, inset: Insets, lift: number) {
-  const roll = ease(t, .36, .495) - ease(t, .619, .756)
-  const settle = ease(t, .103, .178) - ease(t, .178, .25)
-  const cant = ease(t, .33, .523) - ease(t, .625, .795)
-  const look = ease(t, .19, .38) - ease(t, .53, .711)
+  const reach = ease(t, .314, .506) - ease(t, .568, .752)
+  const roll = ease(t, .352, .521) - ease(t, .589, .743)
+  const settle = ease(t, .11, .176) - ease(t, .176, .27)
+  const narrow = 1 - ease(aspect, .48, 1.16)
   const rock = Math.sin(2 * Math.PI * (t - .11))
   const drift = Math.sin(5 * Math.PI * (t - .12))
-  const pitch = -.115 + .06 * rock + .045 * settle
-  const twist = .135 + 2.89 * roll - .085 * settle + .13 * drift
-  const angle = .035 + .36 * cant + .048 * look - .092 * settle + .033 * drift
-  face.setFromEuler(turn.set(pitch, twist, angle, 'ZXY'))
-  frameInspection(kit, face, aspect, inset, lift, 1.018 + .011 * rock,
-    (.445 - .116 * cant + .024 * drift) * Math.min(1, 1.5 / aspect), -.15)
+  const tuck = 4 * roll * (1 - roll)
+  const yaw = lerp(-.24 - .44 * narrow, .69 + .08 * narrow, reach)
+  const rise = lerp(1.08 - .07 * narrow, .94, reach)
+  const turn = lerp(1.1 - .59 * narrow, -.65 + .27 * narrow, roll)
+  orientKnife(face,
+    yaw + .036 * drift,
+    rise + .038 * settle + .03 * rock + .15 * tuck,
+    turn + .051 * drift,
+    .54 + .047 * rock - .058 * settle - .21 * tuck - .06 * narrow)
+  frameInspection(kit, face, aspect, inset, lift, 1.012 + .006 * rock,
+    (.37 - .3 * reach + .022 * drift) * Math.min(1, 1.55 / aspect), -.88, knifePalmY)
 }
 
 export function inspectionPose(kit: Handheld, progress: number, aspect: number, inset = defaultInsets) {

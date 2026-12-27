@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PerspectiveCamera, Vector3, Mesh } from 'three'
+import { PerspectiveCamera, Quaternion, Vector3, Mesh } from 'three'
 import { GUN_GROUPS, WEAPONS } from '../src/arena/catalog.ts'
 import { SKINS } from '../src/arena/skins.ts'
 import { firstPerson, model } from '../src/arena/client/arms.ts'
@@ -90,6 +90,78 @@ test('knife swings alternate, settle within the attack interval and restart from
   assert.equal(swing.progress(1000 + cycle * 5), 1)
   trail.geometry.dispose()
   trail.material.dispose()
+})
+
+test('the knife leads with the knuckles and keeps the wrist seated through both cuts and inspection', () => {
+  const kit = firstPerson('knife'), { root } = kit
+  const fist = root.getObjectByName('knife-fist')!, cuff = fist.getObjectByName('knife-cuff')!
+  const anchor = cuff.position.clone(), forward = new Vector3(), sleeve = new Vector3(), joint = new Vector3()
+  for (const aspect of [.46, 1, 16 / 9, 2.35]) {
+    const swing = new KnifeSwing()
+    root.scale.setScalar(.72 * Math.min(1, .61 + .39 * aspect))
+    const check = (now: number, inspect = 0, draw = 0) => {
+      knifePose(kit, swing, now, aspect, draw, 1, now * .012, inspect)
+      root.updateMatrixWorld()
+      // Measure the actual mesh landmarks, independent of the pose angles.
+      cuff.getWorldPosition(joint)
+      forward.set(-.046, -.08, -.053).applyMatrix4(fist.matrixWorld).sub(joint).normalize()
+      cuff.getWorldDirection(sleeve).negate()
+      assert.ok(cuff.position.distanceTo(anchor) < 1e-6, 'cuff slipped around the palm')
+      assert.ok(forward.z < -.2, 'knuckles turned back towards the player')
+      assert.ok(forward.angleTo(sleeve) < Math.PI / 9, 'wrist folded across the sleeve')
+    }
+    for (let step = 0; step <= 12; step++) check(step * 13, 0, 1 - step / 12)
+    const back = new Vector3(0, 0, -1).transformDirection(fist.matrixWorld)
+    assert.ok(forward.z < -.7 && back.y > .6 && back.z > .2, 'idle grip should face forward, palm down')
+    for (let step = 0; step <= 306; step++) check(200 + step * 1000 / 60, step / 306)
+    for (let i = 0; i < 2; i++) {
+      const start = 6000 + i * WEAPONS.knife.cycle
+      swing.strike(start)
+      for (let step = 0; step <= 100; step++) check(start + WEAPONS.knife.cycle * step / 100)
+    }
+  }
+})
+
+test('knife inspection keeps the arm close when showing the reverse and passing edge-on', () => {
+  const kit = firstPerson('knife'), swing = new KnifeSwing(), aspect = 3282 / 1910
+  const camera = new PerspectiveCamera(54, aspect, .03, 5)
+  const cuff = kit.root.getObjectByName('knife-cuff')!
+  const palm = new Vector3(), last = new Vector3(), rim = new Vector3(), below = new Vector3()
+  kit.root.scale.setScalar(.72)
+  for (let frame = 0; frame <= 306; frame++) {
+    knifePose(kit, swing, frame * 1000 / 60, aspect, 0, 0, 0, frame / 306, { top: .15, bottom: .145, side: .065 })
+    kit.root.updateMatrixWorld()
+    palm.set(0, -.09, 0).applyMatrix4(kit.root.matrixWorld)
+    assert.ok(palm.z > -.8, 'grip pushed away from the camera')
+    if (frame) assert.ok(last.distanceTo(palm) < .02, 'grip jumped as the blade changed sides')
+    last.copy(palm)
+    // Intersect the projected sleeve centreline with the bottom of the screen.
+    rim.set(0, 0, .052).applyMatrix4(cuff.matrixWorld).project(camera)
+    below.set(0, 0, .1).applyMatrix4(cuff.matrixWorld).project(camera)
+    const slope = aspect * (below.x - rim.x) / (below.y - rim.y)
+    assert.ok(below.y < rim.y && (1 + rim.y) * .5 * Math.hypot(1, slope) < .32, 'elbow extended too far')
+  }
+})
+
+test('interrupting a knife turn carries both hands directly into the attack', () => {
+  const kit = firstPerson('knife'), { root, support } = kit
+  root.scale.setScalar(.72)
+  for (const t of [.025, .08, .25, .425, .54, .66, .84, .94]) {
+    const swing = new KnifeSwing()
+    knifePose(kit, swing, 5000, 1.72, 0, 0, 0, t)
+    const left = support.getWorldPosition(new Vector3()), rotation = support.getWorldQuaternion(new Quaternion())
+    const previous = root.quaternion.clone()
+    swing.strike(5000, kit)
+    for (let frame = 0; frame <= 12; frame++) {
+      knifePose(kit, swing, 5000 + frame * 1000 / 60, 1.72, 0, 0, 0, 0)
+      if (frame === 0) {
+        assert.ok(support.getWorldPosition(new Vector3()).distanceTo(left) < 1e-6)
+        assert.ok(support.getWorldQuaternion(new Quaternion()).angleTo(rotation) < 1e-6)
+      }
+      assert.ok(root.quaternion.angleTo(previous) < .45, 'wrist snapped back to the wind-up')
+      previous.copy(root.quaternion)
+    }
+  }
 })
 
 test('inspections turn smoothly through both knife faces and release and catch the rifle fore-end', () => {

@@ -49,7 +49,7 @@ function clearance(a: number, b: number) {
 // camera. Bias moves the grip through the spare room on each axis, so the
 // subject stays in frame even on a phone or behind the team banners.
 export function frameInspection(kit: Handheld, orientation: T.Quaternion, aspect: number, inset: Insets,
-  lift: number, depthFactor = 1, biasX = 0, biasY = 0) {
+  lift: number, depthFactor = 1, biasX = 0, biasY = 0, palmY?: number) {
   const { root, contour } = kit
   const slope = Math.tan(27 * Math.PI / 180)
   const kx = (1 - 2 * inset.side) * slope * aspect
@@ -63,7 +63,14 @@ export function frameInspection(kit: Handheld, orientation: T.Quaternion, aspect
     bottom = Math.max(bottom, down * z - y)
   }
   const depth = clearance(.44, clearance((left + right) / 2, (top + bottom) / (up + down))) * depthFactor
-  const x = T.MathUtils.lerp(left - depth, depth - right, .5 + .5 * biasX) * kx
+  let x = T.MathUtils.lerp(left - depth, depth - right, .5 + .5 * biasX) * kx
+  if (palmY !== undefined) {
+    // Follow the projected fist through a turn. Centring on the changing
+    // outline would yank the wrist sideways when the blade goes edge-on.
+    const palm = position.set(0, palmY, 0).multiply(root.scale).applyQuaternion(orientation)
+    const aim = (depth - palm.z) * slope * aspect * biasX - palm.x
+    x = T.MathUtils.clamp(aim, (left - depth) * kx, (depth - right) * kx)
+  }
   const y = T.MathUtils.lerp(bottom - depth * down, depth * up - top, .5 + .5 * biasY)
   root.position.lerp(position.set(x, y, -depth), lift)
   root.quaternion.slerp(orientation, lift)

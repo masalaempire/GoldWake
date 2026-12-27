@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { WEAPONS } from '../catalog.ts'
 import type { Handheld, Insets } from './inspection-framing.ts'
+import { knifePalmY, orientKnife } from './hands.ts'
 import { inspectionPose } from './inspection.ts'
 
 const ease = T.MathUtils.smoothstep
@@ -14,6 +15,8 @@ export class KnifeSwing {
   private fromInspect = false
   private origin = new T.Vector3()
   private orientation = new T.Quaternion()
+  private guardOrigin = new T.Vector3()
+  private guardOrientation = new T.Quaternion()
 
   reset() {
     this.start = -Infinity
@@ -26,54 +29,58 @@ export class KnifeSwing {
     if (this.fromInspect && inspected) {
       this.origin.copy(inspected.root.position)
       this.orientation.copy(inspected.root.quaternion)
+      inspected.support.getWorldPosition(this.guardOrigin)
+      inspected.support.getWorldQuaternion(this.guardOrientation)
     }
   }
   progress(now: number) { return T.MathUtils.clamp((now - this.start) / cycle, 0, 1) }
 
-  // A cut from inspection begins at the raised wrist. This blend affects
-  // only the visible hand. Strike timing still belongs to the simulation.
+  // Join the cut in progress instead of snapping back to the wind-up.
+  // This is visual only. Strike timing still belongs to the simulation.
   transition(t: number, pos: T.Vector3, q: T.Quaternion) {
-    if (!this.fromInspect || t >= .19) return 0
-    const weight = 1 - ease(t, 0, .19)
+    if (!this.fromInspect || t >= .31) return 0
+    const weight = 1 - ease(t, 0, .31)
     pos.lerp(this.origin, weight)
     q.slerp(this.orientation, weight)
     return weight
   }
+
+  // The other hand may still be in view as inspection starts or ends.
+  transitionGuard(guard: T.Group, weight: number) {
+    guard.position.lerp(this.guardOrigin, weight)
+    guard.quaternion.slerp(this.guardOrientation, weight)
+  }
 }
 
-// Phase, palm displacement in metres, then wrist pitch, twist and cant
-// relative to guard. The hand leads the blade, passes through the cut and
-// recovers on a lower arc. A chained cut leads with the opposite edge.
-type Key = [number, number, number, number, number, number, number]
+// Metres from guard, then absolute forearm and blade angles in radians.
+type Key = [phase: number, x: number, y: number, z: number, yaw: number, rise: number, roll: number, tip: number]
+const guard = [.36, .64, 1.49, .76] as const
 function stroke(keys: Key[]) {
-  const curve = new T.CubicInterpolant(new Float32Array(keys.map(k => k[0])),
-    new Float32Array(keys.flatMap(k => k.slice(1))), 6)
+  const frames: Key[] = [[0, 0, 0, 0, ...guard], ...keys, [1, 0, 0, 0, ...guard]]
+  const curve = new T.CubicInterpolant(new Float32Array(frames.map(k => k[0])),
+    new Float32Array(frames.flatMap(k => k.slice(1))), 7)
   curve.settings = { endingStart: T.ZeroSlopeEnding, endingEnd: T.ZeroSlopeEnding }
   return curve
 }
 const forehand = stroke([
-  [0,     0,     0,     0,      0,    0,     0],
-  [.075,  .045,  .041, -.055,   .08, -.18,  -.38],
-  [.16,  -.096,  .077, -.172,  -.17, -.18,  -.08],
-  [.267, -.345,  .049, -.216,  -.47, -.07, -1.04],
-  [.386, -.393,  .058, -.173,  -.08,  .13, -2.12],
-  [.485, -.388,  .055, -.132,  -.05,  .17, -2.21],
-  [.642, -.228, -.094, -.062,  -.65,  .05, -1.52],
-  [.775, -.041, -.104,  .016,  -.38,  .11,  -.24],
-  [.908,  .008,  .003,  .004,   .04, -.02,   .04],
-  [1,     0,     0,     0,      0,    0,     0],
+  [.086,  .048,  .044,  .014,   .11, .6,   .83, .51],
+  [.166, -.055,  .087, -.113,   .38, .48,  .91, .74],
+  [.262, -.248,  .078, -.215,   .73, .31, 1.29, .88],
+  [.385, -.336,  .048, -.193,   .85, .33, 1.5,  .92],
+  [.484, -.315,  .016, -.151,   .8,  .37, 1.43, .88],
+  [.645, -.214, -.057, -.062,   .66, .35, 1.02, .87],
+  [.798, -.036, -.045,  .016,   .28, .45, 1.27, .86],
+  [.917,  .006,  .004,  .004,   .37, .66, 1.5,  .75],
 ])
 const backhand = stroke([
-  [0,     0,     0,     0,      0,    0,     0],
-  [.093, -.128, -.017, -.037,   .14, -.67,  -.42],
-  [.182, -.233,  .017, -.094,   .03,-1.73,  -.59],
-  [.288, -.096,  .089, -.205,  -.29,-2.44, -1.17],
-  [.414,  .083,  .076, -.155,   .06,-2.66, -1.95],
-  [.523,  .119, -.014, -.069,   .09,-2.32, -2.24],
-  [.667,  .068, -.082,  .027,  -.47, -.83, -1.23],
-  [.795,  .012, -.037,  .017,  -.24, -.22,  -.19],
-  [.916, -.004,  .005,  .002,   .025, .02,   .03],
-  [1,     0,     0,     0,      0,    0,     0],
+  [.089, -.127, -.019, -.028,   .59, .48, 1.02, .76],
+  [.176, -.286, -.009, -.111,   .82, .57,  .49, .68],
+  [.276, -.167,  .052, -.175,   .49, .64, -.31, .72],
+  [.386,  .049,  .084, -.173,   .12, .62, -.81, .75],
+  [.508,  .092,  .038, -.094,  -.12, .54, -.85, .75],
+  [.668,  .021, -.059, -.017,   .22, .48,  .14, .77],
+  [.805, -.008, -.035,  .016,   .29, .46, 1.19, .89],
+  [.924,  .001,  .004,  .002,   .37, .66, 1.5,  .75],
 ])
 
 const rotation = new T.Euler(), wrist = new T.Vector3(), inverse = new T.Quaternion()
@@ -81,11 +88,11 @@ function pose(pos: T.Vector3, q: T.Quaternion, scale: number, side: number, swin
   draw: number, bob: number, sway: number) {
   const k = (swing.backhand ? backhand : forehand).evaluate(t)
   const narrow = 1 - side
-  const pitch = -.67 - .36 * narrow + k[3] * (1 - .5 * narrow) - draw * .34
-  q.setFromEuler(rotation.set(pitch, 2.72 + k[4], 1.24 + k[5] + .12 * draw + sway * 1.2, 'ZXY'))
-  pos.set((.19 + k[0]) * side + sway, -.176 + k[1] + bob - draw * .209, -.487 + k[2] - .067 * narrow)
-  // Rotate about the centre of the clenched fist, not the crossguard.
-  pos.add(wrist.set(0, .09 * scale, 0).applyQuaternion(q))
+  orientKnife(q, k[3] * (1 - .45 * narrow), k[4] - .1 * narrow - .22 * draw,
+    k[5] * (1 - .52 * narrow) + .85 * sway, k[6] + .14 * narrow + .09 * draw)
+  pos.set((.206 + k[0]) * side + sway, -.181 + k[1] + bob - draw * .209, -.515 + k[2] - .067 * narrow)
+  // Keep the centre of the clenched fist on its path as the blade turns.
+  pos.add(wrist.set(0, -knifePalmY * scale, 0).applyQuaternion(q))
   return swing.transition(t, pos, q)
 }
 
@@ -102,12 +109,13 @@ export function knifePose(kit: Handheld, swing: KnifeSwing, now: number, aspect:
   // guard can then tuck out of the slash and lead the return independently.
   const inspect = ease(inspection, 0, .123) * (1 - ease(inspection, .8, .981))
   const pull = ease(t, 0, .165) * (1 - ease(t, .62, .964))
-  const tuck = Math.max(pull, inspect, interrupted, draw)
-  inverse.copy(root.quaternion).invert()
+  const tuck = Math.max(pull, inspect, draw)
   support.position.set(-.09 - (.118 + .072 * pull) * side - .62 * sway, -.216 + bob * .7 - .298 * tuck, -.46 + .056 * tuck)
-    .sub(root.position).applyQuaternion(inverse).divideScalar(root.scale.x)
   support.quaternion.setFromEuler(rotation.set(.207 - .11 * tuck + .012 * breath, -.435 + .2 * pull, -.23, 'YXZ'))
-    .premultiply(inverse)
+  if (interrupted) swing.transitionGuard(support, interrupted)
+  inverse.copy(root.quaternion).invert()
+  support.position.sub(root.position).applyQuaternion(inverse).divideScalar(root.scale.x)
+  support.quaternion.premultiply(inverse)
   kit.sleeves(1)
 }
 

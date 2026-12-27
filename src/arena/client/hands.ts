@@ -42,21 +42,36 @@ function loft(b: Batch, across: V, sections: Section[], color = leather) {
 
 const x: V = [1, 0, 0], y: V = [0, 1, 0], z: V = [0, 0, 1]
 
+// Aim the forearm first, then rotate the fist about its length. In the
+// neutral grip the edge (+X) faces forward and the thumb (+Y) is on top.
+// Tip inclines the blade towards the knuckles without spinning the handle.
+export const knifePalmY = -.09
+const arm = new T.Euler(), handle = new T.Quaternion()
+export function orientKnife(q: T.Quaternion, yaw: number, rise: number, roll: number, tip: number) {
+  q.setFromEuler(arm.set(rise, yaw, roll, 'YXZ'))
+  return q.multiply(handle.setFromEuler(arm.set(0, Math.PI / 2, -tip, 'YXZ')))
+}
+
 // The knife handle runs up the Y axis. Leave the guard and pommel exposed.
 // The back of the hand faces -Z, with fingers curling around onto +Z.
 function knifeGrip(b: Batch) {
-  loft(b, y, [[95,-144,-39,40,35],[73,-128,-44,62,46],[38,-96,-64,84,43],
-    [-12,-84,-69,91,37],[-46,-80,-53,75,28]], pad)
+  loft(b, y, [[104,-144,-39,51,42],[80,-124,-44,67,49],[38,-96,-64,84,43],
+    [-12,-84,-69,91,37],[-46,-80,-53,78,28]], pad)
   for (let i = 0; i < 4; i++) {
-    const v = -18 - 43 * i, w = [21,22,21,18][i], tip = [24,37,34,23][i]
+    const v = -18 - 43 * i, w = [23,24,23,20][i], tip = [26,39,37,25][i]
     loft(b, y, [[-23,v,-66,w],[-46,v,-52,w+4],[-61,v,-26,w+2],[-63,v,5,w],[-52,v,36,w+1],
-      [-35,v,53,w-1],[-6,v-2,62,w],[tip-10,v-5,59,w-2],[tip,v-9,53,w-4],[tip+4,v-10,49,w-9]], i === 0 ? hide : leather)
+      [-35,v,53,w],[-6,v-2,62,w],[tip-10,v-5,59,w-1],[tip,v-9,53,w-3],[tip+4,v-10,49,w-9]], i === 0 ? hide : leather)
     b.rock([-.035,v/1000,-.073],[.026,.022,.019],pad,[0,0,0],1)
   }
-  loft(b, y, [[80,-104,-43,39],[75,-79,-12,36],[77,-51,28,31],[61,-19,62,29],
-    [30,-16,89,26],[0,-28,99,24],[-18,-43,101,21],[-26,-51,100,13]], 0x875038)
-  b.box([.011,-.078,-.103],[.043,.098,.012],leather,[0,0,.12])
-  for (const i of [-1,1]) b.gem([.011 - i*.004,-.078 + i*.032,-.109],[.005,.006,.004],brass)
+  // The web closes over the grip below the guard. The thumb crosses
+  // the first two fingers and rests against the middle finger.
+  loft(b, y, [[18,-49,-59,42,24],[46,-46,-43,46,24],[59,-46,-13,44,21],
+    [58,-48,21,39,20],[49,-55,42,32,19]], leather)
+  loft(b, y, [[80,-104,-43,39],[76,-71,-20,39],[68,-41,10,32],[59,-25,46,29],
+    [37,-16,75,26],[11,-20,91,24],[-10,-33,97,22],[-23,-48,97,18],[-26,-53,96,12]], 0x875038)
+  loft(b, x, [[16,-132,-89,16,8],[15,-121,-98,24,12],[11,-79,-101,25,13],
+    [6,-35,-98,24,12],[5,-26,-89,16,8]], leather)
+  for (const i of [-1,1]) b.gem([.011 - i*.004,-.078 + i*.032,-.111],[.005,.006,.004],brass)
 }
 
 // Independent guard hand. The wrist is the origin, the fingers point along
@@ -132,11 +147,11 @@ function hand(kind: Grip) {
   return b.mesh(undefined, false)
 }
 
-// Root and support move independently. Anchor each cuff at its wrist and
-// aim the sleeve at a point below the camera, without inheriting grip roll.
+// From the middle knuckles to the heel of the palm in knifeGrip's frame.
+const heel = new T.Vector3(.149, -.064, .014).normalize()
 const axis = new T.Vector3(0, 0, 1)
 const wrist: Record<Grip, V> = {
-  knife:[.034,-.122,-.036], guard:[0,0,0], trigger:[.097,-.178,.126], support:[-.121,-.159,.06],
+  knife:[.103,-.144,-.039], guard:[0,0,0], trigger:[.097,-.178,.126], support:[-.121,-.159,.06],
 }
 export function glove(group: T.Group, kind: Grip, grip = 0) {
   const left = kind === 'guard' || kind === 'support'
@@ -158,6 +173,21 @@ export function glove(group: T.Group, kind: Grip, grip = 0) {
   handMesh.add(cuff)
   group.add(handMesh)
   const target = new T.Vector3(), direction = new T.Vector3(), rotation = new T.Quaternion()
+  if (kind === 'knife') {
+    // Put the knuckles on the cutting-edge side. Keep the cuff seated in
+    // the palm and let it roll with the hand. A 3:1 blend of unit vectors
+    // limits flexion to asin(1/3), even on a cut across the body.
+    handMesh.rotation.y = Math.PI
+    handMesh.name = 'knife-fist'
+    cuff.name = 'knife-cuff'
+    // Keep the open end below the crop on tall screens during a lunge.
+    sleeve.scale.z = 1.15
+    return () => {
+      handMesh.worldToLocal(target.set(.34, -.48, -.14)).sub(cuff.position).normalize()
+      direction.lerpVectors(heel, target, .25).normalize()
+      cuff.quaternion.setFromUnitVectors(axis, direction)
+    }
+  }
   const home = new T.Vector3(left ? -.518 : .197, left ? -.392 : -.354, left ? .399 : .357)
   let resting = false
   return (weight: number, release = 0) => {
@@ -172,13 +202,6 @@ export function glove(group: T.Group, kind: Grip, grip = 0) {
       if (kind === 'trigger' && grip)
         target.y = Math.min(target.y, cuff.position.y - .64 * (target.z - cuff.position.z))
     } else target.copy(home)
-    // Let the base of the fist roll into the cuff as the wrist turns.
-    // Otherwise the forearm cuts through the glove on a backhand.
-    if (kind === 'knife') {
-      cuff.position.set(...wrist.knife)
-      direction.subVectors(target, cuff.position).normalize()
-      cuff.position.addScaledVector(direction, .067)
-    }
     direction.subVectors(target, cuff.position)
     sleeve.scale.z = Math.max(.001, direction.length() - sleeve.position.z)
     direction.normalize()
