@@ -1,10 +1,13 @@
 import * as T from 'three'
-import { isGun, type WeaponId } from '../catalog.ts'
+import { isGun, PISTOL, WEAPONS, type WeaponId } from '../catalog.ts'
+import { frameInspection, type Handheld, type Insets } from './inspection-framing.ts'
+import { gunInspection } from './gun-inspection.ts'
 import { AIM, FIRE, RELOAD, USE, DROP, type Body } from '../sim.ts'
 
 // This clock belongs to the local controller. Neither pressing Inspect nor
 // cancelling it sends an input packet or changes any gameplay timers.
-const duration = 2400
+export const inspectionDuration = (id: WeaponId) =>
+  id === 'knife' ? 5100 : WEAPONS[id].slot === PISTOL ? 3600 : 4700
 const interrupted = (p: Body) => !p.alive || p.aim || p.draw || p.reload || p.burst || p.wait ||
   (p.keys & (AIM | FIRE | RELOAD | USE | DROP))
 
@@ -23,7 +26,7 @@ export class Inspection {
   cancel() { this.weapon = undefined }
   progress(body: Body, now: number) {
     if (!this.weapon) return 0
-    const elapsed = now - this.start
+    const elapsed = now - this.start, duration = inspectionDuration(this.weapon)
     if (this.life !== body.life || this.weapon !== body.gun || interrupted(body) || elapsed >= duration) {
       this.cancel()
       return 0
@@ -32,36 +35,6 @@ export class Inspection {
   }
 }
 
-const position = new T.Vector3(), orientation = new T.Quaternion(), turn = new T.Euler()
-const barrelAxis = new T.Vector3(0, 0, 1), tilt = new T.Quaternion()
-const ease = T.MathUtils.smoothstep
-
-// Sample short sections once per viewmodel. Fitting a single box around
-// an optic, stock and magazine would leave large empty corners.
-export function outline(weapon: T.Object3D, blade: boolean) {
-  const axis = blade ? 'y' : 'z'
-  const bounds = new T.Box3().setFromObject(weapon)
-  const parts = Array.from({ length: 8 }, () => new T.Box3())
-  const scale = (parts.length - 1e-5) / (bounds.max[axis] - bounds.min[axis])
-  weapon.traverse(child => {
-    if (!(child instanceof T.Mesh)) return
-    const p = child.geometry.getAttribute('position')
-    for (let n = 0; n < p.count; n++) {
-      position.fromBufferAttribute(p, n)
-      const section = Math.floor((position[axis] - bounds.min[axis]) * scale)
-      parts[section].expandByPoint(position)
-    }
-  })
-  const points: T.Vector3[] = []
-  for (const box of parts) if (!box.isEmpty()) {
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) points.push(new T.Vector3(x, y, z))
-  }
-  return points
-}
-
-type Handheld = { root: T.Group; front: number; contour: T.Vector3[] }
 const defaultInsets = { top: .18, bottom: .125, side: .065 }
 export function inspectInsets() {
   const top = document.getElementById('matchTools')!.getBoundingClientRect().bottom
@@ -75,38 +48,31 @@ export function inspectInsets() {
   }
 }
 
-// The camera looks down -Z. Bring the midpoint of the decorated panel
-// into view, then turn the wrist about the barrel axis. Portrait screens
-// get a steeper diagonal so a long rifle can still fit across the view.
-export function inspectionPose({ root, front, contour }: Handheld, progress: number, aspect: number, inset = defaultInsets) {
-  const lift = ease(progress, 0, .19) * (1 - ease(progress, .78, 1))
+const turn = new T.Euler(), face = new T.Quaternion()
+const ease = T.MathUtils.smoothstep
+
+// Raise the guard, show the near flat, turn edge-on to catch the light on
+// the reverse and roll back into the working grip. The long pauses have a
+// little drift, with the leading edge settling just after the wrist.
+function knifeInspection(kit: Handheld, t: number, aspect: number, inset: Insets, lift: number) {
+  const roll = ease(t, .36, .495) - ease(t, .619, .756)
+  const settle = ease(t, .103, .178) - ease(t, .178, .25)
+  const cant = ease(t, .33, .523) - ease(t, .625, .795)
+  const look = ease(t, .19, .38) - ease(t, .53, .711)
+  const rock = Math.sin(2 * Math.PI * (t - .11))
+  const drift = Math.sin(5 * Math.PI * (t - .12))
+  const pitch = -.115 + .06 * rock + .045 * settle
+  const twist = .135 + 2.89 * roll - .085 * settle + .13 * drift
+  const angle = .035 + .36 * cant + .048 * look - .092 * settle + .033 * drift
+  face.setFromEuler(turn.set(pitch, twist, angle, 'ZXY'))
+  frameInspection(kit, face, aspect, inset, lift, 1.018 + .011 * rock,
+    (.445 - .116 * cant + .024 * drift) * Math.min(1, 1.5 / aspect), -.15)
+}
+
+export function inspectionPose(kit: Handheld, progress: number, aspect: number, inset = defaultInsets) {
+  const lift = ease(progress, 0, .17) * (1 - ease(progress, .78, 1))
   if (!lift) return 0
-  const rock = ease(progress, .19, .66)
-  if (front > 0) {
-    const diagonal = ease(1.48 - aspect, 0, 1.08)
-    orientation.setFromEuler(turn.set(.08, 1.23 + .21 * rock, -.13 - diagonal * .78, 'ZXY'))
-    orientation.multiply(tilt.setFromAxisAngle(barrelAxis, -.24 + .74 * rock))
-  } else {
-    // Pause on each face of the blade and roll back around the grip.
-    const roll = ease(progress, .22, .45) - ease(progress, .67, .84)
-    orientation.setFromEuler(turn.set(-.16, -.34 + 3.13 * roll, .38 + .1 * rock, 'ZXY'))
-  }
-  // Fit the rotated silhouette to the 54-degree viewmodel frustum with
-  // room around all four edges. The stock is much closer than the muzzle.
-  const slope = Math.tan(27 * Math.PI / 180)
-  const kx = (1 - 2 * inset.side) * slope * aspect
-  const up = (1 - 2 * inset.top) * slope, down = (1 - 2 * inset.bottom) * slope
-  let left = -Infinity, right = left, top = left, bottom = left
-  for (const point of contour) {
-    const { x, y, z } = position.copy(point).multiply(root.scale).applyQuaternion(orientation)
-    left = Math.max(left, z - x / kx)
-    right = Math.max(right, z + x / kx)
-    top = Math.max(top, up * z + y)
-    bottom = Math.max(bottom, down * z - y)
-  }
-  const depth = Math.max(.44, (left + right) / 2, (top + bottom) / (up + down))
-  position.set((left - right) * kx / 2, (bottom - top + depth * (up - down)) / 2, -depth)
-  root.position.lerp(position, lift)
-  root.quaternion.slerp(orientation, lift)
+  if (kit.id === 'knife') knifeInspection(kit, progress, aspect, inset, lift)
+  else gunInspection(kit, progress, aspect, inset, lift)
   return lift
 }

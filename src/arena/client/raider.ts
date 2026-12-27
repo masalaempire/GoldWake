@@ -3,6 +3,7 @@ import { Batch, cached, shadow } from './batch.ts'
 import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
 import { BREAKWATER, ground } from '../map.ts'
 import type { Pose } from '../sim.ts'
+import { KnifeSwing } from './knife-motion.ts'
 import { remoteModel } from './arms.ts'
 
 // The neck, head and crouch offset match the shared hit volumes. A compact
@@ -22,7 +23,8 @@ export class Raider {
   private footstep = 0
   side: Side
   born = 0
-  fired = 0
+  fired = -Infinity
+  swing = new KnifeSwing()
   softShot = false
   private map = BREAKWATER
   constructor(id: number, side: Side, map = BREAKWATER) {
@@ -92,6 +94,7 @@ export class Raider {
   set contactShadow(on: boolean) { this.shade.visible = on }
   update(p: Pose, now: number) {
     this.root.visible = p.alive
+    if (!p.alive || p.gun !== 'knife' || (this.last && this.last.life !== p.life)) this.swing.reset()
     if (!p.alive) { this.last = undefined; return false }
     if (this.gun !== p.gun || this.finish !== p.skin) {
       this.gun = p.gun
@@ -110,8 +113,26 @@ export class Raider {
     this.shade.scale.setScalar(1 / (1 + (p.y - floor) * .45))
     this.torso.position.y = -.54 * p.duck
     const recoil = Math.max(0, 1 - (now - this.fired) / 160) * (this.softShot ? .04 : 1)
-    this.arms.rotation.x = p.pitch * .82 + recoil * (isGun(p.gun) ? .19 : -.55)
-    this.grip.rotation.x = p.pitch * .18
+    this.arms.rotation.set(p.pitch * .82, 0, 0)
+    this.grip.rotation.set(p.pitch * .18, 0, 0)
+    if (p.gun === 'knife') {
+      const t = this.swing.progress(now)
+      const direction = this.swing.backhand ? -1 : 1
+      const draw = T.MathUtils.smoothstep(t, 0, .1) - T.MathUtils.smoothstep(t, .1, .29)
+      const cut = T.MathUtils.smoothstep(t, .11, .39) - T.MathUtils.smoothstep(t, .5, .93)
+      this.arms.rotation.y = direction * (.57 * cut - .27 * draw)
+      this.arms.rotation.x += .16 * draw - .3 * cut
+      this.grip.rotation.z = .47 - direction * (.93 * cut - .34 * draw)
+      this.grip.rotation.x -= .57 + .52 * cut
+      // Keep the centre of the handle in the palm as the wrist rotates.
+      this.grip.position.set(0, .09 * this.grip.scale.x, 0).applyQuaternion(this.grip.quaternion)
+      this.grip.position.x += .112
+      this.grip.position.y += .028
+      this.grip.position.z -= .454
+    } else {
+      this.grip.position.set(.108, .129, -.482)
+      this.arms.rotation.x += recoil * (isGun(p.gun) ? .19 : -.55)
+    }
     const angle = air ? .52 : Math.sin(this.walk) * Math.min(1, step * 25) * .59
     for (const [j, leg] of this.legs.entries()) {
       leg.position.y = .8 - p.duck * .45

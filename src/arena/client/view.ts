@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { PotatoResolution, potatoScale } from '../../client/render-scale.ts'
 import { Batch, cached, unlit } from './batch.ts'
-import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId } from '../catalog.ts'
+import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId, type WeaponId } from '../catalog.ts'
 import { arenaMap, blocked, distance, ground, type ArenaMap, type Vec } from '../map.ts'
 import { eyes, type Body, type Pose, type Shot } from '../sim.ts'
 import { cloudBetween } from '../utility.ts'
@@ -15,6 +15,7 @@ import { neutral, Post, type Air, type Grade } from './post.ts'
 import type { ArenaSound } from './audio.ts'
 import type { Controls } from './controls.ts'
 import { Raider } from './raider.ts'
+import { knifePose, KnifeSwing, knifeTrail, traceBlade } from './knife-motion.ts'
 import { inspectInsets, inspectionPose } from './inspection.ts'
 import { skinById } from '../skins.ts'
 import type { ReplayFrame } from './replay.ts'
@@ -57,17 +58,6 @@ function halo(color: number, strength: number) {
     blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false })
 }
 const wave = new T.RingGeometry(.86, 1, 48)
-// The blade's wake is brightest at its outer leading edge and tapers to nothing.
-const arc = new T.RingGeometry(.17, .31, 36, 3, 0, 1.75)
-{
-  const p = arc.getAttribute('position'), shade: number[] = []
-  for (let i = 0; i < p.count; i++) {
-    const radius = Math.hypot(p.getX(i), p.getY(i)), turn = Math.atan2(p.getY(i), p.getX(i)) / 1.75
-    const k = Math.max(0, turn) ** 2.4 * Math.max(0, (radius - .17) / .14) ** 1.6
-    shade.push(k, k, k)
-  }
-  arc.setAttribute('color', new T.Float32BufferAttribute(shade, 3))
-}
 export class View {
   renderer: T.WebGLRenderer
   private post: Post
@@ -83,7 +73,9 @@ export class View {
   private safeArea?: ReturnType<typeof inspectInsets>
   private flash = muzzle()
   private style?: Flair
-  private wake = new T.Mesh(arc, Object.assign(halo(0xffffff, 1), { vertexColors: true }))
+  private wake = knifeTrail()
+  private swing = new KnifeSwing()
+  private lastShot?: WeaponId
   private flashAt = -1000
   // Always in the scene at zero, so the first shot never compiles a shader.
   private blast = new T.PointLight(0xffa54a, 0, 11, 1.6)
@@ -269,6 +261,8 @@ export class View {
     this.old = undefined
     this.scoped = false
     this.lastCamera = undefined
+    this.swing.reset()
+    this.safeArea = this.lastShot = undefined
     this.flashAt = -1000
     this.blastUntil = 0
     for (const part of this.particles) this.removeParticle(part)
@@ -347,6 +341,8 @@ export class View {
   }
   fire(shot: Shot) {
     this.flashAt = performance.now()
+    this.lastShot = shot.gun
+    if (shot.gun === 'knife') this.swing.strike(this.flashAt, this.safeArea ? this.arm : undefined)
     if (isGun(shot.gun) && shot.gun !== 'wisp')
       this.light(new T.Vector3(.12, -.12, -.9).applyQuaternion(this.camera.quaternion).add(this.camera.position), 9, 90)
     this.blast.color.set(this.style?.edge ?? 0xffa54a)
@@ -376,6 +372,7 @@ export class View {
       if (actor) {
         actor.fired = performance.now()
         actor.softShot = !!e.soft
+        if (e.gun === 'knife') actor.swing.strike(actor.fired)
       }
       if (isGun(e.gun) && e.impacts.length) {
         const start = v3(e.origin), dir = v3(e.impacts[0]).sub(start).normalize()
@@ -452,42 +449,41 @@ export class View {
     const tilt = Math.sin(Math.PI * cycle)
     const draw = p.id === local?.id ? local.draw / (g.slot === 1 ? 265 : 155) : 0
     const stride = hip * clip(speed / 6, 0, 1)
-    const pitch = gun ? -.028 : p.gun === 'knife' ? -.79 : -.11
+    const pitch = gun ? -.028 : -.11
     const side = Math.min(1, this.camera.aspect / 1.32)
     const scale = (gun ? .735 : .72) * Math.min(1, .61 + this.camera.aspect * .39)
-    const slash = gun ? 0 : Math.sin(Math.PI * clip((now - this.flashAt) / 290, 0, 1))
     root.scale.setScalar(scale)
-    root.position.set(
-      hip * (.206 * side + Math.sin(this.stride) * .008 * stride) - tilt * .021 - slash * .21,
-      lerp(-.164, -sight(p.gun) * scale - .009, aim) + Math.sin(this.stride * 2) * .005 * stride - draw * .21 - tilt * .093 + slash * .07,
-      -.537 + aim * .063 + this.kick * .052 - slash * .14)
-    root.rotation.set(hip * pitch + this.kick * g.kick * 2.58 + tilt * .23 - draw * .41 - slash * 1.14,
-      hip * .167 * side + tilt * .29 + slash * .8,
-      hip * -.045 + tilt * -.71 + slash * 1.2)
     support.position.set(-.038 * tilt, -.122 * tilt, tilt * .153)
-    support.rotation.x = -.265 * tilt
-    // Measure once per inspection. Portrait, warm-up and defusal show
-    // different HUD heights, particularly on short touch screens.
-    if (!inspection) this.safeArea = undefined
-    sleeves(inspection ? inspectionPose(this.arm!, inspection, this.camera.aspect, this.safeArea ??= inspectInsets()) : 0)
-    this.flash.visible = gun && p.gun !== 'wisp' && now - this.flashAt < 56
+    support.rotation.set(-.265 * tilt, 0, 0, 'XYZ')
+    support.release = 0
+    this.wake.visible = false
+    // Measure the current HUD once per inspection and on resize.
+    const inset = this.safeArea = inspection ? this.safeArea ?? inspectInsets() : undefined
+    const age = this.lastShot === p.gun ? Math.max(0, now - this.flashAt) : Infinity
+    if (p.gun === 'knife') {
+      const swing = this.spectator ? this.fighters.get(p.id)?.swing ?? this.swing : this.swing
+      knifePose(this.arm!, swing, now, this.camera.aspect, draw, stride, this.stride, inspection, inset)
+      if (this.style) traceBlade(this.wake, this.arm!, swing, now, this.camera.aspect)
+      charge.value = clip(1 - swing.progress(now), 0, 1)
+    } else {
+      root.position.set(
+        hip * (.206 * side + Math.sin(this.stride) * .008 * stride) - tilt * .021,
+        lerp(-.164, -sight(p.gun) * scale - .009, aim) + Math.sin(this.stride * 2) * .005 * stride - draw * .21 - tilt * .093,
+        -.537 + aim * .063 + this.kick * .052)
+      root.rotation.set(hip * pitch + this.kick * g.kick * 2.58 + tilt * .23 - draw * .41,
+        hip * .167 * side + tilt * .29, hip * -.045 + tilt * -.71, 'XYZ')
+      sleeves(inspection ? inspectionPose(this.arm!, inspection, this.camera.aspect, inset) : 0)
+      charge.value = clip(1 - age / 460, 0, 1)
+    }
+    this.flash.visible = gun && p.gun !== 'wisp' && age < 56
     if (this.flash.visible && isGun(p.gun)) {
       this.flash.position.set(...barrel(p.gun)).multiplyScalar(scale).applyEuler(root.rotation).add(root.position)
       this.flash.rotation.copy(root.rotation)
-      this.flash.rotateZ((now - this.flashAt) / 24)
+      this.flash.rotateZ(age / 24)
       this.flash.scale.setScalar((g.slot === 2 ? .65 : 1) * scale)
     }
     this.armBlast.position.copy(this.flash.position)
     this.armBlast.intensity = this.flash.visible ? 1.1 : 0
-    charge.value = clip(1 - (now - this.flashAt) / 460, 0, 1)
-    // A rare blade leaves a curved wake through the middle of the swing.
-    this.wake.visible = p.gun === 'knife' && !!this.style && slash > .05
-    if (this.wake.visible) {
-      const swing = clip((now - this.flashAt) / 290, 0, 1)
-      this.wake.position.set(.06, -.1, -.74)
-      this.wake.rotation.set(-.35, .3, swing * 2.2 - .3)
-      this.wake.material.opacity = slash * .8
-    }
     this.kick *= Math.exp(-dt * 19)
     this.renderer.clearDepth()
     this.renderer.render(this.armScene, this.armCamera)
@@ -505,6 +501,7 @@ export class View {
     const mates = poses.filter(p => p.id !== local.id && p.side === local.side && p.alive)
     this.spectator = replay || local.alive ? undefined : mates[this.watching % mates.length]
     const p = replay?.actor ?? this.spectator ?? local
+    if (p.gun !== 'knife' || !p.alive || this.spectator) this.swing.reset()
     const g = WEAPONS[p.gun]
     this.targets.visible = live.phase === 'warmup'
     seconds.value = now / 1000 % 3600

@@ -5,10 +5,13 @@ import { skinById, type Skin } from '../skins.ts'
 import { boardingKnife } from './boarding-knife.ts'
 import { enamel, palette } from './finish-art.ts'
 import { chargedLacquer, physical, studioLight } from './pbr.ts'
-import { outline } from './inspection.ts'
+import { outline } from './inspection-framing.ts'
+import { glove } from './hands.ts'
 
 const black = 0x162433, iron = 0x35475c, edge = 0x718692, gold = 0xe4a044, light = 0xffdc88
 const leather = 0x592e25, wrap = 0x2e2222, wool = 0x135367, glow = 0x55fff2
+// The handle slopes back toward the wrist (+Z), including the cap and inlays.
+const gripAngle = -.385
 
 // Each piece uses the trigger as its origin. These landmarks also drive
 // barrel flashes, the player's support hand and sight alignment.
@@ -64,9 +67,9 @@ function firearm(b: Batch, panels: Batch, id: GunId, skin?: Skin) {
     b.box([0, .001, .185], [.111, .044, .191], leather, [-.24, 0, 0])
     for (let j = 0; j < (ink ? 2 : 5); j++) b.box([0, -.062 + j * .006, .225 - j * .018], [.136, .11, .008], ink ? trim : wrap, [-.31, 0, 0])
   }
-  panels.box([0, -.111, .032], [.094, .232, .113], long && !ink ? wrap : wood, [.385, 0, 0])
-  for (let k = 0; k < 4; k++) b.box([0, -.085 - k * .03, .023 + k * .012], [.1, .013, .121], leather, [.385, 0, 0])
-  b.box([0, -.212, .074], [.116, .027, .126], trim, [.385, 0, 0])
+  panels.box([0, -.111, .032], [.094, .232, .113], long && !ink ? wrap : wood, [gripAngle, 0, 0])
+  for (let k = 0; k < 4; k++) b.box([0, -.085 - k * .03, .023 + k * .012], [.1, .013, .121], leather, [gripAngle, 0, 0])
+  b.box([0, -.212, .074], [.116, .027, .126], trim, [gripAngle, 0, 0])
   b.hoop([0, -.075, -.093], .053, .009, trim, [0, Math.PI / 2, 0], 14)
   b.box([0, -.085, -.08], [.016, .052, .015], edge, [-.3, 0, 0])
   const barrels = twin ? [-.036, .036] : [0]
@@ -252,13 +255,13 @@ function firearm(b: Batch, panels: Batch, id: GunId, skin?: Skin) {
     b.tube([0, h + .086, -.17], [0, h + .092, -.17], .037, gold, 9)
   } else {
     // Open rear notch and a bright front bead below the center aim point.
-    if (ink) {
-      // Small seat plates under the tall posts on these finishes. Keep
-      // all decoration below the notch and the original aim markers.
-      if (id === 'blunder' || id === 'bastion')
-        b.box([0, h - .063, -.083], [.083, .046, .033], black)
-      if (id === 'trident' || id === 'bastion')
-        b.box([0, h - .075, -f + .052], [.02, .056, .023], black)
+    // Seat tall sights against the receiver and muzzle on every finish.
+    // These mounts stay below the existing aim markers and open notch.
+    if (id === 'blunder' || id === 'bastion')
+      b.box([0, h - .063, -.083], [.083, .046, .033], black)
+    if (id === 'trident' || id === 'bastion' || id === 'mako') {
+      const foot = .054 + r * .65, top = h - .047
+      b.box([0, (top + foot) / 2, -f + .052], [.021, top - foot, .026], black)
     }
     for (const d of [-1, 1]) {
       b.box([d * .031, h - .021, -.083], [.018, .042, .03], black)
@@ -300,7 +303,7 @@ function hardware(b: Batch, id: GunId, trim: number) {
     }
     // Checkered grip panels.
     for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++)
-      b.gem(tilt([0, -.111, .032], .385, s * .0475, .05 - i * .021, -.03 + j * .02), [.004, .0095, .0085], leather, [.385, 0, 0])
+      b.gem(tilt([0, -.111, .032], gripAngle, s * .0475, .05 - i * .021, -.03 + j * .02), [.004, .0095, .0085], leather, [gripAngle, 0, 0])
   }
   // A curved trigger, ribbed guard and bore.
   b.line([[0, -.052, -.078], [0, -.072, -.084], [0, -.09, -.08], [0, -.103, -.069]], .0065, edge, 8)
@@ -315,8 +318,8 @@ function hardware(b: Batch, id: GunId, trim: number) {
   }
   if (long) {
     for (const z of stocked ? [.27, -grip - .02] : [-grip - .02]) {
-      const y = z > 0 ? -.19 : -.069
-      b.tube([0, y + .022, z], [0, y, z], .007, edge, 10)
+      const y = z > 0 ? -.124 : -.07
+      b.tube([0, y + .032, z], [0, y, z], .009, edge, 10)
       b.hoop([0, y - .014, z], .017, .0038, edge, [0, Math.PI / 2, 0])
     }
     for (let i = 0; i < 9; i++) b.box([0, -.0625, -.235 - i * .021], [half * 1.35, .006, .009], black)
@@ -404,63 +407,36 @@ export function previewModel(skin: Skin, usage: 'close' | 'thumbnail') {
   }
 }
 
-function glove(group: T.Group, support: boolean, z: number) {
+// Equipment stays in the original throwing grip. It has no inspection pose.
+function throwingGrip(root: T.Group) {
   const b = new Batch()
-  const s = support ? -1 : 1
-  const o: V = support ? [-.058, -.102, -z] : [.034, -.126, .047]
-  const p = (x: number, y: number, z: number): V => [o[0] + s * x, o[1] + y, o[2] + z]
+  const o: V = [.034, -.126, .047]
+  const p = (x: number, y: number, z: number): V => [o[0] + x, o[1] + y, o[2] + z]
   b.tube(p(.091, -.079, .094), p(.061, -.047, .055), .098, leather, 9, .09)
   b.tube(p(.068, -.054, .06), p(.052, -.045, .045), .095, gold, 9, .091)
   b.rock(o, [.085, .085, .098], wrap, [.34, 0, 0], 1)
-  if (support) {
-    b.rock(p(.014, .041, .012), [.055, .072, .099], leather, [.19, .142, 0], 1)
-    for (let j = 0; j < 4; j++) {
-      b.box(p(-.039, .022, -.069 + j * .042), [.133, .041, .04], j % 2 ? leather : wrap, [0, 0, .25])
-      b.box(p(-.107, .045, -.069 + j * .042), [.044, .07, .04], 0x93553a, [0, 0, -.25])
-    }
-    b.tube(p(.032, .068, .04), p(.038, .109, -.041), .025, 0xbc7550, 8)
-  } else {
-    for (let j = 0; j < 3; j++)
-      b.box(p(-.058, .038 - j * .033, -.048), [.111, .031, .061], leather, [0, .22, .1])
-    b.tube(p(-.007, .071, .013), p(-.066, .072, -.028), .028, 0xbd7553, 8)
-    b.tube(p(.02, .043, -.042), p(-.012, .056, -.12), .023, 0xa86644, 8)
-  }
-  const hand = b.mesh(undefined, false)
-  group.add(hand)
-  // Keep the fingers fixed on the grip. Bend the tapered sleeve at the
-  // wrist so the elbow stays below the camera as the weapon turns.
-  const sleeve = cached('fps-sleeve', () => new Batch().tube([0, 0, 0], [0, 1, 0], .086, wool, 9, .125).mesh(undefined, false))
-  const elbow = new T.Vector3(...p(support ? .46 : .163, support ? -.29 : -.228, support ? .399 : .31))
-  const axis = new T.Vector3(0, 1, 0), toElbow = new T.Vector3()
-  sleeve.position.set(...p(.063, -.057, .06))
-  hand.add(sleeve)
-  let resting = false
-  return (lift: number) => {
-    if (!lift && resting) return
-    resting = !lift
-    if (lift) {
-      group.worldToLocal(toElbow.set(s * .35, -.48, -.14))
-      toElbow.lerp(elbow, 1 - lift)
-    } else toElbow.copy(elbow)
-    toElbow.sub(sleeve.position)
-    sleeve.scale.y = toElbow.length()
-    sleeve.quaternion.setFromUnitVectors(axis, toElbow.normalize())
-  }
+  for (let j = 0; j < 3; j++)
+    b.box(p(-.058, .038 - j * .033, -.048), [.111, .031, .061], leather, [0, .22, .1])
+  b.tube(p(-.007, .071, .013), p(-.066, .072, -.028), .028, 0xbd7553, 8)
+  b.tube(p(.02, .043, -.042), p(-.012, .056, -.12), .023, 0xa86644, 8)
+  b.tube(p(.063, -.057, .06), p(.163, -.228, .31), .086, wool, 9, .125)
+  root.add(b.mesh(undefined, false))
 }
 export function firstPerson(id: WeaponId, skin?: string) {
-  const root = new T.Group(), support = new T.Group()
-  const pattern = isGun(id) ? patterns[id] : undefined
-  const right = glove(root, false, 0)
-  const left = pattern?.grip ? glove(support, true, pattern.grip) : undefined
+  const root = new T.Group(), support = Object.assign(new T.Group(), { release: 0 })
+  const pattern = isGun(id) ? patterns[id] : undefined, grip = pattern?.grip ?? 0
+  const right = id === 'knife' ? glove(root, 'knife') : pattern ? glove(root, 'trigger', grip) : undefined
+  const left = id === 'knife' ? glove(support, 'guard') : grip ? glove(support, 'support', grip) : undefined
+  if (!right) throwingGrip(root)
   const piece = model(id, skin)
   const charge = new T.Uniform(0)
   const panel = piece.getObjectByName('enamel')
   if (panel instanceof T.Mesh && panel.material instanceof T.MeshPhysicalMaterial && panel.material.emissiveMap)
     panel.material = chargedLacquer(panel.material, charge)
   root.add(piece, support)
-  const sleeves = (lift: number) => { right(lift); left?.(lift) }
+  const sleeves = (lift: number) => { right?.(lift); left?.(lift, support.release) }
   sleeves(0)
-  return { root, support, sleeves, charge, front: pattern?.front ?? 0, contour: outline(piece, id === 'knife') }
+  return { id, grip, root, support, sleeves, charge, front: pattern?.front ?? 0, contour: outline(piece, id === 'knife') }
 }
 
 export function lightArms(scene: T.Scene) {

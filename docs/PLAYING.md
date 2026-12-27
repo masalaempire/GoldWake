@@ -214,6 +214,8 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | Plant, defuse or pick up charge / drop charge | E / H (Bomb Defusal) |
 | All chat, team chat, invite, settings | Enter, T, I, Esc or P |
 
+Press **V** to turn the Boarding knife and see both faces. Hold fire to alternate cuts. You can attack during inspection without waiting for the blade to return to guard. Long guns turn sideways and tip up for a closer look along the sights. Pistols use a quicker one-handed turn. Inspection stays local and leaves your aim unchanged.
+
 ### FPS graphics
 
 Open **Settings → Graphics** to choose a preset. New desktop players start on Balanced and touch players start on Low. Try High or Ultra if your device has enough graphics memory. Ultra uses up to 8K color textures with normal and surface maps at half the dimensions.
