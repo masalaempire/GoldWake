@@ -4,7 +4,7 @@ import { random } from '../src/shared/world.ts'
 import { Arena } from '../src/arena/game.ts'
 import { TICK, WEAPONS, type WeaponId } from '../src/arena/catalog.ts'
 import { SOLIDS, blocked, overlaps } from '../src/arena/map.ts'
-import { AIM, DUCK, FIRE, JUMP, RELOAD, RUN, copyBody, current, drive, eyes, fresh, load, valid,
+import { AIM, DUCK, FIRE, JUMP, RELOAD, RUN, copyBody, current, drive, eyes, fresh, load, movementSpread, valid,
   type Body, type Input } from '../src/arena/sim.ts'
 import { decode, encode, type Snapshot } from '../src/arena/protocol.ts'
 import { Prediction } from '../src/arena/client/prediction.ts'
@@ -46,6 +46,19 @@ test('diagonal speed is normalized, sniper scope and crouching take priority ove
   assert.ok(distance(0, RUN) > distance(0, 0))
   assert.ok(distance(0, AIM | RUN) < distance(0, 0))
   assert.ok(distance(0, DUCK | RUN) < distance(0, AIM))
+})
+test('carrying a pistol splits primary and knife speeds, both throwables move at knife speed', () => {
+  for (const keys of [0, RUN, DUCK | RUN]) {
+    const base = keys & DUCK ? 2.75 : keys & RUN ? 7.35 : 5.55
+    for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+      const p = start()
+      arm(p, id)
+      run(p, 28, { f: 1, keys })
+      const slot = WEAPONS[id].slot
+      assert.ok(Math.abs(-p.vz - base * (slot === 1 ? 1 : slot === 2 ? 1.055 : 1.095)) < .0001, id)
+      assert.ok(Math.abs(movementSpread(p) - (keys === RUN && slot <= 2 ? .04 : 0)) < .0001, id)
+    }
+  }
 })
 test('only weapons with optics accept scope input and switching cancels zoom', () => {
   for (const id of Object.keys(WEAPONS) as WeaponId[]) {

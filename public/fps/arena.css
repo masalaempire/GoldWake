@@ -577,3 +577,38 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #graphicsDetails summary{color:var(--gold);font-weight:600;padding:.3em 0}
 #graphicsOptions{padding:.35em 0 .5em .9em;border-left:2px solid var(--rule)}
 #graphicsReload{color:var(--gold)}
+
+/* Highwater */
+#gameMode button{font-size:.93em;letter-spacing:.015em}
+#gameMode [data-mode=defusal]{flex:1.16}
+#gameMode [data-mode=parkour]{flex:.78}
+#prize{display:flex;align-items:center;gap:.48em;color:var(--gold);min-height:2em}
+#prize strong{font-size:1.17em;letter-spacing:.025em}
+#prizeNote{color:var(--soft);margin-left:auto;font-size:.94em}
+#restartRun{padding:.54em .82em;background:#1b4050;color:var(--tide);border-radius:4px;margin:.4em 0}
+.parkour #teamBadge,.parkour .health,.parkour #pad .reload{display:none}
+.parkour #match>span:not(.timer){border:0}
+.parkour #match .timer{min-width:6.4em}
+.parkour #match{padding-bottom:4px}
+.parkour #match .ember{color:var(--soft)}
+#courseTrack{position:absolute;inset:auto 0 0;height:4px;background:#31525e}
+#courseTrack b{display:block;height:100%;background:var(--tide);transform:scaleX(var(--progress));transform-origin:left;transition:transform .15s}
+#courseTrack::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),var(--ink) calc(25% - 2px) 25%)}
+.parkour #left{min-width:0;max-width:none}
+.parkour .purse{border-radius:4px;gap:.6em}
+.parkour #award{top:34%;font-size:clamp(20px,3.9vh,48px);padding-inline:1.5em;letter-spacing:.045em}
+.parkour #award small{font-size:.51em;line-height:1.3}
+#runSpeed{position:absolute;bottom:var(--gap);right:var(--gap);padding:.36em .86em;border-radius:4px;
+  background:var(--slab);color:var(--soft);font-variant-numeric:tabular-nums}
+#velocity{font-size:1.4em;color:var(--text)}
+@media(max-width:490px){
+  .parkour #match>span{min-width:auto;gap:.4em;padding:.35em .54em}
+  .parkour #match .timer{min-width:5.3em}
+  .parkour #match b{font-size:1.7em}
+  .parkour #pad #touchChat{padding-inline:.6em}
+  .parkour #stats{display:none}
+}
+@media(max-height:400px){
+  .parkour #award{top:38%}
+  .parkour #matchTools{gap:2px}
+}

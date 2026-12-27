@@ -4,7 +4,7 @@ import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
 import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
 import type { Progress } from './progress.ts'
 import { readLoadout, type Loadout } from './skins.ts'
-import { NAME_UNAVAILABLE } from '../shared/account.ts'
+import { NAME_UNAVAILABLE, PARKOUR_COINS } from '../shared/account.ts'
 
 export interface Peer {
   readyState: number
@@ -45,9 +45,27 @@ export class ArenaHost {
       this.game.onElimination = (killer, victim, headshot, helper) => {
         void this.saveKill(progress, killer, victim, headshot, helper)
       }
+      this.game.onFinish = id => { void this.saveFinish(progress, id) }
+    }
+  }
+  private async saveFinish(progress: Progress, id: number) {
+    const player = this.game.players.get(id), session = this.sessions.get(id)
+    const run = player?.score.run
+    if (!player || !run || run.time === undefined || !session) return
+    player.payout = 'saving'
+    let saved = false
+    try {
+      saved = await progress.finish?.({ id: crypto.randomUUID(), session }) === PARKOUR_COINS
+    } catch { /* The write may have committed even if its reply never arrived. */ }
+    // The runner can start again, disconnect or reconnect while a write is in flight.
+    if (player.score.run === run) player.payout = saved ? 'saved' : 'unconfirmed'
+    for (const [peer, seat] of this.peers) if (seat.id === id) {
+      if (saved) this.send(peer, { t: 'credit', coins: PARKOUR_COINS })
+      else this.refuse(peer, 'Could not confirm your Parkour reward. Check your account balance.')
     }
   }
   private async saveKill(progress: Progress, id: number, target: number, headshot: boolean, assist?: number) {
+    if (this.game.mode === 'parkour') return
     const killer = this.sessions.get(id), victim = this.sessions.get(target)
     const helper = assist ? this.sessions.get(assist) : undefined
     if (!killer && !victim && !helper) return
@@ -184,6 +202,7 @@ export class ArenaHost {
         break
       }
       case 'input': game.input(id, m.i); break
+      case 'restart': game.restart(id, m.life); break
       case 'inputs': {
         if (!ws.direct) return
         const inputs = readInputs(m)

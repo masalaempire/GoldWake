@@ -5,17 +5,19 @@ import type { Loadout } from './skins.ts'
 // digests, never browser-supplied account IDs, names or stat totals.
 export type ArenaKill = {
   id: string
-  mode: ArenaMode
+  mode: Exclude<ArenaMode, 'parkour'>
   killer?: string
   victim?: string
   helper?: string
   headshot: boolean
 }
+export type ParkourFinish = { id: string; session: string }
 export type Identity = { name: string; session?: string; equipped?: Loadout } | { error: string }
 export type Progress = {
   ticket?: (value: string) => string | undefined
   identify: (name: unknown, session?: string) => Identity | Promise<Identity>
   record: (kill: ArenaKill) => Promise<number>
+  finish?: (run: ParkourFinish) => Promise<number>
 }
 
 // Keep the original event ID even if a response was lost after commit.

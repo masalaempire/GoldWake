@@ -1,6 +1,7 @@
 import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
-import { NAME_RESERVED } from '../../shared/account.ts'
+import { NAME_RESERVED, PARKOUR_COINS } from '../../shared/account.ts'
+import { CHECKPOINTS, FINISH, checkpoint } from '../parkour.ts'
 import { accountMenu, coinsLabel } from '../../client/account.ts'
 import { collection } from './collection.ts'
 import { heldSkin } from '../skins.ts'
@@ -45,7 +46,8 @@ function start() {
   const invitedSize = localRoom(invitedCode) ? 5 : Number(search.get('size'))
   let invited = !!roomKey(invitedCode, invitedSize)
   let size: Size = invited && isSize(invitedSize) ? invitedSize : 1
-  let matchMode: ArenaMode = invited ? arenaMode(invitedCode) : search.get('game') === 'defusal' ? 'defusal' : 'elimination'
+  const requested = search.get('game')
+  let matchMode: ArenaMode = invited ? arenaMode(invitedCode) : requested === 'parkour' || requested === 'defusal' ? requested : 'elimination'
   const view = new View($<HTMLCanvasElement>('world'), sound, matchMode)
   const ctl = new Controls($<HTMLCanvasElement>('world'), net)
   const hud = new Hud(view, ctl, net), shop = new Armory(view.pictures, ctl.bindings)
@@ -53,8 +55,8 @@ function start() {
   let panel: 'shop' | 'pause' | 'chat' | '' = '', teamChat = false, joining = false
   let frame: Snapshot | undefined, latest = 0, frames = 0, measured = 0, fps = 0
   let buyTick = 0
-  const drafts: Record<ArenaMode, Rules> = { elimination: defaults('elimination'), defusal: defaults('defusal') }
-  const creating = () => !invited && (code === '' || (code === 'LOCAL' && !pin.value.trim()))
+  const drafts: Record<ArenaMode, Rules> = { elimination: defaults('elimination'), defusal: defaults('defusal'), parkour: defaults('parkour') }
+  const creating = () => matchMode !== 'parkour' && !invited && (code === '' || (code === 'LOCAL' && !pin.value.trim()))
   const lobby = lobbySettings(rules => {
     if (!frame && creating()) {
       drafts[matchMode] = rules
@@ -105,13 +107,15 @@ function start() {
     const typed = local && pin.value.trim() ? readLocalCode(pin.value) : ''
     if (invited) matchMode = arenaMode(code)
     else if (localRoom(typed)) matchMode = arenaMode(typed)
+    const parkour = matchMode === 'parkour'
     const draft = creating() ? drafts[matchMode] : undefined
-    const customInvite = !publicRoom(code) && !creating()
+    const customInvite = !parkour && !publicRoom(code) && !creating()
     const map = mapName(matchMode, draft?.map)
     view.setMode(matchMode, draft?.map)
     const defusal = matchMode === 'defusal'
-    text('modeEyebrow', defusal ? 'Bomb defusal' : 'Round elimination')
-    text('modeIntro', customInvite ? 'The host sets the map and match rules.' :
+    text('modeEyebrow', parkour ? 'Parkour · Knife only' : defusal ? 'Bomb defusal' : 'Round elimination')
+    text('modeIntro', parkour ? FINISH + ' jumps · ' + CHECKPOINTS.length + ' checkpoints · No damage' :
+      customInvite ? 'The host sets the map and match rules.' :
       draft ? (defusal ? 'Two bombsites' : 'One life per round') + ' · ' + formatRounds(matchMode, draft.rounds) :
       defusal ? 'Two bombsites · First to 13 · Sides swap at half' : 'One life per round · First to 5 wins')
     hide('lobbyShortcut', !draft)
@@ -121,13 +125,22 @@ function start() {
     text('location', customInvite ? 'FPS Arena' : map)
     hide('elimRules', defusal)
     hide('defuseRules', !defusal)
+    hide('parkourRules', !parkour)
+    hide('combatRules', parkour)
+    hide('teamRow', parkour)
+    hide('browse', parkour)
+    hide('prize', !parkour)
+    if (parkour) {
+      text('prizeValue', coinsLabel(PARKOUR_COINS) + ' per finish')
+      text('prizeNote', local || !cloud ? 'Session only' : account?.user ? 'Saved to account' : 'Sign in to save')
+    }
     text('team0', teamName(matchMode, 0))
     text('team1', teamName(matchMode, 1))
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]'))
       b.setAttribute('aria-pressed', String(b.dataset.mode === matchMode))
 
-    const format = size + 'v' + size, open = publicRoom(code)
-    hide('sizes', !open)
+    const format = parkour ? 'Parkour' : size + 'v' + size, open = publicRoom(code)
+    hide('sizes', !open || parkour)
     hide('regionRow', local || invited || !cloud)
     hide('localRow', !local)
     hide('lanTools', !local || !cloud)
@@ -140,13 +153,14 @@ function start() {
     text('matchHint', local ? (cloud ? lanHint || (invited || pin.value.trim()
       ? 'For the shortest route, enter the host’s Wi-Fi IPv4 address. Leave blank to try automatic discovery.'
       : 'Tabs connect locally. Other devices try Wi-Fi first, then Relay. Keep the host tab open.') : 'Connect to the same server on your Wi-Fi.') :
+      parkour ? 'Start solo or run together with up to ' + ((invited ? size : 5) * 2) + ' players. Follow the numbered decks in order.' :
       !open ? '1–' + (invited ? size : 5) + ' per side. The host can start with uneven teams.' :
       'Warm up for free while ' + (size === 1 ? 'your opponent joins.' : 'both teams fill.'))
     if (account?.user && !local) {
       if (draft && !sameRules(draft, defaults(matchMode))) text('matchHint', 'Custom rules · Stats and coins are off.')
       else if (!account.beijing && (invited ? beijingRoom(code) : region.value === 'BJ'))
         text('matchHint', 'Beijing cannot verify accounts right now. Choose NEA or try again.')
-      else if (open) text('matchHint', 'Stats and coins count after warm-up.')
+      else if (open && !parkour) text('matchHint', 'Stats and coins count after warm-up.')
     }
     for (const b of document.querySelectorAll<HTMLElement>('[data-size]')) b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size))
     for (const b of document.querySelectorAll<HTMLElement>('[data-code]')) b.setAttribute('aria-pressed', String(b.dataset.code === code))
@@ -202,7 +216,8 @@ function start() {
   }
   function settings() {
     refreshGraphics()
-    const access = !frame ? creating() ? 'create' : 'hidden' :
+    const parkour = matchMode === 'parkour'
+    const access = parkour ? 'hidden' : !frame ? creating() ? 'create' : 'hidden' :
       publicRoom(net.room) ? 'hidden' : frame.phase !== 'warmup' ? 'locked' : net.id === frame.host ? 'host' : 'guest'
     lobby.refresh(matchMode, access, frame?.rules ?? (access === 'create' ? drafts[matchMode] : defaults(matchMode)))
     text('sound', sound.enabled ? 'On' : 'Off')
@@ -233,10 +248,14 @@ function start() {
     link.value = net.url
     const group = lineup(net.roster)
     const host = frame.host === net.id
-    const tracking = account?.user ? net.local || !net.tracking || frame.rules ? ' · Stats off' : ' · Stats on' : ''
+    const tracking = parkour ? net.tracking ? ' · Account coins' : ' · Session coins' :
+      account?.user ? net.local || !net.tracking || frame.rules ? ' · Stats off' : ' · Stats on' : ''
     text('roomInfo', net.route + (net.local ? ' · ' + net.pin : '') + (!net.inviteReady ? ' · Invites offline' : '') + tracking)
     $<HTMLButtonElement>('copy').disabled = net.local && !net.inviteReady
-    text('onTeam', teamName(frame.mode ?? 'elimination', frame.self.body.side) + (host ? ' · Host' : '') + ' · ' + group.format)
+    text('onTeam', frame.run ? 'Parkour · ' + frame.run.step + ' / ' + FINISH + ' jumps · ' + net.roster.length + ' / ' + hud.inputSize * 2 + ' runners' :
+      teamName(frame.mode ?? 'elimination', frame.self.body.side) + (host ? ' · Host' : '') + ' · ' + group.format)
+    hide('restartRun', !parkour)
+    if (frame.run) text('restartRun', frame.run.time === undefined ? 'Restart from the beginning' : 'Run again')
     hide('swap', frame.phase !== 'warmup')
     hide('hostRow', !host)
     text('startHint', group.waiting || teamName(matchMode, 0) + ' ' + group.tide + ' · ' + teamName(matchMode, 1) + ' ' + group.ember)
@@ -244,7 +263,7 @@ function start() {
     const timing = net.timing
     const ms = (x: number) => x ? x + ' ms' : '–'
     text('metrics', fps + ' FPS · Ping ' + ms(net.ping) + ' · Input ' + ms(timing.confirmationMs) +
-      ' · Shot reply ' + ms(net.confirmation) + ' · Update gap (p95) ' + ms(timing.gapMs))
+      (parkour ? '' : ' · Shot reply ' + ms(net.confirmation)) + ' · Update gap (p95) ' + ms(timing.gapMs))
   }
   const range = (key: string, initial: number, set: (n: number) => void) => {
     const input = $<HTMLInputElement>(key)
@@ -286,7 +305,13 @@ function start() {
       hide(action + 'Key', label === '—')
     }
     $('match').title = 'Scoreboard · ' + b.describe('score')
-    const rows = touch ? [
+    const rows = matchMode === 'parkour' ? touch ? [
+      ['Move / sprint', 'Left stick / outer edge'], ['Look', 'Drag'], ['Jump', 'Tap Jump'], ['Run again', 'Tap Again'],
+    ] : [
+      ['Move', [b.label('forward'), b.label('left'), b.label('back'), b.label('right')].join(' ')],
+      ['Sprint', b.describe('sprint')], ['Jump', b.describe('jump')], ['Run again after finishing', b.describe('use')],
+      ['Runner times', b.describe('score')], ['Chat', b.describe('chat')], ['Invite', b.describe('invite')], ['Menu', 'Esc'],
+    ] : touch ? [
       ['Inspect weapon', 'Tap Inspect'],
       ['Move', 'Left stick'], ['Look', 'Drag'], ['Run', 'Outer stick'], ['Crouch', 'Tap Duck'], ['Rifle scope', 'Tap Scope'], ['Shoot', 'Tap or hold Fire'], ['Slots', 'Tap belt'], ['Objective', 'Hold Use / tap Drop'],
     ] : [
@@ -310,6 +335,7 @@ function start() {
   refreshBindings()
 
   function show(next: typeof panel) {
+    if (next === 'shop' && matchMode === 'parkour') return
     if (next === 'shop' && frame?.rules && frame.rules.loadout !== 'shop')
       return toast('The host selected a fixed loadout.')
     if (bindings.open) bindings.close()
@@ -321,6 +347,7 @@ function start() {
     if (ctl.active) ctl.setPaused(!!panel)
     if (next === 'shop') shop.show(frame)
     if (next === 'pause') {
+      refreshBindings()
       if (net.lanLog) hide('toast', true)
       showLanLog(false)
       settings()
@@ -383,6 +410,9 @@ function start() {
   $('swap').onclick = () => {
     if (frame?.phase === 'warmup') net.send({ t: 'side', side: 1 - frame.self.body.side as Side })
   }
+  $('restartRun').onclick = () => {
+    if (frame?.run && net.send({ t: 'restart', life: frame.self.body.life })) show('')
+  }
   function launch() {
     if (!frame?.host || frame.host !== net.id || frame.phase !== 'warmup') return
     const { waiting } = lineup(net.roster)
@@ -415,7 +445,7 @@ function start() {
     if (a === 'buy') show(panel === 'shop' ? '' : 'shop')
     if (a === 'invite') void copy()
     if (a === 'start') launch()
-    if (a === 'chat' || a === 'team') { teamChat = a === 'team'; show('chat') }
+    if (a === 'chat' || a === 'team') { teamChat = a === 'team' && !frame?.run; show('chat') }
     if (a === 'spectate') view.cycle()
   }
   ctl.menu = menu
@@ -437,7 +467,7 @@ function start() {
     if (code === 'LOCAL' && pin.value.trim()) {
       room = readLocalCode(pin.value)
       if (!localRoom(room)) {
-        text('matchHint', 'Enter the complete room code (including D for Bomb Defusal) or paste the invite link.')
+        text('matchHint', 'Include D for Bomb Defusal or K for Parkour, or paste the invite link.')
         $('matchHint').classList.add('error')
         pin.focus()
         return
@@ -452,7 +482,7 @@ function start() {
     }
     if (localRoom(room)) matchMode = arenaMode(room)
     else if (room === 'OPEN') room = withMode(room, matchMode)
-    const capacity = invited || code === 'OPEN' ? size : 5
+    const capacity = invited || (code === 'OPEN' && matchMode !== 'parkour') ? size : 5
     vault?.leave()
     $('lockerNav').inert = true
     joining = true
@@ -469,7 +499,7 @@ function start() {
     void net.join({ mode: matchMode, code: room, hostIP: address, size: capacity, name,
       rules: creating() ? drafts[matchMode] : undefined,
       region: cloud && !invited && code !== 'LOCAL' ? selected : undefined,
-      side: side.value === '' ? undefined : Number(side.value) })
+      side: matchMode === 'parkour' || side.value === '' ? undefined : Number(side.value) })
       .catch(() => { net.onStatus('Could not open this room. Try again.', true) })
   }
   net.onStatus = (message, error) => {
@@ -519,14 +549,21 @@ function start() {
       joining = false
       ctl.active = true
       hide('cancelJoin', true)
-      hide('front', true); hide('hud', false)
-      if (account?.user && !net.local && !net.tracking) toast('Playing as a guest. Stats and coins are off for this game.')
+      if (f.run) teamChat = false
+      hide('channel', !!f.run)
+      text('touchFire', f.run ? 'Slash' : 'Fire')
+      hide('front', true)
+      if (account?.user && !net.local && !net.tracking) toast(f.run ? 'Playing as a guest. Coins last for this session.' : 'Playing as a guest. Stats and coins are off for this game.')
       else if (net.tracking && f.rules) toast('Custom rules · Stats and coins are off.')
       history.replaceState(null, '', net.url)
     }
     if (reconnect && net.relayed) toast('Using Relay. Open ' + (touch ? 'Menu' : 'Esc') + ' → Show LAN log for details.')
     const fresh = ctl.accept(f, reconnect)
-    replay.accept(f, performance.now(), reconnect)
+    if (!f.run) replay.accept(f, performance.now(), reconnect)
+    else if (prev?.run && !reconnect) {
+      if (f.run.time !== undefined && prev.run.time === undefined) sound.win()
+      else if (checkpoint(f.run.step) > checkpoint(prev.run.step)) sound.tick()
+    }
     if (fresh) view.reset()
     if (f.phase !== prev?.phase) {
       if (f.phase === 'live' && panel === 'shop') {
@@ -578,6 +615,7 @@ function start() {
       const clip = replay.draw(now)
       view.play(now, dt, frame, body, ctl, clip)
       hud.draw(frame, body, now, fps, !!panel, clip, replay.active)
+      hide('hud', false)
     } else if (!document.querySelector('#lockerDialog[open], #tradeDialog[open]')) view.lobby(now)
     requestAnimationFrame(loop)
   }

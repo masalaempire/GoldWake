@@ -89,15 +89,15 @@ For consistently high ping, compare fresh race links created from your group’s
 
 ## FPS Mode
 
-[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Mode** from the main menu. The arena is for human players only. **Elimination** defaults to Breakwater and **Bomb Defusal** defaults to Foundry.
+[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Mode** from the main menu. The arena is for human players only. **Elimination** defaults to Breakwater, **Bomb Defusal** defaults to Foundry and [**Parkour**](#parkour-on-highwater) runs on Highwater.
 
-- **[Local Wi-Fi](https://goldwakeseas.simonlm.one/fps/?mode=local)** works on a shared hotspot or Wi-Fi network. One player leaves the code blank and selects **Host local game**. Friends enter the displayed room code, paste the whole invite link or open it. Bomb Defusal local codes start with D. Include that prefix. Allow local network access if prompted. Keep the host tab visible. Closing or reloading that tab ends the match. Share codes only with trusted friends.
+- **[Local Wi-Fi](https://goldwakeseas.simonlm.one/fps/?mode=local)** works on a shared hotspot or Wi-Fi network. One player leaves the code blank and selects **Host local game**. Friends enter the displayed room code, paste the whole invite link or open it. Include the **D** prefix for Bomb Defusal and **K** for Parkour. Allow local network access if prompted. Keep the host tab visible. Closing or reloading that tab ends the match. Share codes only with trusted friends.
 - On the live site, **Private** and **Public** default to **Beijing**. **Auto** compares connection times to available servers. **NEA** requests Northeast Asia from Cloudflare, which decides the exact location.
 - **Beijing** accepts both [the main FPS site](https://goldwakeseas.simonlm.one/fps/) and the [Worker address](https://goldwake-seas.baiqi-qian.workers.dev/fps/). It connects directly first. If the browser cannot open that connection, it automatically retries through the website. **Beijing · Relay** means the connection goes through Cloudflare to the same Beijing server. This can add latency. You can share the same invite with friends on either route.
 - **Private** creates an online room. Press **I** or **Esc → Copy invite** to share the link. The invite takes everyone to the same server.
-- **Public** fills two equal teams automatically, from **1v1** to **5v5**.
+- **Public** fills two equal teams automatically, from **1v1** to **5v5**, or groups up to ten Parkour runners.
 
-In Local Wi-Fi and Private, choose up to five players per side. Use **Esc → Switch team** during warm-up. Once both sides have players, the host can press **G** or select **Start game** in the menu, including for 1v2 and 2v3. A full room starts automatically. Warm-up has free weapons, targets and respawns. The first buy phase resets gear and scores.
+For Elimination and Bomb Defusal in Local Wi-Fi and Private, choose up to five players per side. Use **Esc → Switch team** during warm-up. Once both sides have players, the host can press **G** or select **Start game** in the menu, including for 1v2 and 2v3. A full room starts automatically. Warm-up has free weapons, targets and respawns. The first buy phase resets gear and scores.
 
 ### Accounts and coins
 
@@ -109,7 +109,9 @@ In online games, guests have a small **Guest** label. If you pick a registered u
 
 To check your stats, select your username or coin balance in the top bar. The profile shows kills, deaths, K/D, assists, headshots and headshot percentage. K/D displays a dash before your first kill or death and ∞ while you have kills with no deaths.
 
-Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, including private rooms with the mode's default settings. Kills against guests count. Warm-up, custom rules, self-kills, two players on the same account, Pirate Gold Race, local Wi-Fi and offline games earn no stats or coins. Check the arena menu for **Stats on** or **Stats off**. Account coins stay with you between matches. Buying equipment uses separate match gold.
+Sign in before joining online Parkour to earn **50 account coins per finish** in Public or Private. The pause menu shows **Account coins** when rewards will persist. Guest, Local Wi-Fi and standalone runs show **Session coins**. These reset when you leave the room and cannot be spent in the online shop.
+
+Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, including private rooms with the mode's default settings. Kills against guests count. Warm-up, custom rules, self-kills, two players on the same account, Pirate Gold Race, local Wi-Fi and offline games earn no account stats or account coins. Check the arena menu for **Stats on** or **Stats off**. Account coins stay with you between matches. Buying equipment uses separate match gold.
 
 Your profile has **Change password** and **Sign out** controls. Changing your password requires the current one and signs out other devices. Sign out on shared computers. The main domain and the Worker address share the accounts database, but you sign in separately on each site.
 
@@ -170,7 +172,7 @@ You can cancel before the trade settles. Leaving the lobby, disconnecting or two
 
 ### Custom lobbies
 
-Select **Private** or **Local Wi-Fi** and open **Lobby settings**. Leave the local code blank to host. During warm-up the host can also press **Esc** or tap the gear to change the lobby. Each change respawns everyone and resets warm-up scores. Guests can review the rules in the same menu. Once play starts, the rules stay locked until warm-up.
+For Elimination or Bomb Defusal, select **Private** or **Local Wi-Fi** and open **Lobby settings**. Leave the local code blank to host. During warm-up the host can also press **Esc** or tap the gear to change the lobby. Each change respawns everyone and resets warm-up scores. Guests can review the rules in the same menu. Once play starts, the rules stay locked until warm-up.
 
 - Choose Breakwater or Foundry for either mode. In Bomb Defusal the marked courts on the map show where you can plant.
 - Keep the standard win condition or choose **1–30 rounds**. Fixed matches play every round, then the team with more wins takes the match. Equal scores draw. In Defusal the teams swap after half the rounds, rounded up.
@@ -199,6 +201,17 @@ Foundry is a 72 × 86 metre industrial port, with bombsites A and B on the defen
 - Counter-Terrorists defend both sites. Before planting, the defenders win when time expires (1:55) or all attackers are eliminated. Once planted, the 40-second fuse replaces the round clock. The defenders must hold **E** at the charge for 10 seconds to defuse. Attackers win on detonation or elimination of all defenders.
 - After 12 rounds, teams swap roles and spawns, retain their round wins and player statistics, and reset to starting equipment and money. The first team to 13 wins. A 12–12 tie is a draw. The existing weapon shop, warm-up, LAN hosting, public/private matchmaking and uneven private teams all work in Bomb Defusal.
 
+### Parkour on Highwater
+
+![Highwater’s starting deck and the first numbered jumps across the bay](highwater.jpg)
+
+Select **Parkour** in the FPS lobby. Play solo or share a Public, Private or Local Wi-Fi room with up to nine others. You can join at any time. Everyone carries a Boarding knife at full movement speed. You can swing or inspect it, pass through other runners and take no damage.
+
+- Follow the arrows and land on all **32 numbered decks** in order. Your timer starts when your feet leave the first platform. There is no time limit.
+- Hold **Shift** to sprint and press **Space** near the edge. On touch, push the stick to its outer edge and tap **Jump**. Give yourself a run-up on the long gaps. Slow down when landing on a narrow beam or heading into a turn.
+- The gates at **8, 16 and 24** save your progress. A fall returns you to the last gate or the start. Your timer continues. Use **Esc → Restart from the beginning** to reset your own run.
+- Reach the checkered deck to earn **50 coins**. Press **E** or tap **Again** to try for a better time. Hold **Tab** or tap the timer to compare personal bests in the room. Each new reward requires another complete run.
+
 ### FPS controls
 
 Open **Settings → Keybinds** from the lobby, or press **Esc** during a match and select **Keybinds**. Choose a primary or alternate slot, then press a key, click a mouse button or scroll the wheel. Occupied bindings swap places. Press **Backspace** or **Delete** to clear a slot and **Esc** to cancel. **Undo** also reverses **Restore defaults**. Changes apply immediately and are saved in this browser for this site.
@@ -212,6 +225,7 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | Buy, hold scoreboard, spectate next ally | B, Tab, Space |
 | Start game as room host | G |
 | Plant, defuse or pick up charge / drop charge | E / H (Bomb Defusal) |
+| Run again after finishing Parkour | E or tap Again |
 | All chat, team chat, invite, settings | Enter, T, I, Esc or P |
 
 Press **V** to turn the Boarding knife and see both faces. Hold fire to alternate cuts. You can attack during inspection without waiting for the blade to return to guard. Long guns turn sideways and tip up for a closer look along the sights. Pistols use a quicker one-handed turn. Inspection stays local and leaves your aim unchanged.
@@ -227,6 +241,8 @@ Changes that need a reload are saved until you return to the lobby and choose **
 Smoke blocks vision for the full ten seconds on every preset. Smoke detail changes how the cloud is lit. Puddles reflect scenery only. **Player contact shadows** controls the small shadow under visible players.
 
 ### Weapon handling
+
+Your held item sets your movement speed. At standard speed, the knife, powder bomb and smoke flask sprint at **8.05 m/s**, pistols at **7.75 m/s** and primary guns at **7.35 m/s**. Walking and crouching follow the same order.
 
 Every gun has hip-fire spread. Sprinting widens the crosshair as you accelerate. Jumping or falling widens it even more, including at the top of a jump and through a scope. Slow to a walk and land before taking a precise shot. Holding Shift while standing still has no penalty.
 

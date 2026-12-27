@@ -76,7 +76,7 @@ test('sprints and jumps widen the actual shot pattern for all guns, including bo
     }
     const still = radius()
     p.keys = RUN
-    p.vx = 7.35
+    p.vx = 7.35 * (WEAPONS[gun].slot === 2 ? 1.055 : 1)
     const sprint = radius()
     p.grounded = false
     const jump = radius()

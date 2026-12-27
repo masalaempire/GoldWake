@@ -5,9 +5,9 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { database } from './account-db.ts'
 import { accountApi } from '../src/accounts/api.ts'
 import { AccountError, playerIdentity, profile, scrypt, sessionDigest, signIn, SESSION_SECONDS } from '../src/accounts/auth.ts'
-import { playTicket, readReport, recordKill, signIdentity, signReport, verifyTicket } from '../src/accounts/progress.ts'
+import { playTicket, readReport, recordFinish, recordKill, signFinish, signIdentity, signReport, verifyTicket } from '../src/accounts/progress.ts'
 import { beijingProgress } from '../src/server/beijing-progress.ts'
-import { COINS_PER_KILL, NAME_RESERVED, NAME_UNAVAILABLE } from '../src/shared/account.ts'
+import { COINS_PER_KILL, MAX_TOTAL, NAME_RESERVED, NAME_UNAVAILABLE, PARKOUR_COINS } from '../src/shared/account.ts'
 import { CUSTOM_GAME_SITE } from '../src/arena/beijing.ts'
 import type { ArenaKill } from '../src/arena/progress.ts'
 
@@ -132,6 +132,68 @@ test('a single kill pays once across retries with separate stats for each partic
   assert.equal((await profile(db, killer))?.assists, 0)
   assert.equal(await recordKill(db, { ...kill, id: crypto.randomUUID() }, Date.now() + SESSION_SECONDS * 1000), 0)
   assert.equal((await profile(db, killer))?.kills, 2)
+  sql.close()
+})
+
+test('each verified Parkour finish adds 50 wallet coins once, leaves combat stats alone and needs a live session', async () => {
+  const { db, sql } = database(), call = client(db)
+  const token = cookie(await call('register', { username: 'Gull', password }))
+  const runner = session(token)
+  const other = session(cookie(await call('register', { username: 'Tern', password })))
+  const run = { id: crypto.randomUUID(), session: runner }
+  const before = await profile(db, runner)
+  assert.equal(PARKOUR_COINS, 50)
+  assert.deepEqual(await Promise.all([recordFinish(db, run), recordFinish(db, run)]), [50, 50])
+  assert.equal(await recordFinish(db, { ...run, session: other }), 0)
+  assert.equal((await profile(db, other))?.coins, 0)
+  assert.deepEqual(await profile(db, runner), { ...before, coins: 50 })
+  assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID() }), 50)
+  const expired = Date.now() + SESSION_SECONDS * 1000
+  assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID() }, expired), 0)
+  assert.deepEqual(await profile(db, runner), { ...before, coins: 100 })
+  sql.prepare('UPDATE accounts SET coins = ? WHERE username = ?').run(MAX_TOTAL - 50, 'Tern')
+  const last = { id: crypto.randomUUID(), session: other }
+  assert.equal(await recordFinish(db, last), 50)
+  assert.equal(await recordFinish(db, last), 50, 'a retry confirms the earlier receipt even with a full wallet')
+  assert.equal(await recordFinish(db, { ...last, id: crypto.randomUUID() }), 0)
+  assert.equal((await profile(db, other))?.coins, MAX_TOTAL)
+  await call('logout', {}, token)
+  assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID() }), 0)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM parkour_finishes').get()?.n, 3)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM arena_kills').get()?.n, 0)
+  sql.close()
+})
+
+test('Beijing Parkour awards require dedicated signatures and a lost response cannot double the reward', async () => {
+  const { db, sql } = database(), call = client(db)
+  const token = cookie(await call('register', { username: 'Swift', password }))
+  const run = { id: crypto.randomUUID(), session: session(token) }
+  const url = CUSTOM_GAME_SITE + '/api/arena/finish'
+  const send = (body: string, sig = signFinish(secret, body), origin?: string) => accountApi(new Request(url, {
+    method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Goldwake-Signature': sig,
+      Cookie: token, ...(origin && { Origin: origin }) },
+  }), db, derive, secret)
+  const time = Date.now(), body = JSON.stringify({ ...run, time })
+  for (const signature of ['', signReport(secret, body), signIdentity(secret, body), signFinish(secret, body + ' ')])
+    assert.equal((await send(body, signature)).status, 403)
+  assert.equal((await send(body, signFinish(secret, body), CUSTOM_GAME_SITE)).status, 403)
+  for (const patch of [{ time: time - 180000 }, { time: time + 180000 }, { id: '' }, { session: undefined }, { session: token }])
+    assert.equal((await send(JSON.stringify({ ...run, time, ...patch }))).status, 403)
+  assert.equal((await profile(db, run.session))?.coins, 0)
+  let calls = 0
+  const bridge = beijingProgress(secret, async (input, init) => {
+    assert.equal(input, url)
+    assert.equal(init?.redirect, 'error')
+    const response = await accountApi(new Request(url, init), db, derive, secret)
+    if (++calls === 1) throw Error('response lost')
+    return response
+  })
+  assert.equal(await bridge.finish!(run), 50)
+  assert.equal(calls, 2)
+  assert.equal((await profile(db, run.session))?.coins, 50)
+  const extra = JSON.stringify({ ...run, id: crypto.randomUUID(), coins: 10000, time })
+  assert.deepEqual(await (await send(extra)).json(), { coins: 50 })
+  assert.equal((await profile(db, run.session))?.coins, 100)
   sql.close()
 })
 

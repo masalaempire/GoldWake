@@ -2,7 +2,7 @@
 
 [**Play Pirate Gold Race**](https://goldwakeseas.simonlm.one/) · [**Play FPS Arena**](https://goldwakeseas.simonlm.one/fps/) · [Player guide](docs/PLAYING.md) · [Run locally](#run-locally)
 
-Goldwake is a multiplayer browser game built with TypeScript and Three.js. Take the helm with friends, race other crews for treasure, or meet on shore for a round of Elimination or Bomb Defusal.
+Goldwake is a multiplayer browser game built with TypeScript and Three.js. Take the helm with friends, race other crews for treasure, play Elimination or Bomb Defusal on shore, or race across the harbour in Parkour.
 
 [![Goldwake harbor with a red-sailed ship off Goldheart](docs/harbor.jpg)](https://goldwakeseas.simonlm.one/)
 
@@ -19,9 +19,9 @@ Sail to Goldheart, hunt for buried chests and carry them back to your ship. Riva
 
 [![FPS Arena overlooking Breakwater's waterfront market](docs/breakwater.jpg)](https://goldwakeseas.simonlm.one/fps/)
 
-Join a public match from **1v1 to 5v5**, create a private room or play over local Wi-Fi. The arena is for human players. In a private room, press **I** to copy an invite and **G** to start once both sides have a player.
+Choose Public, Private or Local Wi-Fi. Press **I** to copy an invite. Team matches range from **1v1 to 5v5**. Private hosts can press **G** once both sides have a player. Parkour starts immediately for 1–10 runners.
 
-On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill.
+On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill. Each completed online Parkour run earns **50 account coins** when signed in.
 
 Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-crates). The 16 collections include 272 finishes, with a Legendary for every gun and 16 Boarding knife designs. Inspect a weapon with **V** or the touch button, equip a finish for your next match, or [trade live](docs/PLAYING.md#live-trading) with another player in the lobby. Finishes have no effect on combat.
 
@@ -29,8 +29,9 @@ Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-
 | --- | --- | --- |
 | [Elimination](https://goldwakeseas.simonlm.one/fps/) | Breakwater | One life per round. Win five rounds to take the match. |
 | [Bomb Defusal](https://goldwakeseas.simonlm.one/fps/?game=defusal) | Foundry | Plant or defuse the charge at A or B. Swap sides after 12 rounds. First to 13 wins, with a draw at 12–12. |
+| [Parkour](docs/PLAYING.md#parkour-on-highwater) | Highwater | Land 32 jumps in order, with three checkpoints. Everyone carries a knife and nobody takes damage. |
 
-Open **Lobby settings** in Private or Local Wi-Fi to play either map, set the round count and speed, or mix weapon and damage rules. Try **Knife rush** for five rounds at double speed. Watch the winning play from the player's perspective after each round and see the match MVP on the final scoreboard.
+For Elimination and Bomb Defusal, open **Lobby settings** in Private or Local Wi-Fi to play either combat map, set the round count and speed, or mix weapon and damage rules. Try **Knife rush** for five rounds at double speed. Watch the winning play from the player's perspective after each round and see the match MVP on the final scoreboard.
 
 [Custom lobbies](docs/PLAYING.md#custom-lobbies) · [FPS controls](docs/PLAYING.md#fps-controls) · [Local Wi-Fi and offline play](docs/PLAYING.md#local-wi-fi-and-offline-play) · [Download the LAN host](https://goldwakeseas.simonlm.one/fps/Goldwake-LAN.zip)
 
@@ -45,7 +46,7 @@ npm ci
 npm run dev
 ```
 
-Open [the harbor](http://127.0.0.1:4173/) or [the arena](http://127.0.0.1:4173/fps/). To try multiplayer on one computer, open a private invite in a second tab. Restart `npm run dev` after source changes to rebuild.
+Open [the harbor](http://127.0.0.1:4173/) or [the arena](http://127.0.0.1:4173/fps/). Open [Parkour](http://127.0.0.1:4173/fps/?game=parkour) to run Highwater. To try multiplayer on one computer, open a private invite in a second tab. Restart `npm run dev` after source changes to rebuild.
 
 ## Development
 

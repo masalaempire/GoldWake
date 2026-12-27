@@ -1,7 +1,7 @@
 import { guestName } from '../accounts/auth.ts'
-import { bridgeReady, signIdentity, signReport, verifyTicket } from '../accounts/progress.ts'
+import { bridgeReady, signFinish, signIdentity, signReport, verifyTicket } from '../accounts/progress.ts'
 import { CUSTOM_GAME_SITE } from '../arena/beijing.ts'
-import { retryWrite, type Progress } from '../arena/progress.ts'
+import { retryWrite, type ArenaKill, type ParkourFinish, type Progress } from '../arena/progress.ts'
 import { NAME_RESERVED, NAME_UNAVAILABLE } from '../shared/account.ts'
 import { cleanName } from '../shared/protocol.ts'
 import { readLoadout } from '../arena/skins.ts'
@@ -10,6 +10,19 @@ import { readLoadout } from '../arena/skins.ts'
 // receives the reporting key or chooses the destination of these requests.
 export function beijingProgress(secret?: string, send = fetch): Progress {
   const ready = bridgeReady(secret)
+  function report(path: 'kill' | 'finish', event: ArenaKill | ParkourFinish) {
+    if (!ready) throw Error('Progress unavailable')
+    const body = JSON.stringify({ ...event, time: Date.now() })
+    const signature = path === 'finish' ? signFinish(secret, body) : signReport(secret, body)
+    return retryWrite(async () => {
+      const response = await send(CUSTOM_GAME_SITE + '/api/arena/' + path, {
+        method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(4000),
+        headers: { 'Content-Type': 'application/json', 'X-Goldwake-Signature': signature },
+      })
+      if (!response.ok) throw Error('Progress unavailable')
+      return (await response.json() as { coins: number }).coins
+    })
+  }
   return {
     ticket: token => ready ? verifyTicket(secret, token) : undefined,
     async identify(raw, session) {
@@ -29,17 +42,7 @@ export function beijingProgress(secret?: string, send = fetch): Progress {
       const equipped = readLoadout(player.equipped)
       return player.signedIn ? { name: player.name, session, ...(equipped && { equipped }) } : { name: player.name }
     },
-    record(kill) {
-      if (!ready) throw Error('Progress unavailable')
-      const body = JSON.stringify({ ...kill, time: Date.now() })
-      return retryWrite(async () => {
-        const response = await send(CUSTOM_GAME_SITE + '/api/arena/kill', {
-          method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(4000),
-          headers: { 'Content-Type': 'application/json', 'X-Goldwake-Signature': signReport(secret, body) },
-        })
-        if (!response.ok) throw Error('Progress unavailable')
-        return (await response.json() as { coins: number }).coins
-      })
-    },
+    record: kill => report('kill', kill),
+    finish: run => report('finish', run),
   }
 }

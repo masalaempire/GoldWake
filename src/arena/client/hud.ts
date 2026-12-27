@@ -1,9 +1,11 @@
 import { icon } from '../../client/icons.ts'
 import { playerHtml } from '../../client/names.ts'
 import { playerLabel } from '../../shared/protocol.ts'
+import { PARKOUR_COINS } from '../../shared/account.ts'
+import { checkpoint, FINISH, type Run } from '../parkour.ts'
 import { shotSpread } from '../aim.ts'
 import { ADA_RESET } from '../recoil.ts'
-import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, type Slot } from '../catalog.ts'
+import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, wrap, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
@@ -19,6 +21,7 @@ import { slotActions, type Action } from './bindings.ts'
 import { $, gold, hide, itemIcon, lineup, safe, seconds, team, text, time } from './ui.ts'
 
 const labelName = (p: Entry) => '<span class="' + team(p.side) + '">' + playerHtml(p) + '</span>'
+const runTime = (ms: number) => time(Math.floor(ms / 1000)) + '.' + String(Math.floor(ms / 10) % 100).padStart(2, '0')
 export class Hud {
   private view: View
   private net: Connection
@@ -54,8 +57,9 @@ export class Hud {
     this.held = this.scoreVisible = false
     hide('board', true)
     hide('clutch', true)
-    $('hud').classList.remove('replaying')
-    for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop']) hide(id, true)
+    $('hud').classList.remove('replaying', 'parkour')
+    for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop', 'award', 'runSpeed', 'courseTrack', 'spec']) hide(id, true)
+    text('touchUse', 'Use')
     this.belt = this.lastBoard = this.round = this.oldTip = ''
     this.damageAt = this.hurtAt = this.kill = this.damage = this.lastHit = 0
     this.killer = ''
@@ -111,6 +115,20 @@ export class Hud {
       seconds(f) + 's · ' + (touch ? 'Tap × for the menu' : 'Esc for menu'))
     if (key === this.lastBoard) return
     this.lastBoard = key
+    if (f.run) {
+      text('boardTitle', 'Runners')
+      text('boardRound', 'Highwater · Parkour')
+      hide('mvp', true)
+      const score = this.input.bindings.describe('score')
+      text('next', 'Personal bests for this room · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
+      const rows = [...this.net.roster].sort((a, b) => (a.run?.best ?? Infinity) - (b.run?.best ?? Infinity) ||
+        (b.run?.step ?? 0) - (a.run?.step ?? 0))
+      $('table').innerHTML = '<table class="tide"><thead><tr><th>Runner</th><th>Jumps</th><th>Falls</th><th>Best</th><th>ms</th></tr></thead><tbody>' +
+        rows.map(p => '<tr class="' + (p.id === this.net.id ? 'mine' : '') + '"><td>' + playerHtml(p) + (p.online ? '' : ' · Away') +
+          '</td><td>' + Number(p.run?.step) + '/' + FINISH + '</td><td>' + Number(p.run?.falls) + '</td><td>' +
+          (p.run?.best === undefined ? '–' : runTime(p.run.best)) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>').join('') + '</tbody></table>'
+      return
+    }
     const mode = f.mode ?? 'elimination'
     const title = end ? (f.winner === -1 ? 'Match drawn' : teamName(mode, f.winner) + (mode === 'defusal' ? ' win' : ' wins')) : 'Scoreboard'
     text('boardTitle', title)
@@ -173,7 +191,62 @@ export class Hud {
       b.setAttribute('aria-label', b.title)
     }
   }
+  private parkour(f: Snapshot, p: Body, run: Run) {
+    const done = run.time !== undefined, keys = this.input.bindings
+    const elapsed = run.time ?? f.at - (run.started ?? f.at)
+    const gate = checkpoint(run.step)
+    text('stage', done ? 'Finished' : 'Highwater')
+    text('clock', runTime(elapsed))
+    $('clock').style.color = ''
+    text('role0', 'Jumps')
+    text('alive0', 'of ' + FINISH)
+    text('total0', run.step)
+    text('role1', 'Falls')
+    text('alive1', '')
+    text('total1', run.falls)
+    hide('courseTrack', false)
+    $('courseTrack').style.setProperty('--progress', String(run.step / FINISH))
+    hide('runSpeed', done)
+    text('velocity', Math.hypot(p.vx, p.vz).toFixed(2))
+    const hint = run.step === 0 ? (touch ? 'Outer stick to sprint · Tap Jump' :
+      keys.describe('sprint') + ' sprint · ' + keys.describe('jump') + ' jump') :
+      gate === run.step ? 'Checkpoint saved · Deck ' + gate : ''
+    text('tip', done ? '' : hint)
+    // A runner standing on the painted arrow can lose sight of the next
+    // landing at a switchback, especially on a portrait screen.
+    let turn = ''
+    if (!done && p.grounded && f.self.body.grounded) {
+      const next = this.input.prediction.map.solids[run.step + 1]
+      const angle = wrap(Math.atan2(next.x - p.x, p.z - next.z) - this.input.yaw)
+      const camera = this.view.camera
+      const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect)
+      if (Math.abs(angle) > halfFov) turn = angle < 0 ? '← Deck ' + (run.step + 1) : 'Deck ' + (run.step + 1) + ' →'
+    }
+    text('customTip', turn || (this.net.local && !run.step ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') : ''))
+    hide('inviteBtn', false)
+    hide('shopBtn', true)
+    hide('startGame', true)
+    hide('right', true)
+    $('left').classList.remove('fixedKit')
+    text('money', this.net.tracking ? PARKOUR_COINS + ' per finish' : run.finishes * PARKOUR_COINS + ' this session')
+    hide('touchUse', !touch || !done)
+    hide('award', !done)
+    if (done) {
+      text('touchUse', 'Again')
+      const credit = f.payout === 'unconfirmed' ? 'Check account balance' : f.payout === 'saving' ? 'Saving reward…' :
+        '+' + PARKOUR_COINS + (f.payout === 'saved' ? ' account coins' : ' session coins')
+      const again = touch ? 'Tap Again' : keys.label('use') === '—' ? 'Esc → Run again' : keys.label('use') + ' to run again'
+      const result = 'Course complete<small>' + safe(credit) + ' · ' + safe(again) + '</small>'
+      if (this.oldTip !== result) $('award').innerHTML = this.oldTip = result
+    } else this.oldTip = ''
+  }
   private layout(f: Snapshot, p: Body) {
+    $('hud').classList.toggle('parkour', !!f.run)
+    if (f.run) {
+      this.round = f.phase + f.round
+      this.parkour(f, p, f.run)
+      return
+    }
     const warm = f.phase === 'warmup', buying = f.phase === 'buy', end = f.phase === 'end'
     const left = seconds(f)
     const group = lineup(this.net.roster), host = warm && f.host === this.net.id

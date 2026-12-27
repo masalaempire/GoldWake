@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
-import type { ArenaKill } from '../arena/progress.ts'
-import { COINS_PER_KILL } from '../shared/account.ts'
+import type { ArenaKill, ParkourFinish } from '../arena/progress.ts'
+import { COINS_PER_KILL, MAX_TOTAL, PARKOUR_COINS } from '../shared/account.ts'
 
 const digest = /^[a-f0-9]{64}$/
 const mac = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('hex')
@@ -42,17 +42,44 @@ export function readIdentity(secret: string, body: string, signature: string, no
 export function signReport(secret: string, body: string) {
   return mac(secret, 'kill:' + body)
 }
-export function readReport(secret: string, body: string, signature: string, now = Date.now()): ArenaKill | undefined {
-  if (!signed(signature, signReport(secret, body))) return
+export function signFinish(secret: string, body: string) {
+  return mac(secret, 'parkour:' + body)
+}
+function readEvent(body: string, signature: string, expected: string, now: number) {
+  if (!signed(signature, expected)) return
   let data
   try { data = JSON.parse(body) } catch { return }
   if (!data || !Number.isSafeInteger(data.time) || Math.abs(now - data.time) > 120000) return
+  if (typeof data.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(data.id)) return
+  return data
+}
+export function readFinish(secret: string, body: string, signature: string, now = Date.now()): ParkourFinish | undefined {
+  const data = readEvent(body, signature, signFinish(secret, body), now)
+  if (!data || typeof data.session !== 'string' || !digest.test(data.session)) return
+  return { id: data.id, session: data.session }
+}
+export function readReport(secret: string, body: string, signature: string, now = Date.now()): ArenaKill | undefined {
+  const data = readEvent(body, signature, signReport(secret, body), now)
+  if (!data) return
   const { id, mode, killer, victim, helper, headshot } = data
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id) ||
-      (mode !== 'elimination' && mode !== 'defusal') || typeof headshot !== 'boolean') return
+  if ((mode !== 'elimination' && mode !== 'defusal') || typeof headshot !== 'boolean') return
   for (const key of [killer, victim, helper])
     if (key !== undefined && (typeof key !== 'string' || !digest.test(key))) return
   return { id, mode, killer, victim, helper, headshot }
+}
+
+// Check the active session on the write and when confirming a retry. The
+// host supplies only the run ID and runner. The wallet chooses the reward.
+export async function recordFinish(db: D1Database, run: ParkourFinish, now = Date.now()) {
+  const [, receipt] = await db.batch<{ coins: number }>([
+    db.prepare(`INSERT INTO parkour_finishes (id, account_id, coins, created_at)
+      SELECT ?1, a.id, ?2, ?3 FROM sessions s JOIN accounts a ON a.id = s.account_id
+      WHERE s.digest = ?4 AND s.expires_at > ?3 AND a.coins <= ?5
+      ON CONFLICT(id) DO NOTHING`).bind(run.id, PARKOUR_COINS, now, run.session, MAX_TOTAL - PARKOUR_COINS),
+    db.prepare(`SELECT f.coins FROM parkour_finishes f JOIN sessions s ON s.account_id = f.account_id
+      WHERE f.id = ? AND s.digest = ? AND s.expires_at > ?`).bind(run.id, run.session, now),
+  ])
+  return receipt.results[0]?.coins ?? 0
 }
 
 // Resolve active sessions at the point of credit. Multiple tabs or devices

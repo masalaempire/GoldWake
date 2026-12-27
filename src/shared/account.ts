@@ -9,6 +9,7 @@ export type AdminAccess = { proof: string; validFor: number; target: AdminTarget
 export const MAX_TOTAL = 2_147_483_647
 export type AccountState = { profile: Profile | null; beijing: boolean }
 export const COINS_PER_KILL = 1
+export const PARKOUR_COINS = 50
 export const MIN_PASSWORD = 12
 export const MAX_PASSWORD = 128
 export const USERNAME_HINT = 'Use 3–18 letters, numbers, underscores or hyphens.'

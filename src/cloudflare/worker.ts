@@ -7,14 +7,14 @@ import { CAPACITY, TICK, neutral } from '../shared/world.ts'
 import { roomCode, type Join } from '../shared/protocol.ts'
 import { actions, publicRooms, roomLocation, VERSION, type Command, type Message } from '../shared/socket.ts'
 import { publicRace, type Reservation } from './harbor.ts'
-import { arenaMode, beijingRoom, isSize, localRoom, northeastRoom, quickRoom, roomKey, type ArenaMode, type Size } from '../arena/catalog.ts'
+import { arenaMode, beijingRoom, isSize, localRoom, northeastRoom, queueKey, quickRoom, roomKey, type ArenaMode, type Size } from '../arena/catalog.ts'
 import { Introductions } from '../arena/introductions.ts'
 import { fill, type Filling } from '../arena/queue.ts'
 import { ArenaHost } from '../arena/host.ts'
 import { retryWrite } from '../arena/progress.ts'
 import { accountApi } from '../accounts/api.ts'
 import { playerIdentity, profile, scrypt, sessionDigest } from '../accounts/auth.ts'
-import { recordKill } from '../accounts/progress.ts'
+import { recordFinish, recordKill } from '../accounts/progress.ts'
 import { arenaIdentity } from '../accounts/locker.ts'
 import { TradeHall } from '../accounts/trading.ts'
 import { NAME_UNAVAILABLE } from '../shared/account.ts'
@@ -175,7 +175,7 @@ export default {
       if (beijingRoom(code)) return relayBeijing(origin, code, size)
       if (quickRoom(code)) {
         const mode = arenaMode(code), nea = northeastRoom(code)
-        const queue = 'queue:' + size + (mode === 'defusal' ? ':D' : '') + (nea ? ':NEA' : '')
+        const queue = queueKey(size, mode, nea)
         const directory = env.ARENAS.get(env.ARENAS.idFromName(queue), { locationHint: 'apac-ne' })
         code = await directory.nextRoom(size, mode, nea)
         url.searchParams.set('room', code)
@@ -185,7 +185,7 @@ export default {
       // Compare an unhindered first-contact placement with explicit region
       // hints for FPS. The fastest route can differ on a cellular network.
       const hint = northeastRoom(code) ? 'apac-ne' : code.startsWith('Q') ? (country === 'CN' ? 'apac-ne' : undefined)
-        : code.startsWith('A') ? undefined : roomLocation(arenaMode(code) === 'defusal' ? code.slice(0, -1) : code, country)
+        : code.startsWith('A') ? undefined : roomLocation(arenaMode(code) === 'elimination' ? code : code.slice(0, -1), country)
       return env.ARENAS.get(env.ARENAS.idFromName(key), hint ? { locationHint: hint } : undefined).fetch(request)
     }
     const id = roomCode(url.searchParams.get('sea')) || 'OPEN'
@@ -233,6 +233,11 @@ export class GoldwakeArena extends DurableObject<Env> {
       identify: (name, digest) => arenaIdentity(this.env.ACCOUNTS, name, digest),
       record: kill => {
         const task = retryWrite(() => recordKill(this.env.ACCOUNTS, kill))
+        this.ctx.waitUntil(task)
+        return task
+      },
+      finish: run => {
+        const task = retryWrite(() => recordFinish(this.env.ACCOUNTS, run))
         this.ctx.waitUntil(task)
         return task
       },

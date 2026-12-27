@@ -8,8 +8,10 @@ import { once } from 'node:events'
 import { candidate } from '../src/cloudflare/routes.ts'
 import { decode, FPS_VERSION, type Order, type Snapshot, type Update } from '../src/arena/protocol.ts'
 import { FIRE } from '../src/arena/sim.ts'
-import { TICK } from '../src/arena/catalog.ts'
-import { COINS_PER_KILL, NAME_RESERVED, type AccountState } from '../src/shared/account.ts'
+import { TICK, withMode } from '../src/arena/catalog.ts'
+import { FINISH } from '../src/arena/parkour.ts'
+import { highwaterRoute } from './highwater-route.ts'
+import { COINS_PER_KILL, NAME_RESERVED, PARKOUR_COINS, type AccountState } from '../src/shared/account.ts'
 import { VERSION, type Message } from '../src/shared/socket.ts'
 import { Decoder } from '../src/shared/wire.ts'
 
@@ -51,8 +53,8 @@ class Player {
     return (await res.json() as AccountState).profile
   }
   send(msg: Order) { this.ws!.send(JSON.stringify(msg)) }
-  async join(resume?: string) {
-    const url = new URL('/fps-socket?room=' + room + '&size=5', base)
+  async join(resume?: string, code = room) {
+    const url = new URL('/fps-socket?room=' + code + '&size=5', base)
     url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
     this.frame = this.hello = undefined
     const ws = this.ws = new WebSocket(url, { origin: base.origin, headers: { Cookie: this.cookie } })
@@ -157,7 +159,31 @@ async function duel() {
   a.input(0, FIRE, Math.atan2(to.x - from.x, from.z - to.z))
   await until(() => !b.frame!.self.body.alive, 'lethal hit')
 }
-try {
+// Read the real Worker pose after each command. Even a slow test machine
+// cannot accumulate a backlog or steer from an unacknowledged landing.
+async function parkour(p: Player, code: string) {
+  const before = await p.account('register')
+  assert.equal(before?.coins, 0)
+  await p.join(undefined, code)
+  const body = p.frame!.self.body
+  assert.equal(p.frame!.mode, 'parkour')
+  assert.equal(body.gun, 'knife')
+  for (const i of highwaterRoute(() => p.frame!.self.body)) {
+    p.send({ t: 'input', i })
+    await until(() => p.frame!.self.ack === i.n, 'parkour input ' + i.n)
+    assert.equal(p.frame!.self.body.life, body.life, 'fell before deck ' + (p.frame!.run!.step + 1))
+  }
+  await until(() => p.frame?.payout === 'saved' && p.credits.length > 0, 'finish receipt')
+  assert.equal(p.frame!.run!.step, FINISH)
+  assert.equal(p.frame!.run!.falls, 0)
+  assert.deepEqual(p.credits, [PARKOUR_COINS])
+  p.send({ t: 'leave' })
+  p.ws!.close(1000)
+  await p.account('logout')
+  assert.deepEqual(await p.account('login'), { ...before, coins: PARKOUR_COINS })
+  console.log(code + ' · ' + FINISH + ' landings · 0 falls · +' + PARKOUR_COINS + ' coins after re-login · combat totals unchanged')
+}
+async function combat() {
   assert.equal(await a.account(), null)
   await checkNames()
   const before = await a.account()
@@ -190,6 +216,11 @@ try {
   assert.equal(await a.account(), null)
   assert.deepEqual(await a.account('login'), after)
   console.log('Race and FPS names, guest reservations, warm-up exclusion, reconnect, private coin credit and saved stats passed.')
+}
+try {
+  if (process.argv.includes('--parkour'))
+    await Promise.all([parkour(a, 'NEA-OPEN-K'), parkour(b, withMode(room, 'parkour'))])
+  else await combat()
 } finally {
   for (const p of [a,b]) {
     if (p.ws?.readyState === 1) { p.send({ t: 'leave' }); p.ws.close(1000) }

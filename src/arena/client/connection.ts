@@ -1,6 +1,6 @@
 import { candidate, fastest } from '../../cloudflare/routes.ts'
 import { ConnectionTiming } from '../../cloudflare/timing.ts'
-import { beijingRoom, localCode, localRoom, newLocalRoom, northeastRoom, quickRoom, withMode, type ArenaMode, type ArenaRegion, type Size } from '../catalog.ts'
+import { arenaMode, beijingRoom, localCode, localRoom, newLocalRoom, northeastRoom, quickRoom, withMode, type ArenaMode, type ArenaRegion, type Size } from '../catalog.ts'
 import { decode, FPS_VERSION, type Effect, type Order, type Score, type Snapshot } from '../protocol.ts'
 import { LanLog } from './lan-log.ts'
 import { LocalLink, unavailable, type GameSocket } from './local.ts'
@@ -264,6 +264,7 @@ export class Connection {
       }
       if (m.t === 'hello') {
         if (local && m.room !== code) return fail('The local room changed. Rejoin by code.')
+        if (arenaMode(m.room) !== arenaMode(code)) return fail('The game mode changed. Rejoin the original room.')
         if (beijingRoom(m.room) !== beijingRoom(code) || northeastRoom(m.room) !== northeastRoom(code))
           return fail('Server region changed. Rejoin the original room.')
         params.code = m.room

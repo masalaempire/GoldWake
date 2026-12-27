@@ -4,6 +4,7 @@ import type { Vec } from './map.ts'
 import { movementSpread, type Body, type Input, type Pose } from './sim.ts'
 import type { InputPacket } from './inputs.ts'
 import type { Rules } from './rules.ts'
+import type { Run } from './parkour.ts'
 import { heldSkin, skinByCode, skinById, type Loadout } from './skins.ts'
 
 export const FPS_VERSION = 4
@@ -15,12 +16,14 @@ export type Order =
   | { t: 'buy'; item: Item; life: number }
   | { t: 'side'; side: Side }
   | { t: 'start' }
+  | { t: 'restart'; life: number }
   | { t: 'chat'; text: string; team: boolean }
   | { t: 'pong'; nonce: number }
   | { t: 'leave' }
 
 export type Entry = { id: number; name: string; side: Side; guest?: true }
 export type Score = Entry & {
+  run?: Run
   ping: number; online: boolean
   kills: number; deaths: number; assists: number; damage: number; heads: number
 }
@@ -75,6 +78,7 @@ export function unpack(a: Packed): Pose {
 }
 export type Snapshot = Board & {
   host?: number; mode?: ArenaMode; bomb?: BombState; rules?: Rules
+  run?: Run; payout?: 'saving' | 'saved' | 'unconfirmed'
   t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
 }
 export type Update = Snapshot | Effect

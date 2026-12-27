@@ -4,7 +4,7 @@ import { BUY_TIME, TICK } from '../src/arena/catalog.ts'
 import { ArenaHost, type Peer } from '../src/arena/host.ts'
 import { decode, encode, FPS_VERSION, type Snapshot } from '../src/arena/protocol.ts'
 import { Prediction } from '../src/arena/client/prediction.ts'
-import { FIRE, JUMP, RELOAD, copyBody, type Input } from '../src/arena/sim.ts'
+import { FIRE, JUMP, RELOAD, carrySpeed, copyBody, type Input } from '../src/arena/sim.ts'
 import { InputWindow, RECOVERY_MS, readInputs } from '../src/arena/inputs.ts'
 
 function session(direct = true) {
@@ -53,7 +53,7 @@ test('only direct peers negotiate redundant input packets and a bounded catch-up
       assert.equal(!!JSON.parse(s.messages[0]).fastInputs, direct)
       s.game.advance(3000)
       for (let n = 1; n <= 40; n++) s.send(JSON.stringify({ t: 'input', i: s.input(n) }))
-      assert.ok(s.guest.body.x <= 5.55 * (direct ? .35 : .096))
+      assert.ok(s.guest.body.x <= 5.55 * carrySpeed('flint') * (direct ? .35 : .096))
       assert.equal(s.guest.budget, 0)
     } finally { s.close() }
   }
@@ -149,7 +149,7 @@ test('untrusted, stale, and invalid input windows cannot grant movement or extra
       assert.equal(s.guest.ack, 0)
       for (let n = 1; n <= 24; n++) s.send(JSON.stringify({ ...payload, n }))
       assert.equal(s.guest.ack, direct ? 24 : 0)
-      assert.ok(s.guest.body.x <= 5.55 * .035)
+      assert.ok(s.guest.body.x <= 5.55 * carrySpeed('flint') * .035)
       assert.equal(s.messages.filter(raw => JSON.parse(raw).t === 'shot').length, direct ? 1 : 0)
     } finally { s.close() }
   }

@@ -1,8 +1,10 @@
 import { defaultMap, type ArenaMode, type MapId, type Side } from './catalog.ts'
+import { HIGHWATER } from './parkour.ts'
 
 // Breakwater. Units are meters. The same solids drive the renderer, player
 // collision, visibility, grenade bounces and bullet tests, including each step.
 export type Vec = { x: number; y: number; z: number }
+export const FOOT_RADIUS = .32
 export type Block = {
   x: number; z: number; w: number; d: number; h: number
   kind: 'rim' | 'block' | 'crate' | 'step' | 'deck' | 'stack'
@@ -164,6 +166,7 @@ export const harborSites: Site[] = [
 const harborDefusal = { ...BREAKWATER, sites: harborSites }
 const foundryElimination = { ...FOUNDRY, sites: [] }
 export function arenaMap(mode: ArenaMode, map = defaultMap(mode)) {
+  if (mode === 'parkour') return HIGHWATER
   if (mode === 'defusal') return map === 'breakwater' ? harborDefusal : FOUNDRY
   return map === 'foundry' ? foundryElimination : BREAKWATER
 }
@@ -176,7 +179,7 @@ export function overlaps(x: number, z: number, b: Block, r: number) {
   return u * u + v * v < r * r - 1e-9
 }
 
-export function ground(x: number, z: number, y: number, radius = .32, map = BREAKWATER) {
+export function ground(x: number, z: number, y: number, radius = FOOT_RADIUS, map = BREAKWATER) {
   let top = 0
   for (const b of map.solids) {
     if (b.h > top && b.h <= y + 1e-5 && overlaps(x, z, b, radius)) top = b.h

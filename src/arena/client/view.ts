@@ -23,12 +23,14 @@ import { Smoke } from './smoke.ts'
 import { noise } from './volume.ts'
 import type { Sky } from './sky.ts'
 import { disposeYard, foundryYard, yard } from './world.ts'
+import { highwaterYard } from './maps/highwater.ts'
 
 const vec = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
 // Breakwater is a clear noon with blue shade. Foundry sets teal shadow against
 // its orange sky, so steel, smoke and players separate from the brick.
 const grades: Record<MapId, Grade> = {
   breakwater: { shade: vec(.84, .97, 1.17), gleam: vec(1.06, 1.005, .92), mood: vec(.98, 1.16, 1.08), bloom: .17 },
+  highwater: { shade: vec(.86, .98, 1.13), gleam: vec(1.05, 1.01, .94), mood: vec(.99, 1.12, 1.04), bloom: .14 },
   foundry: { shade: vec(.66, .93, 1.32), gleam: vec(1.05, 1, .9), mood: vec(1.06, 1.17, 1.03), bloom: .27 },
 }
 type Particle = { obj: T.Object3D; from: number; duration: number; scale: number; move?: Vec; fall?: number; grow?: number; fade?: T.MeshBasicMaterial }
@@ -168,20 +170,21 @@ export class View {
   }
   private get sky() { return this.scene.userData.sky as Sky | undefined }
   private build(map: ArenaMap) {
-    const scene = new T.Scene(), breakwater = map.id === 'breakwater'
-    const targets = (breakwater ? yard : foundryYard)(scene, this.reflection.shared, map.sites.length > 0)
+    const scene = new T.Scene(), daylight = map.id !== 'foundry'
+    const build = { breakwater: yard, foundry: foundryYard, highwater: highwaterYard }[map.id]
+    const targets = build(scene, this.reflection.shared, map.sites.length > 0)
     const sun = scene.children.find(o => o instanceof T.DirectionalLight) as T.DirectionalLight
     for (const o of scene.children) if (o !== targets) o.traverse(child => child.layers.enable(REFLECTED))
     // The paving cannot appear in its own reflection.
     scene.getObjectByName('paving')?.layers.disable(REFLECTED)
-    const world = { scene, targets, air: { sun, falloff: breakwater ? .16 : .11, density: breakwater ? .0034 : .0052,
-      ambient: new T.Color(breakwater ? 0xbfe4f2 : 0xa9a0b4).multiplyScalar(breakwater ? .42 : .2) } }
+    const world = { scene, targets, air: { sun, falloff: daylight ? .16 : .11, density: daylight ? .0034 : .0052,
+      ambient: new T.Color(daylight ? 0xbfe4f2 : 0xa9a0b4).multiplyScalar(daylight ? .42 : .2) } }
     if (physical) {
       targets.visible = false
       this.renderer.shadowMap.needsUpdate = true
-      const eye = breakwater ? new T.Vector3(-1.5, 2.6, 5.6) : new T.Vector3(-3.6, 3.2, -10.5)
+      const eye = map.id === 'highwater' ? vec(-18, 8, 18) : daylight ? vec(-1.5, 2.6, 5.6) : vec(-3.6, 3.2, -10.5)
       scene.environment = surroundings(scene, eye)
-      scene.environmentIntensity = breakwater ? .66 : .85
+      scene.environmentIntensity = daylight ? .66 : .85
     }
     this.maps.set(map, world)
     return world
@@ -230,7 +233,10 @@ export class View {
     const c = this.camera, portrait = c.aspect < 1
     const drift = Math.sin(now / 12800), lift = Math.cos(now / 8700)
     c.fov = portrait ? 68 : 61
-    if (this.map.id === 'foundry') {
+    if (this.map.id === 'highwater') {
+      c.position.set(-19 + drift, 9.5 + lift * .35, 32 + drift * .7)
+      c.lookAt(portrait ? -24 : -31, 5.2, 9)
+    } else if (this.map.id === 'foundry') {
       c.position.set(-19.4 + 1.46 * drift, 9 + lift * .39, 5.9 + 1.5 * drift)
       c.lookAt(portrait ? -27 : -31.5, 5.72, -13)
     } else {
@@ -466,7 +472,11 @@ export class View {
     if (p.gun === 'knife') {
       const swing = this.spectator ? this.fighters.get(p.id)?.swing ?? this.swing : this.swing
       const held = p === local && !!(local.keys & FIRE)
-      knifePose(this.arm!, swing, now, this.camera.aspect, draw, stride, this.stride, inspection, inset, held)
+      // Carry low enough to see the near edge of the next landing. Ease back
+      // to the normal pose for inspections and decorative swings.
+      const low = this.map.id === 'highwater' ? .3 * T.MathUtils.smoothstep(swing.progress(now), .65, 1) *
+        (1 - T.MathUtils.smoothstep(Math.min(inspection, 1 - inspection), 0, .17)) : 0
+      knifePose(this.arm!, swing, now, this.camera.aspect, Math.max(draw, low), stride, this.stride, inspection, inset, held)
       if (this.style) traceBlade(this.wake, this.arm!, swing, now, this.camera.aspect)
       charge.value = clip(1 - swing.progress(now), 0, 1)
     } else {
@@ -553,9 +563,10 @@ export class View {
         this.scene.add(player.root)
       }
       const foot = player.update(q, now)
-      if (q.id === p.id || !q.alive) { player.root.visible = false; continue }
+      // Shared starts and narrow beams must stay visible as runners pass through each other.
+      if (q.id === p.id || !q.alive || (live.run && distance(p, q) < 2.25)) { player.root.visible = false; continue }
       if (foot && distance(pos, q) < 26) this.sound.foot(q, q.duck > .5)
-      const teammate = q.side === p.side, head = eyes(q)
+      const teammate = !!live.run || q.side === p.side, head = eyes(q)
       const visible = (teammate || !!this.graphics.characters) &&
         !blocked(pos, head, this.map) && !cloudBetween(pos, head, f.hazards)
       player.contactShadow = !!this.graphics.characters && visible

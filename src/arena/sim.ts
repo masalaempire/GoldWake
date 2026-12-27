@@ -2,12 +2,17 @@ import {
   BOMB, KNIFE, PISTOL, PRIMARY, SMOKE, WEAPONS, canScope, clip, wrap,
   type Phase, type Side, type Slot, type WeaponId,
 } from './catalog.ts'
-import { BREAKWATER, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
+import { BREAKWATER, FOOT_RADIUS as R, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
 import { clearSpray, hasSpray, recoil, settle, type Spray } from './recoil.ts'
 import type { Rules } from './rules.ts'
 
 export const AIM = 1, RUN = 2, DUCK = 4, JUMP = 8, FIRE = 16, RELOAD = 32, USE = 64, DROP = 128
 const WALK_SPEED = 5.55, SPRINT_SPEED = 7.35
+// Keep the original primary and knife speeds. Throwables are as light as the knife.
+export function carrySpeed(gun: WeaponId) {
+  const slot = WEAPONS[gun].slot
+  return slot === PRIMARY ? 1 : slot === PISTOL ? 1.055 : 1.095
+}
 export type Input = {
   n: number; life: number; ms: number; x: number; f: number
   yaw: number; pitch: number; keys: number; slot: number; seen: number
@@ -59,7 +64,6 @@ export function valid(i: Input) {
 
 // Resolve each axis against the circular footprint, allowing sliding around
 // corners and one stair tread at a time. The ceiling is open everywhere.
-const R = .32
 function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: ArenaMap) {
   if (!delta) return
   const other = axis === 'x' ? 'z' : 'x'
@@ -75,7 +79,7 @@ function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: Arena
 }
 export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier = 1) {
   const duck = !!(i.keys & DUCK)
-  const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? SPRINT_SPEED : WALK_SPEED) * (p.gun === 'knife' ? 1.095 : 1)
+  const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? SPRINT_SPEED : WALK_SPEED) * carrySpeed(p.gun)
   const scale = speed * multiplier / Math.max(1, Math.hypot(i.f, i.x))
   // Gun kick changes the sight line without steering a running player.
   const s = Math.sin(i.yaw), c = Math.cos(i.yaw)
@@ -115,7 +119,7 @@ export function movementSpread(p: Pose | Body, multiplier = 1) {
   if (!WEAPONS[p.gun].spread) return 0
   if (!('grounded' in p)) return p.moveSpread ?? 0
   if (!p.grounded) return .08
-  const speed = Math.hypot(p.vx, p.vz) / multiplier
+  const speed = Math.hypot(p.vx, p.vz) / (multiplier * carrySpeed(p.gun))
   // Ramp up with actual sprint speed. Releasing Shift or tapping scope
   // while still above walking speed cannot instantly steady the weapon.
   // The saved keys retain the scope input even if this shot began a reload.

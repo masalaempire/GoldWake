@@ -131,10 +131,12 @@ export class Controls {
     if (on) this.unlock()
     else this.lock()
   }
-  clear() {
+  clear(keepSprint = false) {
     this.inspection.cancel()
     if (this.down('score')) this.menu('hideScore')
-    this.pressed.clear()
+    for (const [source, action] of this.pressed) {
+      if (!keepSprint || action !== 'sprint' || source === 'stick') this.pressed.delete(source)
+    }
     this.slot = 0
     this.stick.x = this.stick.f = 0
     document.querySelectorAll('#pad .held').forEach(b => b.classList.remove('held'))
@@ -159,7 +161,8 @@ export class Controls {
       return
     }
     if ((action === 'jump' || action === 'fire') && !this.body.alive) { this.menu('spectate'); return }
-    if ((action === 'use' || action === 'dropCharge') && !this.prediction.map.sites.length) return
+    if ((action === 'use' || action === 'dropCharge') && !this.prediction.map.sites.length &&
+        !(action === 'use' && this.prediction.map.id === 'highwater')) return
     if (action === 'scope' && (!this.body.alive || !canScope(this.body.gun))) return
     if (action === 'previous' || action === 'next') {
       const slots = Object.keys(this.body.belt).map(Number)
@@ -268,7 +271,11 @@ export class Controls {
       this.rawYaw = wrap(this.body!.yaw - this.body!.spray.side)
       this.rawPitch = clip(this.body!.pitch - this.body!.spray.rise, -1.54, 1.54)
       this.recovery = 0
-      this.clear()
+      // A reconnect during a jump restores the in-flight body. Keep the
+      // runner's current inputs. After a fall, require fresh direction input
+      // so the runner cannot immediately run off the checkpoint.
+      if (f.run && reset && before?.life === after?.life && !after?.grounded) this.inspection.cancel()
+      else this.clear(!!f.run && !reset)
     }
     return first
   }

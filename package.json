@@ -2,7 +2,7 @@
   "name": "goldwake",
   "private": true,
   "version": "1.0.0",
-  "description": "A multiplayer browser game built with TypeScript and Three.js. Race rival pirate crews for gold or play 1v1 to 5v5 in Elimination and Bomb Defusal.",
+  "description": "A multiplayer browser game built with TypeScript and Three.js. Race pirate crews for gold, play Elimination or Bomb Defusal, or take on the Highwater Parkour course.",
   "license": "MIT",
   "homepage": "https://goldwakeseas.simonlm.one",
   "repository": {
@@ -27,6 +27,7 @@
     "deploy:cloudflare": "npm run check && npm run build:cloudflare && wrangler deploy",
     "test:cloudflare": "node tests/websocket.ts",
     "test:accounts": "node tests/account-net.ts",
+    "test:parkour": "node tests/account-net.ts --parkour",
     "test:trade": "node tests/trade-net.ts",
     "test:realtime": "node tests/socket-load.ts",
     "test": "node --test tests/*.test.ts",

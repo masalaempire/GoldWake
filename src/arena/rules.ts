@@ -15,7 +15,7 @@ export type Rules = {
 export function defaults(mode: ArenaMode): Rules {
   return { map: defaultMap(mode), rounds: 0, speed: 1,
     seconds: (mode === 'defusal' ? DEFUSE_ROUND_TIME : ROUND_TIME) / 1000,
-    loadout: 'shop', damage: 'normal', infinite: false }
+    loadout: mode === 'parkour' ? 'knife' : 'shop', damage: 'normal', infinite: false }
 }
 
 export function sameRules(a: Rules, b: Rules) {

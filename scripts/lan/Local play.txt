@@ -13,9 +13,12 @@ All players need a browser with WebGL 2. No package installation is needed.
    Use the local link for this session, even if you opened the website
    earlier. The Cloudflare site and this laptop have separate room codes.
 4. One player leaves the room code blank and hosts. The others enter that
-   code. Select a team before joining or use Esc and Switch team in warm-up.
-5. The host presses G or selects Start game with at least one player on
-   each side. Use B for the shop, Tab for scores, and Esc for the menu.
+   code. Include K for Parkour or D for Bomb Defusal.
+5. Parkour starts immediately. Use Shift to sprint and Space to jump.
+   Land on decks 1 through 32 to earn 50 session coins. Press E to run again.
+   In team modes, choose a team or use Esc and Switch team in warm-up.
+   With a player on each side, the host presses G or selects Start game.
+   Use B for the shop, Tab for scores, and Esc for the menu.
 
 This version serves the page, invitations and gameplay on the local network.
 No internet connection is required after setup. Use it on a
