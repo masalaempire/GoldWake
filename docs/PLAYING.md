@@ -188,6 +188,14 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 | Plant, defuse or pick up charge / drop charge | E / H (Bomb Defusal) |
 | All chat, team chat, invite, settings | Enter, T, I, Esc or P |
 
+### FPS graphics
+
+Open **Settings → Graphics** to choose a preset. New desktop players start on Balanced and touch players start on Low. Try High or Ultra if your device has enough graphics memory. Ultra uses up to 8K color textures with normal and surface maps at half the dimensions.
+
+Changes that need a reload are saved until you return to the lobby and choose **Reload now**. Reloading a Local Wi-Fi host tab ends the match for everyone. You can change live settings during play without leaving the room.
+
+Smoke blocks vision for the full ten seconds on every preset. Smoke detail changes how the cloud is lit. Puddles reflect scenery only. **Player contact shadows** controls the small shadow under visible players.
+
 ### Weapon handling
 
 Every gun has hip-fire spread. Sprinting widens the crosshair as you accelerate. Jumping or falling widens it even more, including at the top of a jump and through a scope. Slow to a walk and land before taking a precise shot. Holding Shift while standing still has no penalty.

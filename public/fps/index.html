@@ -73,7 +73,6 @@
 </section>
 <section id="hud" aria-label="Arena" hidden>
   <div id="coinCredit" role="status" hidden><span data-icon="coin"></span><span id="coinAmount"></span></div>
-  <div id="haze" hidden></div>
   <div id="optic" hidden></div>
   <div id="hurt"></div><div id="bearing" hidden><i></i></div>
   <div id="mates"></div>
@@ -206,7 +205,12 @@
       <label>Mouse sensitivity<input id="mouse" type="range" min=".15" max="3" step=".05"><output id="mouseOut"></output></label>
       <label>Scope sensitivity<input id="scope" type="range" min=".25" max="1.75" step=".05"><output id="scopeOut"></output></label>
       <label>Field of view<input id="fov" type="range" min="55" max="90" step="1"><output id="fovOut"></output></label>
-      <label>Render quality<select id="quality"><option value="1">High</option><option value="0.85">Balanced</option><option value="0.6">Low</option></select></label>
+      <label>Graphics<select id="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option><option value="custom" disabled>Custom</option></select></label>
+      <details id="graphicsDetails"><summary>Graphics options</summary>
+        <div id="graphicsOptions" class="settings"></div>
+        <small>Normal and surface maps use half the color texture dimensions. Ultra needs extra graphics memory.</small>
+      </details>
+      <div class="row" id="graphicsReload" hidden><span id="graphicsMessage" role="status"></span><button type="button" id="graphicsRestart">Reload now</button></div>
       <label>Crosshair<select id="sight"><option value="#7bffdf">Mint</option><option value="#ffffff">White</option><option value="#ffdd55">Gold</option><option value="#ff5382">Pink</option></select></label>
       <div class="row">Sound<button id="sound">On</button></div>
       <div class="row">Display<button id="screen">Fullscreen</button></div>
@@ -241,7 +245,7 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 <div id="lost" hidden></div>
-<div id="opening"><img src="/mark.svg" width="62" height="62" alt=""><p>Opening Breakwater…</p></div>
+<div id="opening"><img src="/mark.svg" width="62" height="62" alt=""><p>Opening FPS Arena…</p></div>
 <script type="module" src="/fps/arena.js"></script>
 </body>
 </html>

@@ -107,8 +107,7 @@ h1{font-size:5.72em;letter-spacing:-.029em;line-height:1.11;transform:skew(-6deg
 /* In-match instruments stay near the screen edges. */
 #hud{--gap:clamp(13px,1.68vw,32px);font-size:clamp(14px,1.13vw,19px);pointer-events:none}
 #hud button,#hud input,#pad #stick{pointer-events:auto}
-#haze,#hurt,#optic,#mates{position:absolute;inset:0}
-#haze{background:radial-gradient(#a9b2b4,#808f93);opacity:.95}
+#hurt,#optic,#mates{position:absolute;inset:0}
 #hurt{opacity:0;background:radial-gradient(ellipse at center,transparent 30%,#ef412ebb)}
 #optic{background:radial-gradient(circle,#050f1100 0 39vmin,#0d171852 42vmin,#000 43vmin);display:grid;place-items:center}
 #optic:after,#optic:before{content:"";position:absolute;background:#111;height:1.5px;width:85vmin}
@@ -540,7 +539,7 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #customTip{background:var(--slab);color:var(--tide);border-radius:3px;font-weight:600;font-size:.91em;text-align:center;
   padding:.3em .75em;width:max-content;max-width:64vw}
 #customTip:empty{display:none}
-#hud.replaying>:not(#clutch,#haze,#optic,#reticle,#readout,#coinCredit),#hud.replaying #stats{display:none}
+#hud.replaying>:not(#clutch,#optic,#reticle,#readout,#coinCredit),#hud.replaying #stats{display:none}
 #clutch{position:absolute;inset:0;background:linear-gradient(#00101ec9,transparent 21%,transparent 69%,#00101ecc);
   border-block:clamp(5px,1.35vh,18px) solid #03121c}
 .replayTop,.replayCard{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center}
@@ -574,3 +573,7 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
   .replayTop{font-size:1em;letter-spacing:.08em;gap:.7em}
   #replayResult{padding-left:.7em}
 }
+
+#graphicsDetails summary{color:var(--gold);font-weight:600;padding:.3em 0}
+#graphicsOptions{padding:.35em 0 .5em .9em;border-left:2px solid var(--rule)}
+#graphicsReload{color:var(--gold)}

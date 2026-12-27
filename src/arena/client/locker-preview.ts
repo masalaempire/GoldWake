@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clip } from '../catalog.ts'
 import { type Collection, type Skin } from '../skins.ts'
 import { illustration, lightArms, model, thumbnail } from './arms.ts'
+import { physical, studioLight } from './pbr.ts'
 import { chestModel } from './locker-chest.ts'
 
 // One lazy, transparent WebGL surface for the locker and trade thumbnails.
@@ -37,6 +38,7 @@ export function lockerPreview(area: HTMLElement) {
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, .01, 30)
   camera.position.set(0, 0, 12)
   lightArms(scene)
+  if (physical) scene.environment = studioLight(r)
   canvas.tabIndex = 0
   canvas.setAttribute('aria-label', '3D preview. Drag or use arrow keys to rotate. Zoom with plus and minus. Home resets the view.')
   area.append(canvas)

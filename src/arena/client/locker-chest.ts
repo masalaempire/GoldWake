@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, cached, compass, type V } from '../../client/art/batch.ts'
+import { Batch, cached, compass, type V } from './batch.ts'
 import type { Collection } from '../skins.ts'
 
 // The lid's local origin is the rear hinge. The clasp has its own pivot on

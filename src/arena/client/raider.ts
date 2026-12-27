@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { Batch, cached, shadow } from '../../client/art/batch.ts'
+import { Batch, cached, shadow } from './batch.ts'
 import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
 import { BREAKWATER, ground } from '../map.ts'
 import type { Pose } from '../sim.ts'
-import { model } from './arms.ts'
+import { remoteModel } from './arms.ts'
 
 // The neck, head and crouch offset match the shared hit volumes. A compact
 // headscarf keeps the visible silhouette close to the headshot boundary.
@@ -16,6 +16,7 @@ export class Raider {
   private shade = cached('fps-shade', () => shadow(1.4, 1.3, .58))
   private gun?: WeaponId
   private finish?: string
+  get skin() { return this.finish }
   private walk = 0
   private last?: Pose
   private footstep = 0
@@ -86,6 +87,9 @@ export class Raider {
     this.grip.scale.setScalar(.77)
     this.arms.add(this.grip)
   }
+  // Puddles and sun shadows only draw scenery. Never reveal a hidden
+  // fighter through an indirect view, even after a weapon change.
+  set contactShadow(on: boolean) { this.shade.visible = on }
   update(p: Pose, now: number) {
     this.root.visible = p.alive
     if (!p.alive) { this.last = undefined; return false }
@@ -93,7 +97,7 @@ export class Raider {
       this.gun = p.gun
       this.finish = p.skin
       this.grip.clear()
-      this.grip.add(model(p.gun, p.skin))
+      this.grip.add(remoteModel(p.gun, p.skin))
     }
     const floor = ground(p.x, p.z, p.y, .32, this.map), air = p.y - floor > .05
     const step = this.last && this.last.life === p.life ? Math.min(.28, Math.hypot(p.x - this.last.x, p.z - this.last.z)) : 0
