@@ -4,7 +4,8 @@ import { GUN_GROUPS, WEAPONS } from '../catalog.ts'
 import { COLLECTIONS, CRATE_PRICE, RARITY, SKINS, TIERS, skinById,
   type Collection, type CrateBatch, type Locker, type Receipt, type Skin, type SkinAction } from '../skins.ts'
 import { $, gold, hide, text } from './ui.ts'
-import { getCrateThumbnail, getSkinThumbnail, lockerPreview } from './locker-preview.ts'
+import { collectionName, themes } from './crate-themes.ts'
+import { getCrateThumbnail, getSkinThumbnail, lockerPreview, thumbnails } from './locker-preview.ts'
 
 type Options = {
   act: (action: SkinAction) => Promise<Receipt>
@@ -13,8 +14,7 @@ type Options = {
   refresh: () => void
 }
 type Tab = 'shop' | 'inventory' | 'crates'
-const names = { breakwater: 'Breakwater', foundry: 'Foundry' }
-const mark = (collection: Collection) => icon(collection === 'breakwater' ? 'water' : 'fireshot')
+type CrateView = 'all' | 'drops' | 'knife' | 'legendary'
 const weaponName = (skin: Skin) => WEAPONS[skin.weapon].name
 const label = (skin: Skin) => weaponName(skin) + ' | ' + skin.name
 const coins = (amount: number) => '<span class="lkCoins">' + icon('coin') + gold(amount) + '</span>'
@@ -22,7 +22,7 @@ const tier = (skin: Skin) => RARITY[skin.tier]
 const price = (skin: Skin) => tier(skin).price
 const rarityOrder = (a: Skin, b: Skin) => TIERS.indexOf(b.tier) - TIERS.indexOf(a.tier)
 const option = (key: string, name: string) => '<option value="' + key + '">' + name + '</option>'
-const crateLabel = (key: Collection, n: number) => names[key] + (n === 1 ? ' crate' : ' crates')
+const crateLabel = (key: Collection, n: number) => collectionName(key) + (n === 1 ? ' crate' : ' crates')
 
 function build(nav: HTMLElement) {
   const dialog = document.createElement('dialog')
@@ -37,22 +37,34 @@ function build(nav: HTMLElement) {
     </div>
     <div class="lkBody">
       <section class="lkCatalog" aria-label="Browse finishes">
-        <div id="lkStacks" class="lkCases" role="group" aria-label="Unopened crates" hidden>
-          ${COLLECTIONS.map(key => `<button data-stack="${key}">
-            <img alt="" draggable="false"><span>${names[key]}<small></small></span>
-          </button>`).join('')}
+        <div id="lkSealed" role="group" aria-label="Unopened crates" hidden>
+          <button id="lkEarlier" class="lkPrev" aria-label="Previous stacks">${icon('chevron')}</button>
+          <div id="lkStacks" class="lkCases">
+            ${COLLECTIONS.map(key => `<button data-stack="${key}" style="--accent:${themes[key].accent}" hidden>
+              <img alt="" data-crate="${key}" draggable="false"><span>${collectionName(key)}<small></small></span>
+            </button>`).join('')}
+          </div>
+          <button id="lkLater" aria-label="Next stacks">${icon('chevron')}</button>
         </div>
         <div class="lkFilters" id="lkFilters">
           <select id="lkCollection" aria-label="Filter by collection">${option('', 'All collections') +
-            COLLECTIONS.map(key => option(key, names[key])).join('')}</select>
+            COLLECTIONS.map(key => option(key, collectionName(key))).join('')}</select>
           <select id="lkWeapon" aria-label="Filter by weapon">${option('', 'All weapons') +
             GUN_GROUPS.flatMap(group => group.items.map(key => option(key, WEAPONS[key].name))).join('') +
             option('knife', WEAPONS.knife.name)}</select>
           <select id="lkTier" aria-label="Filter by rarity">${option('', 'All rarities') +
             TIERS.map(key => option(key, RARITY[key].name)).join('')}</select>
         </div>
-        <div class="lkCases" id="lkCases" hidden>
-          ${COLLECTIONS.map(key => '<button data-case="' + key + '">' + mark(key) + names[key] + '</button>').join('')}
+        <div class="lkCases" id="lkCases" role="group" aria-label="Crate gallery" hidden>
+          <button data-gallery="all">${icon('chest')}All crates</button>
+          <button data-gallery="knife">${icon('knife')}Knives</button>
+          <button data-gallery="legendary">${icon('rifle')}Legendaries</button>
+        </div>
+        <div class="lkCases" id="lkBrowse" hidden>
+          <button data-gallery="all" class="lkPrev">${icon('chevron')}All crates</button>
+          <button id="lkBack" class="lkPrev" aria-label="Previous crate">${icon('chevron')}</button>
+          <select id="lkPick" aria-label="Choose a crate">${COLLECTIONS.map(key => option(key, collectionName(key))).join('')}</select>
+          <button id="lkNext" aria-label="Next crate">${icon('chevron')}</button>
         </div>
         <div id="lkOdds" aria-label="Drop odds by rarity" hidden>${TIERS.map(key => {
           const r = RARITY[key]
@@ -61,6 +73,7 @@ function build(nav: HTMLElement) {
         <div class="lkCaption">
           <h3 id="lkHeading"></h3><span id="lkCount"></span>
           <button id="lkDone" hidden>Back to inventory</button>
+          <input id="lkSearch" type="search" placeholder="Find a finish" aria-label="Search by finish, weapon or collection" autocomplete="off" hidden>
         </div>
         <div id="lkList"></div>
       </section>
@@ -86,53 +99,6 @@ function build(nav: HTMLElement) {
     </div>`
   document.body.append(dialog)
   return dialog
-}
-
-// Only render visible thumbnails, in small batches. The same image cache
-// supplies the armory, trade window and all three collection views.
-function thumbnails(root: HTMLElement) {
-  const waiting = new Set<HTMLImageElement>()
-  const loaded = new Map<string, string>()
-  let frame = 0
-  function paint() {
-    frame = 0
-    let drawn = 0
-    for (const img of waiting) {
-      waiting.delete(img)
-      const skin = skinById(img.dataset.art)
-      if (skin) {
-        img.src = getSkinThumbnail(skin)
-        loaded.set(skin.id, img.src)
-      }
-      observer.unobserve(img)
-      if (++drawn === 2) break
-    }
-    if (waiting.size) frame = requestAnimationFrame(paint)
-  }
-  const observer = new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) {
-      const img = target as HTMLImageElement
-      if (isIntersecting && root.contains(img)) waiting.add(img)
-      else waiting.delete(img)
-    }
-    if (waiting.size && !frame) frame = requestAnimationFrame(paint)
-  }, { root, rootMargin: '70px' })
-  function clear() {
-    observer.disconnect()
-    waiting.clear()
-    cancelAnimationFrame(frame)
-    frame = 0
-  }
-  return {
-    clear,
-    load() {
-      for (const img of root.querySelectorAll('img')) {
-        const url = loaded.get(img.dataset.art!)
-        if (url) img.src = url
-        else observer.observe(img)
-      }
-    },
-  }
 }
 
 function confirmation() {
@@ -245,7 +211,9 @@ function confirmation() {
 export function locker(options: Options) {
   const nav = $('lockerNav'), dialog = build(nav), confirm = confirmation()
   const list = $('lkList'), images = thumbnails(list), actions = $('lkActions')
-  const stacks = $('lkStacks'), progress = $<HTMLProgressElement>('lkProgress')
+  const stacks = $('lkStacks'), sealedRow = $('lkSealed'), progress = $<HTMLProgressElement>('lkProgress')
+  const stackImages = thumbnails(stacks)
+  const search = $<HTMLInputElement>('lkSearch'), pick = $<HTMLSelectElement>('lkPick')
   const collection = $<HTMLSelectElement>('lkCollection'), weapon = $<HTMLSelectElement>('lkWeapon')
   const rarity = $<HTMLSelectElement>('lkTier')
   const tabs = dialog.querySelector<HTMLElement>('.lockerTabs')!
@@ -253,6 +221,7 @@ export function locker(options: Options) {
   let preview: ReturnType<typeof lockerPreview> | undefined
   let username: string | undefined, state: Locker | undefined
   let selected: Skin | Collection | undefined, crate: Collection = 'breakwater', tab: Tab = 'shop'
+  let gallery: CrateView = 'all'
   let results: { batch: CrateBatch; count: number; items: Record<string, number> } | undefined
   let auto: { batch: CrateBatch; limit: number; timer?: number } | undefined
   let pending = false, revealing = false, generation = 0
@@ -283,6 +252,7 @@ export function locker(options: Options) {
     const set = skin?.collection ?? (cases || stack || revealing ? crate : collection.value as Collection || crate)
     const qty = skin ? copies(skin) : 0, available = sealed(crate)
     detail.dataset.collection = set
+    detail.style.setProperty('--accent', themes[set].accent)
     detail.style.setProperty('--rarity', skin ? tier(skin).color : 'var(--gold)')
     detail.classList.toggle('opening', revealing)
     detail.classList.toggle('reward', !!results && !revealing)
@@ -291,11 +261,14 @@ export function locker(options: Options) {
     hide('lkControls', revealing)
     if (!revealing) preview!.show(skin ?? set)
     $('lkTags').innerHTML = !skin && !cases && !stack && !revealing ? icon('chest') + 'Weapon finishes' :
-      mark(set) + names[set] + (skin ? '<span>' + tier(skin).name + '</span>' : '')
+      themes[set].mark + (skin ? collectionName(set) + '<span>' + tier(skin).name + '</span>' :
+        'Collection ' + String(COLLECTIONS.indexOf(set) + 1).padStart(2, '0') + ' / ' + COLLECTIONS.length)
     text('lkTitle', revealing ? (results?.batch === 10 ? 'Opening 10 crates…' : 'Opening crate…') :
       skin ? skin.name : cases || stack ? crateLabel(crate, 1) : tab === 'inventory' ? 'Inventory' : 'Weapon shop')
-    text('lkSubtitle', revealing ? '' : skin ? weaponName(skin) + (qty ? ' · ' + gold(qty) + ' owned' : '') +
-      (equipped(skin) ? ' · Equipped' : '') : stack ? gold(available) + ' sealed · ' + CRATE_PRICE + ' coins back each' :
+    text('lkSubtitle', revealing ? '' : skin ? weaponName(skin) +
+      (cases || results ? ' · Sells for ' + gold(tier(skin).resale) + ' coins' :
+        (qty ? ' · ' + gold(qty) + ' owned' : '') + (equipped(skin) ? ' · Equipped' : '')) :
+      stack ? gold(available) + ' sealed · ' + CRATE_PRICE + ' coins back each' :
       cases ? CRATE_PRICE + ' coins each · One finish per crate' : '')
     showActions(skin, qty, available)
   }
@@ -319,22 +292,21 @@ export function locker(options: Options) {
     actions.replaceChildren()
     if (pending) action('pending', 'Saving…', true, true)
     else if (revealing) action('skip', 'Skip', true)
-    else if (!username) {
+    else if (tab === 'crates' && skin) {
+      action('case', 'View crate', true)
+      hint = 'Possible drop from the ' + crateLabel(crate, 1) + '.'
+      if (available) action('stack', 'Owned ×' + gold(available))
+    } else if (!username) {
       action('signIn', 'Sign in', true)
       hint = 'Sign in to collect and equip weapon skins.'
     } else if (!state) {
       hint = 'Waiting for your inventory.'
       action('refresh', 'Refresh', true)
     } else if (tab === 'crates') {
-      if (skin) {
-        action('case', 'View crate', true)
-        hint = 'Possible drop from a ' + crateLabel(crate, 1) + '.'
-      } else {
-        action('buyCrate', 'Buy crates', true, state.coins < CRATE_PRICE)
-        action('buyTen', 'Buy 10' + coins(10 * CRATE_PRICE), false, state.coins < 10 * CRATE_PRICE)
-        hint = state.coins < CRATE_PRICE ? 'You need ' + gold(CRATE_PRICE - state.coins) + ' more coins.' :
-          'Choose a quantity. Open or resell in Inventory.'
-      }
+      action('buyCrate', 'Buy crates', true, state.coins < CRATE_PRICE)
+      action('buyTen', 'Buy 10' + coins(10 * CRATE_PRICE), false, state.coins < 10 * CRATE_PRICE)
+      hint = state.coins < CRATE_PRICE ? 'You need ' + gold(CRATE_PRICE - state.coins) + ' more coins.' :
+        'Choose a quantity. Open or resell in Inventory.'
       if (available) action('stack', 'Owned ×' + gold(available))
     } else if (typeof selected === 'string') {
       if (available) {
@@ -364,7 +336,7 @@ export function locker(options: Options) {
       if (!active && state.equipped[skin.weapon]) hint = 'Replaces ' + (skinById(state.equipped[skin.weapon])?.name ?? 'current finish') + '.'
       action('equip', active ? 'Use default' : 'Equip', true)
     } else {
-      hint = weapon.value || rarity.value || collection.value ? 'Try a different filter.' : 'Get your first finish in the shop or open a crate.'
+      hint = search.value || weapon.value || rarity.value || collection.value ? 'Try a different filter.' : 'Get your first finish in the shop or open a crate.'
       action('crates', 'Crates')
       action('shop', 'Browse shop', true)
     }
@@ -375,52 +347,78 @@ export function locker(options: Options) {
   function updateStacks() {
     for (const button of stacks.querySelectorAll('button')) {
       const key = button.dataset.stack as Collection
-      const img = button.querySelector('img')!
-      if (!img.src) img.src = getCrateThumbnail(key)
-      button.setAttribute('aria-pressed', String((revealing ? crate : selected) === key))
+      button.hidden = !sealed(key)
+      button.setAttribute('aria-pressed', String(!button.hidden && (revealing ? crate : selected) === key))
+      if (button.hidden) continue
       button.querySelector('small')!.textContent = gold(sealed(key)) + ' sealed'
     }
+    sealedRow.dataset.stacks = String(COLLECTIONS.filter(sealed).length)
+  }
+
+  function crateCard(key: Collection) {
+    const n = sealed(key)
+    return `<button class="lkCard lkChest" data-case="${key}" aria-pressed="${key === crate}"
+        style="--rarity:${themes[key].accent}" aria-label="${collectionName(key)} crate, view drops">
+        <img alt="" data-crate="${key}" draggable="false">
+        <strong>${collectionName(key)}</strong>
+        ${n ? '<span class="lkBadge">×' + gold(n) + '</span>' : ''}
+      </button>`
   }
 
   function render(reset = false) {
     if (!dialog.open) return
     const cases = tab === 'crates', inventory = tab === 'inventory'
+    const overview = cases && gallery === 'all', drops = cases && gallery === 'drops'
+    const exclusive = cases && !drops && !overview
     for (const button of tabs.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.locker === tab))
     for (const button of $('lkCases').querySelectorAll('button'))
-      button.setAttribute('aria-pressed', String(button.dataset.case === crate))
-    stacks.hidden = !inventory || !COLLECTIONS.some(sealed) || !!results
-    if (!stacks.hidden) {
-      if (!selected && !collection.value && !weapon.value && !rarity.value)
+      button.setAttribute('aria-pressed', String(button.dataset.gallery === gallery))
+    stackImages.clear()
+    sealedRow.hidden = !inventory || !COLLECTIONS.some(sealed) || !!results
+    if (!sealedRow.hidden) {
+      if (!selected && !collection.value && !weapon.value && !rarity.value && !search.value)
         selected = crate = COLLECTIONS.find(sealed)!
       updateStacks()
+      stackImages.load()
+      if (reset) stacks.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-    const all = SKINS.filter(s => results ? results.items[s.id] : cases ? s.collection === crate : inventory ? copies(s) > 0 : price(s) !== null)
-    if (inventory && !all.length) collection.value = weapon.value = rarity.value = ''
+    const all = SKINS.filter(s => results ? results.items[s.id] : cases ? (exclusive ? s.tier === gallery : s.collection === crate) :
+      inventory ? copies(s) > 0 : price(s) !== null)
+    if (inventory && !all.length) collection.value = weapon.value = rarity.value = search.value = ''
     hide('lkFilters', cases || !!results || !all.length)
+    search.hidden = cases || !!results || !all.length
     hide('lkDone', !results || !!auto)
-    hide('lkCases', !cases)
-    hide('lkOdds', !cases)
+    hide('lkCases', !cases || drops)
+    hide('lkBrowse', !drops)
+    hide('lkOdds', !drops && !overview)
+    pick.value = crate
     dialog.dataset.tab = tab
+    const query = search.value.trim().toLowerCase().replaceAll('’', "'")
     const choices = all.filter(s => cases || results || ((!collection.value || collection.value === s.collection) &&
-      (!weapon.value || weapon.value === s.weapon) && (!rarity.value || rarity.value === s.tier))).sort(rarityOrder)
-    if (typeof selected !== 'string' && !choices.some(s => s === selected)) selected = cases ? undefined : choices[0]
-    text('lkHeading', results ? 'Crate results' : cases ? 'Possible drops' : inventory ? 'Your finishes' : 'Weapon shop')
+      (!weapon.value || weapon.value === s.weapon) && (!rarity.value || rarity.value === s.tier) &&
+      (!query || (label(s) + ' ' + s.collection).toLowerCase().replaceAll('’', "'").includes(query)))).sort(rarityOrder)
+    if (typeof selected !== 'string' && !choices.some(s => s === selected))
+      selected = exclusive ? choices.find(s => s.collection === crate) : cases ? undefined : choices[0]
+    text('lkHeading', results ? 'Crate results' : overview ? 'Choose a crate' : drops ? 'Possible drops' :
+      exclusive ? (gallery === 'knife' ? 'Boarding knives' : 'Legendary guns') : inventory ? 'Your finishes' : 'Weapon shop')
     text('lkCount', results ? gold(results.count) + (results.count === 1 ? ' drop' : ' drops') :
+      overview ? COLLECTIONS.length + ' collections' : exclusive ? 'One per collection' :
       cases ? all.length + ' finishes' : choices.length + ' / ' + (inventory ? SKINS.length : all.length))
     images.clear()
-    const focused = (document.activeElement as HTMLElement)?.dataset.skin
+    const focused = list.contains(document.activeElement)
     const scroll = reset ? 0 : list.scrollTop
-    list.innerHTML = choices.map(s => {
+    list.classList.toggle('lkGallery', overview)
+    list.innerHTML = overview ? COLLECTIONS.map(crateCard).join('') : choices.map(s => {
       const r = tier(s), qty = results?.items[s.id] ?? copies(s)
-      const odds = cases ? r.chance / all.filter(x => x.tier === s.tier).length : 0
+      const odds = drops ? r.chance / all.filter(x => x.tier === s.tier).length : r.chance
       const value = cases ? odds + '%' : inventory ? '×' + gold(qty) : coins(r.price!)
       const tag = equipped(s) ? '<span class="lkBadge" aria-label="Equipped" title="Equipped">' + icon('check') + '</span>' :
         qty && !inventory ? '<span class="lkBadge">×' + gold(qty) + '</span>' : ''
       const info = cases ? odds + '% chance' : results ? gold(qty) + ' received' : inventory ? gold(qty) + ' owned' : r.price + ' coins'
       return `<button class="lkCard" data-skin="${s.id}" aria-pressed="${s === selected}" style="--rarity:${r.color}"
           aria-label="${label(s)}, ${r.name}, ${info}${equipped(s) ? ', equipped' : ''}">
-          <span class="lkStats"><small>${r.name}</small><b>${value}</b></span>
+          <span class="lkStats"><small>${exclusive ? collectionName(s.collection) : r.name}</small><b>${value}</b></span>
           <img alt="" data-art="${s.id}" draggable="false">
           <span class="lkCardInfo"><span>${weaponName(s)}${tag}</span><strong>${s.name}</strong></span>
         </button>`
@@ -435,23 +433,25 @@ export function locker(options: Options) {
     const current = list.querySelector<HTMLButtonElement>('[aria-pressed=true]') ?? list.querySelector('button')
     for (const card of list.querySelectorAll('button')) card.tabIndex = card === current ? 0 : -1
     images.load()
-    if (focused) list.querySelector<HTMLButtonElement>('[data-skin="' + focused + '"]')?.focus({ preventScroll: true })
+    if (focused) current?.focus({ preventScroll: true })
     balance()
     showDetail()
   }
 
-  function switchTo(next: Tab, item?: Skin | Collection) {
+  function switchTo(next: Tab, item?: Skin | Collection, view: CrateView = 'all') {
     clearAuto()
     tab = next
+    gallery = view
     results = undefined
     selected = item
     if (typeof selected === 'string') crate = selected
-    collection.value = weapon.value = rarity.value = notice = ''
+    collection.value = weapon.value = rarity.value = search.value = notice = ''
     // The shop sells regular finishes. Crate exclusives can be inspected in Crates.
     for (const entry of rarity.options) entry.hidden = tab === 'shop' && ['legendary', 'knife'].includes(entry.value)
     weapon.querySelector<HTMLOptionElement>('option[value=knife]')!.hidden = tab === 'shop'
     render(true)
-    if (item && typeof item !== 'string') list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if ((item && typeof item !== 'string') || tab === 'crates')
+      list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
   }
 
   function clearAuto() {
@@ -519,7 +519,7 @@ export function locker(options: Options) {
       } else if (op.kind === 'sellCrate') {
         notice = 'Refunded ' + gold(receipt.receive.coins) + ' coins.'
       } else if (op.kind === 'sell') {
-        if (!state.owned[op.skin]) collection.value = weapon.value = rarity.value = ''
+        if (!state.owned[op.skin]) collection.value = weapon.value = rarity.value = search.value = ''
         notice = 'Sold for ' + gold(receipt.receive.coins) + ' coins.'
       } else notice = op.skin ? 'Equipped for your next match.' : 'Default finish restored.'
     } catch (error) {
@@ -531,7 +531,7 @@ export function locker(options: Options) {
         pending = false
         if (revealing) {
           balance()
-          if (!stacks.hidden) updateStacks()
+          if (!sealedRow.hidden) updateStacks()
           showDetail()
           actions.querySelector<HTMLButtonElement>('[data-act=skip]')?.focus()
         } else if (opened) finishReveal()
@@ -551,6 +551,7 @@ export function locker(options: Options) {
     confirm.dialog.close()
     dialog.close()
     images.clear()
+    stackImages.clear()
   }
   function navigate(e: MouseEvent) {
     const next = (e.target as Element).closest('button')?.dataset.locker as Tab | 'trade' | undefined
@@ -569,6 +570,7 @@ export function locker(options: Options) {
       if (username) options.refresh()
     }
     switchTo(next)
+    tabs.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
   }
   nav.onclick = tabs.onclick = navigate
   nav.hidden = false
@@ -585,18 +587,27 @@ export function locker(options: Options) {
     if (auto && e.target instanceof Element && !dialog.contains(e.target)) stopAuto()
   })
   dialog.onclick = e => { if (e.target === dialog) close() }
-  $('lkCases').onclick = e => {
-    const key = (e.target as Element).closest('button')?.dataset.case as Collection | undefined
-    if (!key) return
+  function browse(key: Collection) {
     crate = key
-    switchTo('crates')
+    switchTo('crates', undefined, 'drops')
   }
+  $('lkCases').onclick = e => {
+    const view = (e.target as Element).closest('button')?.dataset.gallery as CrateView | undefined
+    if (view) switchTo('crates', undefined, view)
+  }
+  $('lkBrowse').querySelector('button')!.onclick = () => switchTo('crates')
+  pick.onchange = () => browse(pick.value as Collection)
+  const step = (n: number) => browse(COLLECTIONS[(COLLECTIONS.indexOf(crate) + n + COLLECTIONS.length) % COLLECTIONS.length])
+  $('lkBack').onclick = () => step(-1)
+  $('lkNext').onclick = () => step(1)
+  $('lkEarlier').onclick = () => { stacks.scrollLeft -= stacks.clientWidth }
+  $('lkLater').onclick = () => { stacks.scrollLeft += stacks.clientWidth }
   stacks.onclick = e => {
     const key = (e.target as Element).closest('button')?.dataset.stack as Collection | undefined
     if (key) switchTo('inventory', key)
   }
   $('lkDone').onclick = () => switchTo('inventory', sealed(crate) ? crate : selected)
-  $('lkFilters').onchange = () => {
+  $('lkFilters').onchange = search.oninput = () => {
     if (typeof selected === 'string') selected = undefined
     notice = ''
     render(true)
@@ -604,11 +615,17 @@ export function locker(options: Options) {
   list.onclick = e => {
     const button = (e.target as Element).closest('button')
     if (button?.hasAttribute('data-clear')) {
-      weapon.value = rarity.value = collection.value = ''
+      weapon.value = rarity.value = collection.value = search.value = ''
       return render(true)
+    }
+    if (button?.dataset.case) {
+      browse(button.dataset.case as Collection)
+      pick.focus({ preventScroll: true })
+      return
     }
     const skin = skinById(button?.dataset.skin)
     if (!skin) return
+    if (tab === 'crates') crate = skin.collection
     selected = skin
     notice = ''
     stacks.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
@@ -629,7 +646,17 @@ export function locker(options: Options) {
     if (!Object.hasOwn(next, e.key)) return
     e.preventDefault()
     const card = cards[next[e.key]]
-    if (card) { card.focus(); card.click() }
+    if (card) {
+      card.focus()
+      if (card.dataset.case) {
+        cards[index].tabIndex = -1
+        card.tabIndex = 0
+        list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
+        card.setAttribute('aria-pressed', 'true')
+        crate = card.dataset.case as Collection
+        showDetail()
+      } else card.click()
+    }
   }
   $('lkReset').onclick = () => preview?.reset()
   $('lkIn').onclick = () => preview?.scaleBy(1.2)
@@ -644,7 +671,7 @@ export function locker(options: Options) {
     if (what === 'signIn') { close(); return options.signIn() }
     if (what === 'refresh') return options.refresh()
     if (what === 'shop' || what === 'crates') return switchTo(what)
-    if (what === 'case') return switchTo('crates')
+    if (what === 'case') return browse(crate)
     if (what === 'stack') return switchTo('inventory', crate)
     if (what === 'buyCrate' || what === 'buyTen') {
       if (!state) return

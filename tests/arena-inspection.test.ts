@@ -4,6 +4,8 @@ import { PerspectiveCamera, Vector3, Mesh } from 'three'
 import { GUN_GROUPS } from '../src/arena/catalog.ts'
 import { SKINS } from '../src/arena/skins.ts'
 import { firstPerson, model } from '../src/arena/client/arms.ts'
+import { Batch } from '../src/arena/client/batch.ts'
+import { boardingKnife } from '../src/arena/client/boarding-knife.ts'
 import { palette } from '../src/arena/client/finish-art.ts'
 import { Inspection, inspectionPose } from '../src/arena/client/inspection.ts'
 import { AIM, FIRE, RELOAD, USE, DROP, drive, fresh, type Body } from '../src/arena/sim.ts'
@@ -78,6 +80,26 @@ test('all gun and knife silhouettes fit the inspection camera on wide and portra
   }
 })
 
+test('the Boarding knife keeps the same silhouette with a finish and both faces meet at the tip', () => {
+  const stock = new Batch(), hardware = new Batch(), artwork = new Batch()
+  boardingKnife(stock, stock)
+  boardingKnife(hardware, artwork, palette(SKINS.find(s => s.weapon === 'knife')!))
+  const vertices = (batch: Batch) => {
+    const points = new Set<string>()
+    for (let i = 0; i < batch.positions.length; i += 3)
+      points.add(batch.positions.slice(i, i + 3).join(','))
+    return points
+  }
+  assert.deepEqual(vertices(stock), new Set([...vertices(hardware), ...vertices(artwork)]))
+  const verticesOfBlade = vertices(artwork), tip = new Set<string>()
+  for (let i = 0; i < artwork.positions.length; i += 3) {
+    const [x, y, z] = artwork.positions.slice(i, i + 3)
+    assert.ok(verticesOfBlade.has([x, y, -z].join(',')))
+    if (y > .49) tip.add([x, z].join(','))
+  }
+  assert.equal(tip.size, 1)
+})
+
 test('unknown and incompatible skins safely share the stock mesh, with independent transforms', () => {
   const stock = model('flint') as Mesh
   for (const key of ['not-a-finish', 'breakwater-ada', 'foundry-knife']) {
@@ -87,6 +109,6 @@ test('unknown and incompatible skins safely share the stock mesh, with independe
     assert.equal(stock.position.length(), 0)
   }
   const colors = SKINS.map(s => palette(s))
-  assert.equal(colors.length, 34)
+  assert.ok(colors.every(c => Object.values(c).every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffff)))
   assert.equal(new Set(colors.map(c => JSON.stringify(c))).size, colors.length)
 })

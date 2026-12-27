@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clip } from '../catalog.ts'
-import { type Collection, type Skin } from '../skins.ts'
-import { illustration, lightArms, model, thumbnail } from './arms.ts'
+import { skinById, type Collection, type Skin } from '../skins.ts'
+import { illustration, lightArms, previewModel, thumbnail } from './arms.ts'
 import { physical, studioLight } from './pbr.ts'
 import { chestModel } from './locker-chest.ts'
 
@@ -12,23 +12,25 @@ function renderer() {
   return surface ??= new T.WebGLRenderer({ alpha: true, antialias: true })
 }
 export const getSkinThumbnail = (skin: Skin) => illustration(renderer(), skin.weapon, skin.id)
-export const getCrateThumbnail = (key: Collection) => thumbnail(renderer(), 'crate:' + key, () => displayModel(key).pivot)
+export const getCrateThumbnail = (key: Collection) => thumbnail(renderer(), 'crate:' + key, () => ({ piece: displayModel(key).pivot }))
 
 function displayModel(item: Skin | Collection) {
   const pivot = new T.Group(), crate = typeof item === 'string' ? chestModel(item) : null
+  let dispose: (() => void) | undefined
   if (typeof item === 'string') {
     const m = crate!.chest
     m.rotation.set(.245, -.44, 0)
     pivot.add(m)
   } else {
-    const m = model(item.weapon, item.id)
+    const preview = previewModel(item, 'close'), m = preview.piece
+    dispose = preview.dispose
     if (item.weapon === 'knife') m.rotation.set(-.13, .24, -1.14)
     else m.rotation.set(.215, Math.PI / 2 + .24, .055)
     m.position.sub(new T.Box3().setFromObject(m, true).getCenter(new T.Vector3()))
     pivot.add(m)
   }
   const size = new T.Box3().setFromObject(pivot, true).getSize(new T.Vector3())
-  return { pivot, size, crate }
+  return { pivot, size, crate, dispose, item }
 }
 
 const ease = (value: number) => { const t = clip(value, 0, 1); return t * t * (3 - 2 * t) }
@@ -43,8 +45,8 @@ export function lockerPreview(area: HTMLElement) {
   canvas.setAttribute('aria-label', '3D preview. Drag or use arrow keys to rotate. Zoom with plus and minus. Home resets the view.')
   area.append(canvas)
 
-  let selected: Skin | Collection | undefined
-  let subject: ReturnType<typeof displayModel>, zoom = 1
+  let subject: ReturnType<typeof displayModel> | undefined, zoom = 1
+  let reward: ReturnType<typeof displayModel> | undefined
   let frame = 0
   const fingers = new Map<number, [number, number]>()
   function fit({ size }: ReturnType<typeof displayModel>) {
@@ -53,7 +55,7 @@ export function lockerPreview(area: HTMLElement) {
   function draw() { r.render(scene, camera) }
   function resize() {
     const w = area.clientWidth, h = area.clientHeight
-    if (!w || !h || !selected) return
+    if (!w || !h || !subject) return
     const scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1_400_000 / (w * h)))
     r.setSize(w * scale, h * scale, false)
     camera.right = w / h
@@ -68,31 +70,43 @@ export function lockerPreview(area: HTMLElement) {
     cancelAnimationFrame(frame)
     frame = 0
     fingers.clear()
-    if (selected) scene.remove(subject.pivot)
-    selected = undefined
+    if (subject) {
+      scene.remove(subject.pivot)
+      subject.dispose?.()
+      subject = undefined
+    }
+    reward?.dispose?.()
+    reward = undefined
   }
   function show(item: Skin | Collection) {
-    if (item === selected) return
+    if (item === subject?.item) return subject
+    // Reuse the revealed weapon for inspection, including when skipping.
+    const ready = reward?.item === item ? reward : undefined
+    if (ready) {
+      reward = undefined
+      ready.pivot.position.y = ready.pivot.rotation.y = 0
+    }
     clear()
-    selected = item
-    subject = displayModel(item)
+    subject = ready ?? displayModel(item)
     zoom = 1
     scene.add(subject.pivot)
     resize()
+    return subject
   }
   function rotate(x: number, y: number) {
+    if (!subject) return
     const rot = subject.pivot.rotation
     rot.set(clip(rot.x + y, -Math.PI / 2, Math.PI / 2), rot.y + x, 0)
     draw()
   }
   function scaleBy(k: number) {
-    if (!selected || frame) return
+    if (!subject || frame) return
     zoom = clip(zoom * k, .6, 3)
     subject.pivot.scale.setScalar(fit(subject) * zoom)
     draw()
   }
   function reset() {
-    if (!selected || frame) return
+    if (!subject || frame) return
     subject.pivot.rotation.set(0, 0, 0)
     scaleBy(1 / zoom)
   }
@@ -101,7 +115,7 @@ export function lockerPreview(area: HTMLElement) {
     return Math.hypot(b[0] - a[0], b[1] - a[1])
   }
   canvas.onpointerdown = e => {
-    if (!selected || frame || fingers.size >= 2 || e.button !== 0) return
+    if (!subject || frame || fingers.size >= 2 || e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId, [e.clientX, e.clientY])
   }
@@ -120,7 +134,7 @@ export function lockerPreview(area: HTMLElement) {
   }
   canvas.ondblclick = reset
   canvas.onkeydown = e => {
-    if (!selected || frame) return
+    if (!subject || frame) return
     switch (e.key) {
       case 'ArrowLeft': rotate(-.2, 0); break
       case 'ArrowRight': rotate(.2, 0); break
@@ -135,9 +149,8 @@ export function lockerPreview(area: HTMLElement) {
   }
   function reveal(skin: Skin, complete: () => void) {
     clear()
-    show(skin.collection)
-    const box = subject, { clasp, lid } = box.crate!
-    const prize = displayModel(skin)
+    const box = show(skin.collection), { clasp, lid } = box.crate!
+    const prize = reward = displayModel(skin)
     box.pivot.add(prize.pivot)
     const start = performance.now()
     const animate = (now: number) => {
@@ -163,4 +176,53 @@ export function lockerPreview(area: HTMLElement) {
     frame = requestAnimationFrame(animate)
   }
   return { show, clear, reset, scaleBy, reveal }
+}
+
+// Only render visible thumbnails, in small batches. The same image cache
+// supplies the armory, trade window and all three collection views.
+export function thumbnails(root: HTMLElement) {
+  const waiting = new Set<HTMLImageElement>()
+  const loaded = new Map<string, string>()
+  let frame = 0
+  function paint() {
+    frame = 0
+    let drawn = 0
+    for (const img of waiting) {
+      waiting.delete(img)
+      observer.unobserve(img)
+      const skin = skinById(img.dataset.art)
+      if (skin) img.src = getSkinThumbnail(skin)
+      else if (img.dataset.crate) img.src = getCrateThumbnail(img.dataset.crate as Collection)
+      else continue
+      loaded.set(skin?.id ?? img.dataset.crate!, img.src)
+      if (++drawn === 2) break
+    }
+    if (waiting.size) frame = requestAnimationFrame(paint)
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const img = target as HTMLImageElement
+      if (isIntersecting && root.contains(img)) waiting.add(img)
+      else waiting.delete(img)
+    }
+    if (waiting.size && !frame) frame = requestAnimationFrame(paint)
+  }, { root, rootMargin: '70px' })
+  function clear() {
+    observer.disconnect()
+    waiting.clear()
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  return {
+    clear,
+    load() {
+      for (const img of root.querySelectorAll('img')) {
+        const key = img.dataset.art ?? img.dataset.crate
+        if (!key || img.src || img.closest('[hidden]')) continue
+        const url = loaded.get(key)
+        if (url) img.src = url
+        else observer.observe(img)
+      }
+    },
+  }
 }

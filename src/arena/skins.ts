@@ -1,31 +1,26 @@
+import { sky } from './skins/sky.ts'
+import { wild } from './skins/wild.ts'
+import { vault } from './skins/vault.ts'
 import type { GunId } from './catalog.ts'
 
 // Stable IDs are stored in D1. The compact, explicitly assigned codes travel
 // with public poses. Neither identifier depends on display order or names.
 export type FinishWeapon = GunId | 'knife'
-export const COLLECTIONS = ['breakwater', 'foundry'] as const
-export type Collection = typeof COLLECTIONS[number]
 export const TIERS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'knife'] as const
 export type Tier = typeof TIERS[number]
 export const CRATE_PRICE = 20
 export const RARITY: Record<Tier, { name: string; chance: number; price: number | null; resale: number; color: string }> = {
-  common:    { name: 'Common',    chance: 55.5, price: 25,   resale: 3,   color: '#c6d4d7' },
-  uncommon:  { name: 'Uncommon',  chance: 25,   price: 45,   resale: 6,   color: '#7edba6' },
-  rare:      { name: 'Rare',      chance: 12,   price: 80,   resale: 12,  color: '#68b7ff' },
-  epic:      { name: 'Epic',      chance: 5,    price: 140,  resale: 24,  color: '#c49aff' },
-  legendary: { name: 'Legendary', chance: 2,    price: null, resale: 60,  color: '#ff8569' },
-  knife:     { name: 'Knife',     chance: 0.5,  price: null, resale: 120, color: '#ffd66d' },
+  common:    { name: 'Common',    chance: 55.5, price: 25,   resale: 3,    color: '#c6d4d7' },
+  uncommon:  { name: 'Uncommon',  chance: 25,   price: 45,   resale: 6,    color: '#7edba6' },
+  rare:      { name: 'Rare',      chance: 12,   price: 80,   resale: 20,   color: '#68b7ff' },
+  epic:      { name: 'Epic',      chance: 5,    price: 140,  resale: 50,   color: '#c49aff' },
+  legendary: { name: 'Legendary', chance: 2,    price: null, resale: 250,  color: '#ff8569' },
+  knife:     { name: 'Knife',     chance: 0.5,  price: null, resale: 1200, color: '#ffd66d' },
 }
 
-export type Skin = {
-  id: string; code: number; collection: Collection; weapon: FinishWeapon; name: string; tier: Tier
-}
-function collection(key: Collection, rows: [number, FinishWeapon, string, Tier][]): Skin[] {
-  return rows.map(([code, weapon, name, tier]) => ({ id: key + '-' + weapon, code, collection: key, weapon, name, tier }))
-}
-
-export const SKINS: readonly Skin[] = [
-  ...collection('breakwater', [
+export type SkinRow = [code: number, weapon: FinishWeapon, name: string, tier: Tier]
+const catalog = {
+  breakwater: [
     [1, 'flint', 'Sea Glass', 'common'],
     [2, 'fin', 'Pilot Light', 'uncommon'],
     [3, 'mako', 'Tiger Reef', 'rare'],
@@ -43,8 +38,8 @@ export const SKINS: readonly Skin[] = [
     [15, 'kite', 'Saltwind', 'common'],
     [16, 'long', 'Leviathan', 'legendary'],
     [17, 'knife', 'Undertow', 'knife'],
-  ]),
-  ...collection('foundry', [
+  ],
+  foundry: [
     [18, 'flint', 'Striker', 'uncommon'],
     [19, 'fin', 'Red Scale', 'common'],
     [20, 'mako', 'Sunforge', 'epic'],
@@ -62,8 +57,21 @@ export const SKINS: readonly Skin[] = [
     [32, 'kite', 'Tempered', 'rare'],
     [33, 'long', 'Kiln Mark', 'uncommon'],
     [34, 'knife', 'Hammerfall', 'knife'],
-  ]),
-]
+  ],
+  ...sky,
+  ...wild,
+  ...vault,
+} satisfies Record<string, SkinRow[]>
+
+export type Collection = keyof typeof catalog
+export const COLLECTIONS = Object.keys(catalog) as readonly Collection[]
+export type Skin = {
+  id: string; code: number; collection: Collection; weapon: FinishWeapon; name: string; tier: Tier
+}
+export const SKINS: readonly Skin[] = COLLECTIONS.flatMap(collection => {
+  const rows: SkinRow[] = catalog[collection]
+  return rows.map(([code, weapon, name, tier]) => ({ id: collection + '-' + weapon, code, collection, weapon, name, tier }))
+})
 const byId = new Map(SKINS.map(s => [s.id, s]))
 const byCode = new Map(SKINS.map(s => [s.code, s]))
 export const skinById = (id: unknown) => typeof id === 'string' ? byId.get(id) : undefined

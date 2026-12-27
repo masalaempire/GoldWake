@@ -2,7 +2,7 @@ import { icon } from '../../client/icons.ts'
 import { WEAPONS } from '../catalog.ts'
 import { RARITY, SKINS, skinById, type Locker, type Offer, type Skin } from '../skins.ts'
 import type { TradeOrder, TradeState, TradeUpdate } from '../trade.ts'
-import { getSkinThumbnail } from './locker-preview.ts'
+import { thumbnails } from './locker-preview.ts'
 import { TradeLink } from './trade-link.ts'
 import { $, gold, hide, text, toast } from './ui.ts'
 
@@ -15,7 +15,8 @@ const count = (offer: Offer) => {
 
 function picture(skin: Skin) {
   const img = document.createElement('img')
-  img.src = getSkinThumbnail(skin)
+  img.dataset.art = skin.id
+  img.style.aspectRatio = '5 / 2'
   img.alt = ''
   return img
 }
@@ -78,6 +79,7 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
     </div>
     <p id="tradeStatus" role="status"></p>`
   document.body.append(dialog)
+  const pictures = thumbnails(dialog)
   let username: string | undefined, inventory: Locker | undefined
   let invite: Invitation | undefined, state: TradeState | undefined
   let review = false, busy = false, settling = false, timer = 0
@@ -96,6 +98,7 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
   holder.onscroll = arrows
   new ResizeObserver(arrows).observe(holder)
   const finish = (msg: string) => {
+    pictures.clear()
     invite = state = undefined
     review = busy = settling = false
     dialog.close()
@@ -226,6 +229,7 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
   }
 
   function render() {
+    pictures.clear()
     clock()
     dialog.classList.toggle('negotiating', !!state)
     hide('tradeIntro', !!state)
@@ -262,6 +266,7 @@ export function tradeWindow(refresh: (completed?: boolean) => void, signIn: () =
       })
       hide('tradeWarning', !warnings.length)
       text('tradeWarning', 'Last equipped copy of ' + warnings.join(', ') + '. The default finish will be restored.')
+      pictures.load()
     }
     updateButtons()
   }

@@ -4,7 +4,7 @@ import { database } from './account-db.ts'
 import { TradeHall } from '../src/accounts/trading.ts'
 import { changeLocker, readLocker } from '../src/accounts/locker.ts'
 import type { TradeOrder, TradeState, TradeUpdate } from '../src/arena/trade.ts'
-import type { Offer } from '../src/arena/skins.ts'
+import { SKINS, type Offer } from '../src/arena/skins.ts'
 
 const knife = 'breakwater-knife'
 const pistol = 'foundry-mako'
@@ -64,6 +64,18 @@ function game(t: TestContext) {
   const receipts = () => sql.prepare('SELECT count(*) n FROM skin_receipts').get()?.n
   return { a, b, hall, db, sql, join, issue, invite, start, offer, confirm, locker, receipts }
 }
+
+test('a full catalog fits in one offer and oversized messages still close the socket', async t => {
+  const { a, b, start, offer, sql, hall } = game(t)
+  const grant = sql.prepare("INSERT OR REPLACE INTO skin_inventory VALUES ('Blackfin',?,2147483647)")
+  for (const { id } of SKINS) grant.run(id)
+  const items = Object.fromEntries(SKINS.map(s => [s.id, 2147483647]))
+  await start()
+  await offer(a, { coins:0, items })
+  assert.deepEqual(b.state.receive.items, items)
+  await hall.message(a, ' '.repeat(10241))
+  assert.equal(a.readyState, 3)
+})
 
 test('an outgoing invitation stays with its sender tab and outsiders cannot control it', async t => {
   const { a, b, hall, join, issue, invite } = game(t)

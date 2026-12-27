@@ -1,14 +1,25 @@
 import * as T from 'three'
-import { Batch, cached, compass, type V } from './batch.ts'
+import { Batch, cached, canvasTexture, compass, type V } from './batch.ts'
+import { themes } from './crate-themes.ts'
 import type { Collection } from '../skins.ts'
+
+function stamp(collection: Collection) {
+  const { path, accent } = themes[collection]
+  const map = canvasTexture(192, 192, c => {
+    c.scale(8, 8)
+    c.lineCap = c.lineJoin = 'round'
+    c.lineWidth = 2.1
+    c.strokeStyle = accent
+    c.stroke(new Path2D(path))
+  })
+  return new T.Mesh(new T.PlaneGeometry(.34, .34), new T.MeshBasicMaterial({ map, alphaTest: .4 }))
+}
 
 // The lid's local origin is the rear hinge. The clasp has its own pivot on
 // the front of the lid, so the lock can release before the chest opens.
 function build(collection: Collection) {
-  const water = collection === 'breakwater'
-  const iron = 0x132634, trim = water ? 0xe7a948 : 0xde6b38, edge = water ? 0xffda82 : 0xffb562
-  const planks = water ? [0x14627a, 0x177992, 0x1e93a1] : [0x343239, 0x443f42, 0x574343]
-  const enamel = water ? 0x89e3db : 0xff9c42
+  const iron = 0x132634, { planks, trim, edge, enamel } = themes[collection]
+  const seal = collection === 'breakwater' || collection === 'foundry' ? undefined : stamp(collection)
   const brass = (part: Batch, x: number, y: number, z: number) =>
     part.tube([x, y, z], [x, y, z + .017], .024, edge, 6)
 
@@ -34,15 +45,22 @@ function build(collection: Collection) {
       base.box([d * .893, -.505, f * .566], [.352, .114, .04], trim)
     }
     for (const x of [.73, 1.023]) for (const y of [.105, -.49]) brass(base, d * x, y, .587)
-    if (water) {
+    if (collection === 'breakwater') {
       // A pair of crested waves follows the front slats.
       for (const y of [-.32, -.21]) {
         const points: V[] = [[.185, .0], [.248, .056], [.36, -.023], [.469, .057], [.57, -.007], [.64, .04]]
           .map(([x, h]) => [d * x, y + h, .563])
         base.line(points, .015, enamel)
       }
-    } else {
+    } else if (collection === 'foundry') {
       for (let i = 0; i < 3; i++) base.box([d * (.245 + .133 * i), -.18, .562], [.066, .33, .02], enamel, [0, 0, -d * .45])
+    } else {
+      const x = d * .425
+      base.tube([x, -.2, .55], [x, -.2, .57], .199, trim, 8)
+      base.tube([x, -.2, .57], [x, -.2, .581], .176, iron, 8)
+      base.box([x, .064, .559], [.411, .014, .012], edge)
+      base.box([x, -.463, .559], [.411, .014, .012], edge)
+      base.gem([d * .883, -.18, .557], [.053, .135, .023], edge)
     }
   }
 
@@ -80,13 +98,28 @@ function build(collection: Collection) {
   clasp.position.set(0, .128, 1.162)
   lid.add(clasp)
   const inlay = new Batch()
-  compass(inlay, [0, 0, -.366], .287, enamel, edge)
+  if (!seal) compass(inlay, [0, 0, -.366], .287, enamel, edge)
+  else {
+    const coin = new Batch()
+    coin.tube([0, .353, .555], [0, .367, .555], .225, iron, 16)
+    seal.rotation.x = -Math.PI / 2
+    seal.position.set(0, .369, .555)
+    seal.scale.setScalar(1.2)
+    lid.add(coin.mesh(), seal)
+  }
   compass(inlay, [0, 0, .068], .32, enamel, edge)
   const roses = inlay.mesh()
   roses.rotation.x = Math.PI / 2
   roses.position.z = .555
   lid.add(roses)
   chest.add(base.mesh(), lid)
+  if (seal) for (const d of [-1, 1]) {
+    const emblem = seal.clone()
+    emblem.rotation.x = 0
+    emblem.scale.setScalar(1)
+    emblem.position.set(d * .425, -.2, .583)
+    chest.add(emblem)
+  }
   return chest
 }
 

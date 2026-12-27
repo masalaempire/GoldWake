@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from './account-db.ts'
+import { pack, unpack } from '../src/arena/protocol.ts'
+import { fresh } from '../src/arena/sim.ts'
 import { GUN_GROUPS } from '../src/arena/catalog.ts'
-import { COLLECTIONS, RARITY, SKINS, TIERS, CRATE_PRICE, skinById, type Offer } from '../src/arena/skins.ts'
+import { COLLECTIONS, RARITY, SKINS, TIERS, CRATE_PRICE, skinByCode, skinById, type Offer } from '../src/arena/skins.ts'
 import { changeLocker, crateTier, readLocker, readOffer, rollCrate, settleTrade, tradeSettled } from '../src/accounts/locker.ts'
 import { accountApi } from '../src/accounts/api.ts'
 import { digest } from '../src/accounts/auth.ts'
@@ -37,17 +39,26 @@ function fixture(coins = 500) {
   return { sql, db, act, grant, state, trade, call }
 }
 
-test('both crates cover the arsenal, all 1,000 tickets and every choice in each tier', () => {
+const empty = Object.fromEntries(COLLECTIONS.map(key => [key, 0]))
+
+test('all crates cover the arsenal, all 1,000 tickets and every choice in each tier', () => {
   assert.equal(CRATE_PRICE, 20)
-  assert.equal(SKINS.length, 34)
-  assert.equal(new Set(SKINS.map(s => s.id)).size, 34)
-  assert.equal(new Set(SKINS.map(s => s.code)).size, 34)
+  assert.equal(COLLECTIONS.length, 16)
+  assert.equal(SKINS.length, COLLECTIONS.length * 17)
+  assert.equal(new Set(SKINS.map(s => s.id)).size, SKINS.length)
+  assert.equal(new Set(SKINS.map(s => s.code)).size, SKINS.length)
+  assert.equal(new Set(SKINS.map(s => s.name.toLowerCase())).size, SKINS.length)
   assert.deepEqual(TIERS.map(t => RARITY[t].price), [25,45,80,140,null,null])
-  assert.deepEqual(TIERS.map(t => RARITY[t].resale), [3,6,12,24,60,120])
+  assert.deepEqual(TIERS.map(t => RARITY[t].resale), [3,6,20,50,250,1200])
+  for (const { price, resale } of Object.values(RARITY)) {
+    if (price !== null) assert.ok(resale < price)
+  }
+  assert.ok(TIERS.reduce((sum, t) => sum + RARITY[t].chance * RARITY[t].resale, 0) < 100 * CRATE_PRICE)
   const tickets = Array.from({length: 1000}, (_, i) => crateTier(i))
   assert.deepEqual(TIERS.map(t => tickets.filter(k => k === t).length), [555,250,120,50,20,5])
   for (const collection of COLLECTIONS) {
     const items = SKINS.filter(s => s.collection === collection)
+    assert.ok(items.every(s => (s.weapon === 'knife') === (s.tier === 'knife')))
     assert.deepEqual(new Set(items.map(s => s.weapon)), new Set([...GUN_GROUPS.flatMap(g => [...g.items]), 'knife']))
     assert.deepEqual(TIERS.map(t => items.filter(s => s.tier === t).length), [6,4,3,2,1,1])
     for (const tier of TIERS) {
@@ -65,9 +76,78 @@ test('both crates cover the arsenal, all 1,000 tickets and every choice in each 
   }
 })
 
+test('all 16 guns get the full rarity range and public poses preserve every finish code', () => {
+  const guns = GUN_GROUPS.flatMap(g => [...g.items])
+  for (const gun of guns)
+    assert.deepEqual(TIERS.map(t => SKINS.filter(s => s.weapon === gun && s.tier === t).length), [6,4,3,2,1,0], gun)
+  const body = fresh(1, 1, 0, 0)
+  for (const s of SKINS) {
+    assert.equal(skinById(s.id), s)
+    assert.equal(skinByCode(s.code), s)
+    const packed = pack({ ...body, gun: s.weapon }, { [s.weapon]: s.id })
+    assert.equal(packed[11], s.code)
+    assert.equal(unpack(JSON.parse(JSON.stringify(packed))).skin, s.id)
+  }
+  // Original IDs must still resolve for existing inventories and old clients.
+  for (const [offset, key] of [[0, 'breakwater'], [17, 'foundry']] as const)
+    for (const [i, weapon] of [...guns, 'knife'].entries())
+      assert.equal(skinByCode(offset + i + 1)?.id, key + '-' + weapon)
+})
+
+test('every collection can be bought, opened, equipped, traded and sold at the new rates', async t => {
+  const { sql, act, state, trade } = fixture(COLLECTIONS.length * CRATE_PRICE)
+  const rolls = COLLECTIONS.flatMap(() => [995, 0])
+  t.mock.method(crypto, 'getRandomValues', (target: Uint32Array) => {
+    target[0] = rolls.shift()!
+    return target
+  })
+  for (const collection of COLLECTIONS) {
+    await act({ kind:'buyCrate', collection, quantity:1 })
+    const skin = collection + '-knife'
+    const receipt = await act({ kind:'open', collection, quantity:1 })
+    assert.deepEqual(receipt.drops, [skin])
+    assert.equal((await state()).crates[collection], 0)
+    await act({ kind:'equip', weapon:'knife', skin })
+    assert.equal((await state()).equipped.knife, skin)
+    await trade(collection, { coins:0, items:{ [skin]:1 } }, { coins:1, items:{} })
+    assert.deepEqual((await state()).equipped, {})
+    const op = { id:crypto.randomUUID(), kind:'sell', skin, quantity:1, price:1 }
+    const sale = await act(op, bob)
+    assert.equal(sale.receive.coins, 1200)
+    assert.deepEqual(await act(op, bob), sale)
+  }
+  assert.equal((await state(bob)).coins, COLLECTIONS.length * (CRATE_PRICE + 1200 - 1))
+  assert.deepEqual((await state(bob)).owned, {})
+  sql.close()
+})
+
+test('resale pays per copy for existing inventory, honors old receipts and prevents wallet overflow', async () => {
+  const { sql, act, grant, state } = fixture(0)
+  const prior = { id:crypto.randomUUID(), kind:'sell', skin:knife, quantity:1 }
+  const { id, ...request } = prior
+  const previous = { id, kind:'sell', at:1, give:{ coins:0, items:{ [knife]:1 } }, receive:{ coins:120, items:{} } }
+  sql.prepare("INSERT INTO skin_inventory VALUES ('a',?,3)").run(knife)
+  sql.prepare("INSERT INTO skin_receipts(account_id,operation,request,result) VALUES ('a',?,?,?)")
+    .run(id, JSON.stringify(request), JSON.stringify(previous))
+  assert.deepEqual(await act(prior), previous)
+  assert.equal((await state()).coins, 120)
+  for (const [skin, resale] of [[knife,1200], [forge,250], ['foundry-mako',50], ['breakwater-mako',20]] as const) {
+    if (skin !== knife) grant(skin, 2)
+    const sale = await act({ kind:'sell', skin, quantity:2, price:0 })
+    assert.equal(sale.receive.coins, 2 * resale)
+  }
+  assert.equal((await state()).coins, 120 + 2 * (1200 + 250 + 50 + 20))
+  grant(knife)
+  sql.prepare("UPDATE accounts SET coins=? WHERE id='a'").run(MAX_TOTAL - 1199)
+  const before = await state()
+  await assert.rejects(act({ kind:'sell', skin:knife, quantity:1 }), { status:409 })
+  await assert.rejects(act({ kind:'sell', skin:knife, quantity:Math.floor(MAX_TOTAL / 1200) + 1 }), { status:400 })
+  assert.deepEqual(await state(), before)
+  sql.close()
+})
+
 test('20 coins buy a sealed crate that survives login and can be opened once at zero balance', async () => {
   const { sql, db, state, call } = fixture(20)
-  const empty = { breakwater: 0, foundry: 0 }
   assert.deepEqual(await state(), { username: 'Alice', coins: 20, crates: empty, owned: {}, equipped: {} })
   assert.equal(sql.prepare("SELECT kills FROM accounts WHERE id='a'").get()?.kills, 7)
   const buy = { id: crypto.randomUUID(), username:'Alice', kind:'buyCrate', collection:'breakwater', quantity:1, price:0 }
@@ -80,7 +160,7 @@ test('20 coins buy a sealed crate that survives login and can be opened once at 
   assert.deepEqual(result.receipt.receive, { coins: 0, items: { 'crate:breakwater': 1 } })
   assert.equal(result.receipt.drops, undefined)
   assert.deepEqual(result.locker.owned, {})
-  assert.deepEqual(result.locker.crates, { breakwater: 1, foundry: 0 })
+  assert.deepEqual(result.locker.crates, { ...empty, breakwater: 1 })
   assert.equal(result.locker.coins, 0)
   assert.equal((await call({ ...buy, collection: 'foundry' })).status, 409)
   assert.equal((await call({ ...buy, quantity: 10 })).status, 409)
@@ -127,7 +207,7 @@ test('custom purchases charge once for the whole stack and support consecutive t
     const opened = await act({ kind:'open', collection:'foundry', quantity:10 })
     assert.equal(opened.drops?.length, 10)
     const current = await state()
-    assert.deepEqual(current.crates, { breakwater:0, foundry:remaining })
+    assert.deepEqual(current.crates, { ...empty, foundry:remaining })
     assert.equal(current.coins, 7)
     assert.equal(Object.values(current.owned).reduce((sum, n) => sum + n, 0), 25 - remaining)
   }
@@ -141,7 +221,7 @@ test('ten sealed crates yield ten ordered rolls, stacking duplicates in a single
   await act({ kind:'buyCrate', collection:'breakwater', quantity:1 })
   const buy = await act({ kind:'buyCrate', collection:'foundry', quantity:10 })
   assert.equal(buy.give.coins, 200)
-  assert.deepEqual((await state()).crates, { breakwater:1, foundry:10 })
+  assert.deepEqual((await state()).crates, { ...empty, breakwater:1, foundry:10 })
   // Each roll consumes a tier ticket followed by a choice within that tier.
   // Force alternating exclusive drops without adding any production override.
   const tickets = Array.from({ length: 10 }, (_, i) => i % 2 ? 980 : 995)
@@ -159,7 +239,7 @@ test('ten sealed crates yield ten ordered rolls, stacking duplicates in a single
   assert.deepEqual(await act(open), receipt)
   await assert.rejects(act({ ...open, quantity:1 }), { status:409 })
   const result = await state()
-  assert.deepEqual(result.crates, { breakwater:1, foundry:0 })
+  assert.deepEqual(result.crates, { ...empty, breakwater:1 })
   assert.deepEqual(result.owned, receipt.receive.items)
   assert.equal(result.coins, 0)
   assert.deepEqual(result.last, receipt)
@@ -176,7 +256,7 @@ test('sealed crates refund 20 coins each and cannot be spent as skins or from an
   assert.deepEqual(await act(sell), refund)
   const before = await state()
   assert.equal(before.coins, 60)
-  assert.deepEqual(before.crates, { breakwater:7, foundry:0 })
+  assert.deepEqual(before.crates, { ...empty, breakwater:7 })
   for (const kind of ['open', 'sellCrate']) {
     await assert.rejects(act({ kind, collection:'foundry', quantity:1 }), { status:409 })
     await assert.rejects(act({ kind, collection:'breakwater', quantity:10 }), { status:409 })
@@ -353,7 +433,7 @@ test('two tabs compete for the same balance and a sale races a trade for the sam
   const race = await Promise.allSettled([act({kind:'sell',skin:knife,quantity:1}),trade('race',blade,{coins:25,items:{}})])
   assert.equal(race.filter(r => r.status === 'fulfilled').length,1)
   const sold = race[0].status === 'fulfilled'
-  assert.equal((await state()).coins,sold ? 120 : 25)
+  assert.equal((await state()).coins,sold ? 1200 : 25)
   assert.equal((await state(bob)).coins,sold ? 25 : 0)
   assert.equal((await state(bob)).owned[knife],sold ? undefined : 1)
   sql.close()

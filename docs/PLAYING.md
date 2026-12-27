@@ -118,23 +118,47 @@ Your profile has **Change password** and **Sign out** controls. Changing your pa
 The online FPS lobby has four collection controls beside your account. Guests can preview the artwork. Sign in to buy, equip, sell or trade. The **Armory** still uses match gold for weapons and gear.
 
 - **Shop** sells specific gun finishes from Common through Epic. Drag the model to rotate it. Pinch, scroll or use the zoom buttons to see the details.
-- In **Crates**, choose Breakwater or Foundry and check the odds for all 17 finishes. Select **Buy crates** and type a quantity, or use **Max** for as many as you can afford. **Buy 10** starts the same order at ten. Review the total at **20 account coins each** before confirming.
+- In **Crates**, select a chest to preview all 17 possible drops. **Knives** and **Legendaries** let you compare those finishes across all 16 collections. Select a finish, then **View crate** to see where it drops.
+- Select **Buy crates** and type a quantity, or use **Max** for as many as you can afford. **Buy 10** starts the same order at ten. Review the total at **20 account coins each** before confirming.
 - Select a sealed stack in **Inventory**. **Sell** refunds **20 coins each**. **Open 1** or **Open 10** uses crates from that stack at no additional charge. Each set of results shows the copies you received and how many crates remain. Choose **Open 10 more** or **Open 1 more** to open the next set immediately.
 - **Auto open** lets you choose **1 at a time** or **10 at a time**. With 23 crates, choosing ten opens two batches and leaves three sealed. Auto open never buys more. Use **Stop auto open**, close the locker or switch tabs to stop after the current batch. You keep any rewards already granted if you skip a reveal or reload.
-- Filter your finishes in **Inventory** by weapon, collection and rarity. Equip one finish per weapon or choose **Use default**. Selling a finish returns the amount in the table. Check the quantity and total before confirming.
+- Search **Shop** or **Inventory** by finish, weapon or collection name. You can also filter by rarity. Equip one finish per weapon or choose **Use default**. Selling a finish returns the amount in the table, including for copies you already own. Check the quantity and total before confirming.
 
 | Rarity | Chance per crate | Shop coins | Resale per copy |
 | --- | ---: | ---: | ---: |
 | Common | 55.5% | 25 | 3 |
 | Uncommon | 25% | 45 | 6 |
-| Rare | 12% | 80 | 12 |
-| Epic | 5% | 140 | 24 |
-| Legendary gun | 2% | — | 60 |
-| Boarding knife | 0.5% | — | 120 |
+| Rare | 12% | 80 | 20 |
+| Epic | 5% | 140 | 50 |
+| Legendary gun | 2% | — | 250 |
+| Boarding knife | 0.5% | — | 1,200 |
 
 Each opening rolls independently. All items within a rarity in the chosen crate have equal chances. Only crates introduce Legendary guns and knives, and players can trade existing copies. Duplicates stay in your inventory. Selling or trading away the last equipped copy restores the default. Defaults are always available and cannot be sold or traded.
 
 Your selection takes effect on a fresh online join. Teammates, opponents and spectators see the held finish. Reconnecting keeps your original selection and a replay keeps the appearance from that round. Local Wi-Fi and the downloadable LAN host use the original models.
+
+#### Find a Legendary or knife
+
+Each crate has one finish for every gun, plus the Boarding knife. The two crate exclusives are listed below.
+
+| Crate | Legendary gun | Boarding knife |
+| --- | --- | --- |
+| Breakwater | Long rifle · Leviathan | Undertow |
+| Foundry | Ada · Fault Line | Hammerfall |
+| Aurora | Gale · Polar Fox | Borealis |
+| Eclipse | Blackfin · Ash Phoenix | Totality |
+| Tempest | Trident · Storm Drake | Chain Lightning |
+| Stardust | Wisp · Lunar Hare | Supernova |
+| Mirage | Kite · Sun Falcon | Sirocco |
+| Viper | Mariner · Gorgon | Antivenom |
+| Sakura | Flintlock · Crane Dance | Last Blossom |
+| Reef | Corsair · Manta Queen | Coral Crown |
+| Abyss | Riptide · Black Lantern | Ghost Spine |
+| Overgrowth | Twinlock · Lovebirds | Blood Orchid |
+| Dynasty | Mako · Dragon Throne | Phoenix Wing |
+| Jackpot | Bastion · High Roller | Queen of Hearts |
+| Neon | Blunderbuss · Star Runner | After Hours |
+| Relic | Harrier · Ghost Galleon | Death’s Head |
 
 ### Live trading
 

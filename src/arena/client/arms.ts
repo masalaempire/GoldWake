@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Batch, cached, shaded, type V } from './batch.ts'
 import { CATALOG, WEAPONS, isGun, type GunId, type Item, type WeaponId } from '../catalog.ts'
 import { skinById, type Skin } from '../skins.ts'
+import { boardingKnife } from './boarding-knife.ts'
 import { enamel, palette } from './finish-art.ts'
 import { chargedLacquer, physical, studioLight } from './pbr.ts'
 import { outline } from './inspection.ts'
@@ -338,28 +339,7 @@ function hardware(b: Batch, id: GunId, trim: number) {
 
 function equipment(b: Batch, panels: Batch, id: Item, skin?: Skin) {
   if (id === 'knife') {
-    const ink = skin && palette(skin), trim = ink?.metal ?? gold
-    b.tube([0, -.205, 0], [0, .056, 0], .039, ink?.accent ?? leather)
-    for (let j = 0; j < 6; j++) b.tube([0, -.169 + j * .032, 0], [0, -.152 + j * .032, 0], .043, ink?.dark ?? wrap)
-    b.tube([-.093, .052, 0], [.093, .052, 0], .019, trim)
-    b.gem([0, -.222, 0], [.05, .058, .051], trim)
-    if (ink) b.tube([0, .013, 0], [0, .032, 0], .049, trim)
-    const tip: V = [.067, .491, -.058]
-    for (const d of [-1, 1]) {
-      const ridge: V = [0, .062, d * .026]
-      if (ink) {
-        // The cutting edge is bare steel on both sides of the blade.
-        panels.tri(ridge, [-.045, .066, 0], tip, 0xd9e6ef)
-        panels.tri(ridge, [.045, .064, d * .007], tip, 0xffffff)
-        b.tri([.045, .064, d * .007], [.056, .064, 0], tip, ink.light)
-        b.tri([-.045, .066, 0], [-.047, .066, 0], tip, trim)
-        b.gem([.089 * d, .052, 0], [.022, .03, .022], ink.dark)
-      } else {
-        b.tri(ridge, [-.047, .066, 0], tip, edge)
-        b.tri(ridge, [.056, .064, 0], tip, 0xe7f2f4)
-      }
-      b.gem([0, .104, d * .023], [.012, .04, .006], trim)
-    }
+    boardingKnife(b, panels, skin && palette(skin))
   } else if (id === 'vest') {
     b.tube([0, -.23, 0], [0, .169, 0], .186, wool, 8, .233)
     for (let j = 0; j < 4; j++) b.box([0, -.167 + j * .085, .174], [.351 + j * .012, .076, .06], iron)
@@ -385,36 +365,43 @@ function finish(id: Item, skin?: string) {
   const selected = skinById(skin)
   return selected?.weapon === id ? selected : undefined
 }
+function buildModel(id: Item, selected?: Skin, usage: 'close' | 'thumbnail' | 'remote' = 'close') {
+  const b = new Batch(), panels = selected ? new Batch() : b
+  if (id !== 'vest' && id !== 'helmet' && isGun(id)) {
+    firearm(b, panels, id, selected)
+    if (physical) hardware(b, id, selected ? palette(selected).metal : patterns[id].trim)
+  } else equipment(b, panels, id, selected)
+  const piece = b.mesh(undefined, false)
+  if (selected) piece.add(enamel(panels, selected, selected.weapon === 'knife' ? 0 : patterns[selected.weapon].front, usage))
+  return piece
+}
 export function model(id: Item, skin?: string) {
   const selected = finish(id, skin)
-  return cached('fps-' + (selected?.id ?? id), () => {
-    const b = new Batch(), panels = selected ? new Batch() : b
-    if (id !== 'vest' && id !== 'helmet' && isGun(id)) {
-      firearm(b, panels, id, selected)
-      if (physical) hardware(b, id, selected ? palette(selected).metal : patterns[id].trim)
-    }
-    else equipment(b, panels, id, selected)
-    const piece = b.mesh(undefined, false)
-    if (selected) piece.add(enamel(panels, selected, selected.weapon === 'knife' ? 0 : patterns[selected.weapon].front))
-    return piece
-  })
+  return cached('fps-' + (selected?.id ?? id), () => buildModel(id, selected))
 }
 
-// Cached models share materials between clones. Give remote guns their own
-// non-emissive artwork while retaining the preview's geometry and color texture.
+// Distant weapons don't need a close-up texture or an emissive pass.
 export function remoteModel(id: WeaponId, skin?: string) {
   const selected = finish(id, skin)
   if (!selected) return model(id)
-  return cached('fps-remote-' + selected.id, () => {
-    const piece = model(id, selected.id)
-    const panel = piece.getObjectByName('enamel') as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial | T.MeshPhongMaterial>
-    if (panel.material.emissiveMap) {
-      panel.material = panel.material.clone()
-      panel.material.emissiveMap = null
-      panel.material.emissive.set(0)
-    }
-    return piece
-  })
+  return cached('fps-remote-' + selected.id, () => buildModel(id, selected, 'remote'))
+}
+
+// Catalog browsing can touch every finish. Cache the PNG, never these
+// meshes. The hardware material is shared with the arena and stays alive.
+export function previewModel(skin: Skin, usage: 'close' | 'thumbnail') {
+  const piece = buildModel(skin.weapon, skin, usage)
+  const panel = piece.getObjectByName('enamel') as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial | T.MeshPhongMaterial>
+  return {
+    piece,
+    dispose() {
+      piece.geometry.dispose()
+      panel.geometry.dispose()
+      panel.material.map?.dispose()
+      panel.material.emissiveMap?.dispose()
+      panel.material.dispose()
+    },
+  }
 }
 
 function glove(group: T.Group, support: boolean, z: number) {
@@ -499,16 +486,17 @@ function studio(r: T.WebGLRenderer) {
 const studios = new WeakMap<T.WebGLRenderer, ReturnType<typeof studio>>()
 const pictures = new Map<string, string>()
 export function illustration(renderer: T.WebGLRenderer, id: Item, skin?: string) {
-  const key = finish(id, skin)?.id ?? id
-  return thumbnail(renderer, key, () => {
-    const m = model(id, skin)
+  const selected = finish(id, skin)
+  return thumbnail(renderer, selected?.id ?? id, () => {
+    const preview = selected && previewModel(selected, 'thumbnail')
+    const m = preview?.piece ?? model(id)
     if (id === 'vest' || id === 'helmet' || id === 'smoke' || id === 'bomb') m.rotation.y = -.54
     else if (id === 'knife') m.rotation.z = -1.21
     else m.rotation.set(.1, Math.PI / 2 + .13, .025)
-    return m
+    return { piece: m, dispose: preview?.dispose }
   })
 }
-export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => T.Object3D) {
+export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => { piece: T.Object3D; dispose?: () => void }) {
   const ready = pictures.get(key)
   if (ready) return ready
   // Render targets belong to a single GL context. Only the final PNG can
@@ -517,7 +505,7 @@ export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => 
   if (!set) studios.set(renderer, set = studio(renderer))
   const { scene, camera, target, ctx, image, pixels } = set
   const { width: w, height: h } = target
-  const m = create()
+  const { piece: m, dispose } = create()
   const bounds = new T.Box3().setFromObject(m), dims = bounds.getSize(new T.Vector3())
   m.position.sub(bounds.getCenter(new T.Vector3()))
   camera.position.set(0, .36, 3)
@@ -536,6 +524,7 @@ export function thumbnail(renderer: T.WebGLRenderer, key: string, create: () => 
     renderer.setRenderTarget(old)
     renderer.setClearColor(color, alpha)
     scene.remove(m)
+    dispose?.()
   }
   for (let y = 0; y < h; y++)
     image.data.set(pixels.subarray(y * w * 4, (y + 1) * w * 4), (h - y - 1) * w * 4)

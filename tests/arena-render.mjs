@@ -13,19 +13,21 @@ try {
   const page = join(dir, 'render.html')
   const html = readFileSync('public/fps/index.html', 'utf8')
   const locker = process.argv.includes('--locker')
+  const catalog = process.argv.includes('--catalog')
   const menu = locker ? html.match(/<nav id="lockerNav"[\s\S]*?<\/nav>/)[0] :
     html.slice(html.indexOf('<label>Graphics<select'), html.indexOf('<label>Crosshair<select'))
-  const entry = locker ? 'tests/arena-locker.ts' : 'tests/arena-render.ts'
+  const entry = locker ? 'tests/arena-locker.ts' : catalog ? 'tests/arena-catalog.ts' : 'tests/arena-render.ts'
   await build({ entryPoints: [entry], bundle: true, outfile: join(dir, 'render.js') })
   writeFileSync(page, '<!doctype html><pre id="result"></pre>' + menu + '<script src="render.js"></script>')
   const dom = execFileSync(browser, ['--headless', '--no-first-run', '--disable-background-networking',
     '--disable-sync', '--disable-extensions', '--user-data-dir=' + join(dir, 'profile'),
     ...(locker ? ['--force-prefers-reduced-motion', '--virtual-time-budget=6000'] : []),
     '--use-angle=swiftshader', '--dump-dom', pathToFileURL(page).href],
-    { encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] })
+    { encoding: 'utf8', timeout: catalog ? 240000 : 90000, stdio: ['ignore', 'pipe', 'pipe'] })
   const result = dom.match(/<pre id="result">([\s\S]*?)<\/pre>/)?.[1]
   if (result !== 'PASS') throw Error(result || 'Browser did not finish the renderer checks')
-  console.log(locker ? 'PASS · crate quantities, repeat openings and automatic batches' :
+  console.log(locker ? 'PASS · galleries, search, resale, crate quantities, repeat openings and automatic batches' :
+    catalog ? 'PASS · distinct crate and weapon renders, knife projection and thumbnail cleanup' :
     'PASS · smoke coverage, player visibility, finish isolation and reload guard')
 } finally {
   rmSync(dir, { recursive: true, force: true })

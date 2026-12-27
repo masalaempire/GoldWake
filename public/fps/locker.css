@@ -80,30 +80,45 @@
 }
 .lkFilters,.lkCases {display:grid;gap:.55em;flex:none}
 .lkFilters {grid-template-columns:1.1fr 1fr 1fr}
-.lkFilters select,.lkCases button {
+.lkFilters select,.lkCases button,.lkCases select,#lkSearch {
   min-width:0;height:41px;font-weight:600;font-size:15px;padding:0 8px;border-radius:4px;
   border:1px solid var(--rule);background:#071f2c
 }
-.lkCases {grid-template-columns:1fr 1fr}
+.lkCases {grid-template-columns:repeat(3,minmax(0,1fr));--accent:var(--tide)}
 .lkCases button {display:flex;align-items:center;justify-content:center;gap:.55em;font:700 18px/1 Cond,Arial,sans-serif;letter-spacing:.03em}
-.lkCases :is([data-case=breakwater],[data-stack=breakwater]) {--accent:var(--tide)}
-.lkCases :is([data-case=foundry],[data-stack=foundry]) {--accent:var(--ember)}
+.lkCases button .icon {width:1.02em;height:1.02em}
+.lkCases [data-gallery=knife] {--accent:#ffd66d}
+.lkCases [data-gallery=legendary] {--accent:#ff8569}
+#lkBrowse {grid-template-columns:minmax(max-content,1fr) 40px 1.6fr 40px}
+#lkBrowse select {text-align:center}
+.lkPrev .icon {transform:rotate(180deg)}
 .lkCases button[aria-pressed=true] {
   border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,#082332);color:var(--accent)
 }
-#lkStacks {margin-bottom:14px}
-#lkStacks button {height:80px;gap:0;text-align:left;padding:4px 6px}
-#lkStacks img {width:50%;min-width:0;max-width:148px;object-fit:contain;filter:drop-shadow(0 4px 3px #01121b80)}
-#lkStacks span {flex:1;min-width:5.4em}
+#lkSealed {margin-bottom:14px;display:flex;align-items:stretch;flex:none;gap:6px}
+#lkSealed>button {display:grid;place-items:center;width:26px;flex:none;color:var(--tide);border:1px solid var(--rule);border-radius:4px}
+#lkSealed[data-stacks="1"]>button {display:none}
+@media(min-width:451px) {
+  #lkSealed[data-stacks="2"]>button {display:none}
+}
+#lkStacks {display:flex;flex:1;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+#lkStacks button {height:80px;gap:0;text-align:left;padding:4px 6px;flex:1 0 calc((100% - .55em) / 2);scroll-snap-align:start}
+#lkStacks button:focus-visible {outline-offset:-4px}
+#lkStacks img {width:50%;min-width:0;max-width:135px;object-fit:contain;filter:drop-shadow(0 4px 3px #01121b80)}
+#lkStacks span {min-width:max-content}
 #lkStacks small {display:block;color:var(--soft);font:600 14px/1.4 Barlow,Arial,sans-serif;letter-spacing:0;text-transform:none}
 #lkOdds {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4em 1.35em;margin-top:1em}
 #lkOdds span {display:flex;align-items:center;justify-content:space-between;color:var(--rarity);font-size:.875em}
 #lkOdds b {font-size:1.12em}
-.lkCaption {display:flex;align-items:baseline;gap:1em;margin:1.25em 0 .76em}
+.lkCaption {display:flex;align-items:center;gap:1em;margin:1.25em 0 .76em}
 .lkCaption h3 {font-size:1.19em;letter-spacing:.09em}
 .lkCaption span {color:var(--soft);font-size:.94em}
 .lkCaption:after {content:"";height:1px;flex:1;background:var(--rule);align-self:center}
 #lkDone {order:1;font-weight:600;color:var(--tide);padding:5px 0}
+#lkSearch {order:1;width:40%;height:32px;font-size:14px}
+#lkSearch::placeholder {color:var(--soft)}
+#lkSearch:focus {border-color:var(--tide)}
+.lkCaption:has(#lkSearch:not([hidden])) {margin:12px 0 8px;gap:.6em}
 #lkList {
   flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
   scrollbar-color:#4e757d transparent;scrollbar-width:thin;
@@ -121,12 +136,22 @@
 .lkCard[aria-pressed=true] {border-color:var(--rarity);box-shadow:inset 0 0 0 1px var(--rarity);background:#204556}
 .lkCard img {display:block;width:100%;height:clamp(54px,5.3vw,79px);object-fit:contain;filter:drop-shadow(1px 6px 3px #02111a70);pointer-events:none}
 .lkCard img:not([src]) {visibility:hidden}
+#lkList.lkGallery {grid-template-columns:repeat(4,minmax(0,1fr))}
+.lkChest {
+  padding:4px 2px 10px;gap:0;text-align:center;justify-items:center;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--rarity) 15%,#102d3e),#081d2f)
+}
+.lkChest img {width:146%;max-width:none;height:clamp(58px,8.1dvh,77px);margin:0 -23%}
+.lkChest strong {position:relative;font-size:18px;letter-spacing:.015em}
+.lkChest .lkBadge {position:absolute;right:5px;top:4px;background:#061822d9;padding:2px 4px;border-radius:3px}
+.lkChest:enabled:hover {border-color:var(--rarity)}
+.lkChest[aria-pressed=true] {color:var(--rarity);background:color-mix(in srgb,var(--rarity) 17%,#0a2637)}
 .lkStats {position:relative;display:flex;justify-content:space-between;align-items:center;gap:4px}
 .lkStats small {font:600 13px/1 Cond,Arial,sans-serif;color:var(--rarity);letter-spacing:.08em}
 .lkStats b {font-size:16px;line-height:1;display:flex;color:var(--text);font-variant-numeric:tabular-nums}
 .lkCardInfo {position:relative;display:flex;flex-direction:column;gap:2px}
 .lkCardInfo>span {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px;color:var(--soft)}
-.lkCardInfo strong {font-size:20px;line-height:1.08}
+.lkCardInfo strong {font-size:20px;line-height:1.08;overflow-wrap:anywhere}
 .lkBadge {
   color:var(--tide);font:600 13px/1 Cond,Arial,sans-serif;display:inline-flex;align-items:center;gap:3px
 }
@@ -143,7 +168,11 @@
   padding:clamp(18px,2.6vw,40px);
   background:radial-gradient(ellipse at 55% 41%,var(--sea),transparent 76%),var(--inkDeep)
 }
-.lkDetail[data-collection=foundry] {--sea:#683a32;--halo:#c97847;--inkDeep:#1e1f29}
+.lkDetail[data-collection] {
+  --sea:color-mix(in srgb,var(--accent) 30%,#07182c);
+  --halo:color-mix(in srgb,var(--accent) 50%,#091627);
+  --inkDeep:color-mix(in srgb,var(--accent) 5%,#041423)
+}
 .lkDetail:before {
   content:"";position:absolute;inset:0;z-index:-1;opacity:.26;
   background-image:linear-gradient(#c9eff721 1px,transparent 1px),linear-gradient(90deg,#c9eff721 1px,transparent 1px);
@@ -153,7 +182,7 @@
 #lkTags {display:flex;align-items:center;gap:.5em;color:var(--soft);font:600 16px/1 Cond,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase}
 #lkTags span {color:var(--rarity);display:flex;align-items:center;gap:.6em}
 #lkTags span:before {content:"";width:.35em;height:.35em;transform:rotate(45deg);background:currentColor}
-#lkTitle {font-size:clamp(38px,4.1vw,61px);letter-spacing:0;line-height:1.04;margin:.16em 0 .09em;transform:skew(-5deg);text-shadow:1px 3px 1px #08243125}
+#lkTitle {font-size:clamp(38px,4.1vw,61px);letter-spacing:0;line-height:1.04;margin:.16em 0 .09em;transform:skew(-5deg);text-shadow:1px 3px 1px #08243125;overflow-wrap:anywhere}
 #lkSubtitle {font-size:clamp(14px,1.36vw,17px);color:#d5e7e7}
 #lkStage {position:relative;display:grid;place-items:center;min-width:0;min-height:0;margin-inline:-3%;container-type:size}
 #lkStage:before,#lkStage:after {content:"";position:absolute;aspect-ratio:1;width:min(83%,95cqh);border-radius:50%;pointer-events:none}
@@ -232,6 +261,8 @@
 .lkConfirmButtons {margin-top:8px}
 .lkConfirmButtons .primary {font-size:18px}
 @media(max-width:1020px) {
+  #lkList.lkGallery {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lkCases button {font-size:16px;gap:5px}
   #lkStacks button {height:67px;font-size:17px}
   #lkList {grid-template-columns:repeat(2,minmax(0,1fr))}
   .lkBody {grid-template-columns:48% minmax(0,1fr)}
@@ -249,7 +280,11 @@
   #lkBalance {font-size:18px}
   #lkClose {width:33px;height:33px}
   .lkFilters,.lkCases {gap:5px}
-  #lkStacks {margin-bottom:9px}
+  #lkSealed {margin-bottom:9px}
+  .lkCases button,.lkCases select {height:35px;font-size:15px;gap:4px;padding-inline:4px}
+  #lkBrowse {grid-template-columns:max-content 35px 1fr 35px}
+  #lkSearch {height:28px;font-size:13px}
+  .lkCaption:has(#lkSearch:not([hidden])) {margin:7px 0 5px}
   #lkStacks button {height:58px;font-size:16px}
   #lkStacks small {font-size:13px}
   #lkDone {font-size:14px}
@@ -262,6 +297,8 @@
   #lkList {gap:7px}
   .lkCard {padding:8px 9px 11px;gap:2px}
   .lkCard img {height:52px}
+  .lkChest {padding:3px 2px 8px;gap:0}
+  .lkChest strong {font-size:16px}
   .lkCardInfo strong {font-size:18px}
   .lkStats small {font-size:12px}
   #lkTags {font-size:13px}
@@ -283,7 +320,7 @@
   .lkDetail {order:-1;flex:none;height:clamp(208px,40dvh,400px);padding:12px var(--pad);border-bottom:1px solid var(--rule)}
   .lkDetail:has([data-act=openTen]) {height:clamp(250px,45dvh,410px)}
   .lkCatalog {flex:1;border-right:0}
-  .lkDetailTitle {padding-right:84px}
+  .lkDetailTitle {padding-right:99px}
   #lkTitle {font-size:clamp(24px,6.8vw,34px);margin:4px 0 0}
   #lkSubtitle {font-size:13px}
   #lkControls {position:absolute;right:var(--pad);top:13px;gap:3px}
@@ -305,6 +342,11 @@
   .lkEmpty {padding-block:6%}
 }
 @media(max-width:450px) {
+  #lkCases button {font-size:14px}
+  #lkSealed>button {width:21px}
+  #lkStacks button {flex-basis:100%}
+  .lkCaption:has(#lkSearch:not([hidden])):after {display:none}
+  #lkSearch {margin-left:auto;flex:1}
   #lkList {grid-template-columns:repeat(2,minmax(0,1fr))}
   .lkHead .lockerTabs button {font-size:15px;padding-inline:3px}
   #lkBalance {font-size:16px}
@@ -318,6 +360,9 @@
   .lkCatalog {min-height:355px}
 }
 @media(max-width:359px) {
+  #lkCases button .icon {display:none}
+  #lkBrowse select {font-size:13px}
+  .lkChest strong {font-size:14px}
   #lkConfirmTitle {font-size:24px}
   .lkConfirmButtons .primary {flex:1.25;font-size:16px;letter-spacing:.03em;padding-inline:5px}
   #lkQuantity {gap:4px}
@@ -349,7 +394,8 @@
   #lkStatus {margin:6px 0;min-height:0}
   #lkControls button {width:29px;height:29px}
   #lkControls {min-height:30px}
-  .lkCases button {height:33px;font-size:16px}
+  .lkCases button,.lkCases select {height:33px;font-size:15px}
+  #lkCases button .icon {display:none}
   #lkStacks button {height:48px;font-size:14px}
   #lkStacks small {font-size:12px}
   #lkActions:has([data-act=openTen]) button {padding-block:7px}

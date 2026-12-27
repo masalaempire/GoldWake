@@ -32,6 +32,8 @@ const send = (member: Member, message: TradeUpdate) => {
 const error = (member: Member, message: string) => send(member, { t: 'error', message })
 const otherTab = 'You have a trade in another tab. Continue or cancel it there.'
 const offline = 'That player is unavailable. They must be in the online FPS lobby.'
+// Allow one quantity per finish in a full inventory, including ten-digit stacks.
+const maxTradeLength = 10 * 1024
 
 export class TradeHall {
   private db: D1Database
@@ -271,7 +273,7 @@ export class TradeHall {
     const now = Date.now()
     member.credit = Math.min(24, member.credit + Math.max(0, now - member.last) / 200) - 1
     member.last = now
-    if (member.credit < 0 || typeof input !== 'string' || input.length > 4096) {
+    if (member.credit < 0 || typeof input !== 'string' || input.length > maxTradeLength) {
       this.close(socket)
       return socket.close(4003, 'Trade limit exceeded')
     }
