@@ -4,7 +4,7 @@ import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
 import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
 import type { Progress } from './progress.ts'
 import { readLoadout, type Loadout } from './skins.ts'
-import { NAME_UNAVAILABLE, PARKOUR_COINS } from '../shared/account.ts'
+import { NAME_UNAVAILABLE, parkourCoins } from '../shared/account.ts'
 
 export interface Peer {
   readyState: number
@@ -52,15 +52,16 @@ export class ArenaHost {
     const player = this.game.players.get(id), session = this.sessions.get(id)
     const run = player?.score.run
     if (!player || !run || run.time === undefined || !session) return
+    const elapsedMs = run.time, coins = parkourCoins(elapsedMs)
     player.payout = 'saving'
     let saved = false
     try {
-      saved = await progress.finish?.({ id: crypto.randomUUID(), session }) === PARKOUR_COINS
+      saved = await progress.finish?.({ id: crypto.randomUUID(), session, elapsedMs }) === coins
     } catch { /* The write may have committed even if its reply never arrived. */ }
     // The runner can start again, disconnect or reconnect while a write is in flight.
     if (player.score.run === run) player.payout = saved ? 'saved' : 'unconfirmed'
     for (const [peer, seat] of this.peers) if (seat.id === id) {
-      if (saved) this.send(peer, { t: 'credit', coins: PARKOUR_COINS })
+      if (saved) this.send(peer, { t: 'credit', coins })
       else this.refuse(peer, 'Could not confirm your Parkour reward. Check your account balance.')
     }
   }

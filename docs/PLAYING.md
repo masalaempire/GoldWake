@@ -109,7 +109,7 @@ In online games, guests have a small **Guest** label. If you pick a registered u
 
 To check your stats, select your username or coin balance in the top bar. The profile shows kills, deaths, K/D, assists, headshots and headshot percentage. K/D displays a dash before your first kill or death and ∞ while you have kills with no deaths.
 
-Sign in before joining online Parkour to earn **50 account coins per finish** in Public or Private. The pause menu shows **Account coins** when rewards will persist. Guest, Local Wi-Fi and standalone runs show **Session coins**. These reset when you leave the room and cannot be spent in the online shop.
+Sign in before joining online Parkour to earn **5–50 account coins per finish** in Public or Private, based on [your time](#parkour-on-highwater). The pause menu shows **Account coins** when rewards will persist. Guest, Local Wi-Fi and standalone runs show **Session coins**. These reset when you leave the room and cannot be spent in the online shop.
 
 Earn **one coin per enemy kill** in live Elimination and Bomb Defusal rounds, including private rooms with the mode's default settings. Kills against guests count. Warm-up, custom rules, self-kills, two players on the same account, Pirate Gold Race, local Wi-Fi and offline games earn no account stats or account coins. Check the arena menu for **Stats on** or **Stats off**. Account coins stay with you between matches. Buying equipment uses separate match gold.
 
@@ -210,7 +210,14 @@ Select **Parkour** in the FPS lobby. Play solo or share a Public, Private or Loc
 - Follow the arrows and land on all **32 numbered decks** in order. Your timer starts when your feet leave the first platform. There is no time limit.
 - Hold **Shift** to sprint and press **Space** near the edge. On touch, push the stick to its outer edge and tap **Jump**. Give yourself a run-up on the long gaps. Slow down when landing on a narrow beam or heading into a turn.
 - The gates at **8, 16 and 24** save your progress. A fall returns you to the last gate or the start. Your timer continues. Use **Esc → Restart from the beginning** to reset your own run.
-- Reach the checkered deck to earn **50 coins**. Press **E** or tap **Again** to try for a better time. Hold **Tab** or tap the timer to compare personal bests in the room. Each new reward requires another complete run.
+- Reach the checkered deck to earn coins for the current run. Press **E** or tap **Again** to try for a better time. Hold **Tab** or tap the timer to compare personal bests in the room. Each new reward requires another complete run.
+
+| Finish time | Coins |
+| --- | ---: |
+| Under 30 seconds | 50 |
+| 30 to under 40 seconds | 20 |
+| 40 to under 60 seconds | 10 |
+| 60 seconds or more | 5 |
 
 ### FPS controls
 

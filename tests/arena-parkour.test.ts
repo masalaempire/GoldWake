@@ -10,6 +10,8 @@ import { FPS_VERSION, decode, encode, type Snapshot, type Update } from '../src/
 import { defaults } from '../src/arena/rules.ts'
 import { FIRE, JUMP, RUN, USE, load, type Input } from '../src/arena/sim.ts'
 import { highwaterRoute } from './highwater-route.ts'
+import { parkourCoins } from '../src/shared/account.ts'
+import type { ParkourFinish } from '../src/arena/progress.ts'
 
 function runner() {
   const game = new Arena(5, true, 'parkour')
@@ -140,11 +142,11 @@ test('knife-only runs are independent of teams, buys, combat, timers, departures
 
 test('a finish requires ordered grounded landings and pays once per run, across reconnects and replays', async () => {
   for (const room of ['QABCDEFGHIK', 'BJ-AABCDEFGHIK', 'KABCD2345', 'NABCDEFGHIK']) {
-    const reports: { id: string; session: string }[] = []
+    const reports: ParkourFinish[] = []
     const host = new ArenaHost(5, room, () => {}, {
       identify: (name, session) => ({ name: String(name), session }),
       record: () => assert.fail('Parkour must never pay for kills'),
-      finish: async run => { reports.push(run); return 50 },
+      finish: async run => { reports.push(run); return parkourCoins(run.elapsedMs) },
     })
     const tracked = room.startsWith('Q') || room.startsWith('BJ-')
     const peers: Peer[] = []
@@ -174,6 +176,7 @@ test('a finish requires ordered grounded landings and pays once per run, across 
       for (let attempt = 1; attempt <= 2; attempt++) {
         const ack = p.ack
         for (const i of highwaterRoute(() => p.body)) {
+          if (attempt === 2 && i.n === 500) game.advance(25000)
           game.advance(i.ms)
           game.input(1, { ...i, n: ack + i.n })
           if (attempt === 1 && p.score.run!.step === 16 && active === first) {
@@ -195,6 +198,8 @@ test('a finish requires ordered grounded landings and pays once per run, across 
         await Promise.resolve()
         assert.equal(p.score.run!.finishes, attempt)
         assert.equal(p.score.run!.step, FINISH)
+        assert.equal(game.sample()(1, false).courseCoins, attempt === 1 ? 20 : 25)
+        if (tracked) assert.equal(reports.at(-1)?.elapsedMs, p.score.run!.time)
         assert.equal(p.payout, tracked ? 'saved' : undefined)
         const finished = p.body.life
         const again = { t: 'input', i: { n: p.ack + 1, life: finished, ms: TICK, f: 0, x: 0,
@@ -209,7 +214,7 @@ test('a finish requires ordered grounded landings and pays once per run, across 
       }
       assert.equal(new Set(reports.map(r => r.id)).size, reports.length)
       assert.ok(reports.every(r => r.session === 'original-session'))
-      assert.deepEqual(active.messages.filter(m => m.t === 'credit'), tracked ? Array(2).fill({ t: 'credit', coins: 50 }) : [])
+      assert.deepEqual(active.messages.filter(m => m.t === 'credit'), tracked ? [{ t: 'credit', coins: 20 }, { t: 'credit', coins: 5 }] : [])
       assert.ok(!watcher.messages.some(m => m.t === 'credit'))
       assert.doesNotMatch(encode(game.sample()(watcher.hello.id, true)), /session|payout/)
     } finally { for (const peer of peers) host.close(peer, true) }

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { ArenaKill, ParkourFinish } from '../arena/progress.ts'
-import { COINS_PER_KILL, MAX_TOTAL, PARKOUR_COINS } from '../shared/account.ts'
+import { COINS_PER_KILL, MAX_TOTAL, parkourCoins } from '../shared/account.ts'
 
 const digest = /^[a-f0-9]{64}$/
 const mac = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('hex')
@@ -56,7 +56,8 @@ function readEvent(body: string, signature: string, expected: string, now: numbe
 export function readFinish(secret: string, body: string, signature: string, now = Date.now()): ParkourFinish | undefined {
   const data = readEvent(body, signature, signFinish(secret, body), now)
   if (!data || typeof data.session !== 'string' || !digest.test(data.session)) return
-  return { id: data.id, session: data.session }
+  if (!Number.isFinite(data.elapsedMs) || data.elapsedMs <= 0) return
+  return { id: data.id, session: data.session, elapsedMs: data.elapsedMs }
 }
 export function readReport(secret: string, body: string, signature: string, now = Date.now()): ArenaKill | undefined {
   const data = readEvent(body, signature, signReport(secret, body), now)
@@ -69,13 +70,16 @@ export function readReport(secret: string, body: string, signature: string, now 
 }
 
 // Check the active session on the write and when confirming a retry. The
-// host supplies only the run ID and runner. The wallet chooses the reward.
+// host supplies the finish time. The wallet chooses the reward and returns
+// the original receipt even if a retry arrives after a tier boundary.
 export async function recordFinish(db: D1Database, run: ParkourFinish, now = Date.now()) {
+  const coins = parkourCoins(run.elapsedMs)
+  if (!coins || run.elapsedMs === 0) return 0
   const [, receipt] = await db.batch<{ coins: number }>([
     db.prepare(`INSERT INTO parkour_finishes (id, account_id, coins, created_at)
       SELECT ?1, a.id, ?2, ?3 FROM sessions s JOIN accounts a ON a.id = s.account_id
       WHERE s.digest = ?4 AND s.expires_at > ?3 AND a.coins <= ?5
-      ON CONFLICT(id) DO NOTHING`).bind(run.id, PARKOUR_COINS, now, run.session, MAX_TOTAL - PARKOUR_COINS),
+      ON CONFLICT(id) DO NOTHING`).bind(run.id, coins, now, run.session, MAX_TOTAL - coins),
     db.prepare(`SELECT f.coins FROM parkour_finishes f JOIN sessions s ON s.account_id = f.account_id
       WHERE f.id = ? AND s.digest = ? AND s.expires_at > ?`).bind(run.id, run.session, now),
   ])

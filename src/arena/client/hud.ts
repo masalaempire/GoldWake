@@ -1,7 +1,7 @@
 import { icon } from '../../client/icons.ts'
 import { playerHtml } from '../../client/names.ts'
 import { playerLabel } from '../../shared/protocol.ts'
-import { PARKOUR_COINS } from '../../shared/account.ts'
+import { parkourCoins } from '../../shared/account.ts'
 import { checkpoint, FINISH, type Run } from '../parkour.ts'
 import { shotSpread } from '../aim.ts'
 import { ADA_RESET } from '../recoil.ts'
@@ -194,6 +194,7 @@ export class Hud {
   private parkour(f: Snapshot, p: Body, run: Run) {
     const done = run.time !== undefined, keys = this.input.bindings
     const elapsed = run.time ?? f.at - (run.started ?? f.at)
+    const coins = parkourCoins(elapsed)
     const gate = checkpoint(run.step)
     text('stage', done ? 'Finished' : 'Highwater')
     text('clock', runTime(elapsed))
@@ -228,13 +229,13 @@ export class Hud {
     hide('startGame', true)
     hide('right', true)
     $('left').classList.remove('fixedKit')
-    text('money', this.net.tracking ? PARKOUR_COINS + ' per finish' : run.finishes * PARKOUR_COINS + ' this session')
+    text('money', this.net.tracking ? coins + ' reward' : (f.courseCoins ?? 0) + ' this session')
     hide('touchUse', !touch || !done)
     hide('award', !done)
     if (done) {
       text('touchUse', 'Again')
       const credit = f.payout === 'unconfirmed' ? 'Check account balance' : f.payout === 'saving' ? 'Saving reward…' :
-        '+' + PARKOUR_COINS + (f.payout === 'saved' ? ' account coins' : ' session coins')
+        '+' + coins + (f.payout === 'saved' ? ' account coins' : ' session coins')
       const again = touch ? 'Tap Again' : keys.label('use') === '—' ? 'Esc → Run again' : keys.label('use') + ' to run again'
       const result = 'Course complete<small>' + safe(credit) + ' · ' + safe(again) + '</small>'
       if (this.oldTip !== result) $('award').innerHTML = this.oldTip = result

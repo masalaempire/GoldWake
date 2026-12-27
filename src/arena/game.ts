@@ -1,4 +1,5 @@
 import { cleanName } from '../shared/protocol.ts'
+import { parkourCoins } from '../shared/account.ts'
 import { History, MAX_REWIND, trace } from './aim.ts'
 import { RECOVERY_MS } from './inputs.ts'
 import {
@@ -20,6 +21,7 @@ const INPUT_MARGIN = 35
 type Player = Self & {
   equipped?: Loadout
   payout?: Snapshot['payout']
+  courseCoins?: number
   score: Score; base: Body; budget: number; direct: boolean; respawn: number; lastChat: number
   wounds: Map<number, number>; objectives: number; roundDamage: number
 }
@@ -301,6 +303,7 @@ export class Arena {
     run.time = this.now - run.started
     run.best = Math.min(run.time, run.best ?? Infinity)
     run.finishes++
+    p.courseCoins = (p.courseCoins ?? 0) + parkourCoins(run.time)
     this.onFinish?.(body.id)
   }
 
@@ -568,9 +571,9 @@ export class Arena {
     const host = this.board.phase === 'warmup' ? this.host : undefined
     const hazards: Hazard[] = this.hazards.map(({ id, kind, x, y, z, until }) => ({ id, kind, x, y, z, until }))
     return (id: number, full: boolean): Snapshot => {
-      const { body, ack, cash, purchases, score, payout } = this.players.get(id)!
+      const { body, ack, cash, purchases, score, payout, courseCoins } = this.players.get(id)!
       return { t: 'frame', at: this.now, ...this.board, ...(this.mode === 'defusal' && { mode: this.mode, bomb: this.bomb }), ...(host !== undefined && { host }),
-        ...(score.run && { mode: this.mode, run: score.run }), ...(payout && { payout }),
+        ...(score.run && { mode: this.mode, run: score.run, courseCoins: courseCoins ?? 0 }), ...(payout && { payout }),
         ...(this.rules && { rules: this.rules }), self: { body, ack, cash, purchases },
         poses, hazards, ...(full && { roster }) }
     }

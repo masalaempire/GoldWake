@@ -9,7 +9,17 @@ export type AdminAccess = { proof: string; validFor: number; target: AdminTarget
 export const MAX_TOTAL = 2_147_483_647
 export type AccountState = { profile: Profile | null; beijing: boolean }
 export const COINS_PER_KILL = 1
-export const PARKOUR_COINS = 50
+// Compare the host clock in milliseconds, before formatting it for display.
+export const PARKOUR_TIERS = [
+  { underMs: 30_000, coins: 50 },
+  { underMs: 40_000, coins: 20 },
+  { underMs: 60_000, coins: 10 },
+  { underMs: Infinity, coins: 5 },
+] as const
+export function parkourCoins(elapsedMs: number) {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return 0
+  return PARKOUR_TIERS.find(tier => elapsedMs < tier.underMs)!.coins
+}
 export const MIN_PASSWORD = 12
 export const MAX_PASSWORD = 128
 export const USERNAME_HINT = 'Use 3–18 letters, numbers, underscores or hyphens.'

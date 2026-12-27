@@ -11,7 +11,7 @@ import { FIRE } from '../src/arena/sim.ts'
 import { TICK, withMode } from '../src/arena/catalog.ts'
 import { FINISH } from '../src/arena/parkour.ts'
 import { highwaterRoute } from './highwater-route.ts'
-import { COINS_PER_KILL, NAME_RESERVED, PARKOUR_COINS, type AccountState } from '../src/shared/account.ts'
+import { COINS_PER_KILL, NAME_RESERVED, parkourCoins, type AccountState } from '../src/shared/account.ts'
 import { VERSION, type Message } from '../src/shared/socket.ts'
 import { Decoder } from '../src/shared/wire.ts'
 
@@ -176,12 +176,13 @@ async function parkour(p: Player, code: string) {
   await until(() => p.frame?.payout === 'saved' && p.credits.length > 0, 'finish receipt')
   assert.equal(p.frame!.run!.step, FINISH)
   assert.equal(p.frame!.run!.falls, 0)
-  assert.deepEqual(p.credits, [PARKOUR_COINS])
+  const coins = parkourCoins(p.frame!.run!.time!)
+  assert.deepEqual(p.credits, [coins])
   p.send({ t: 'leave' })
   p.ws!.close(1000)
   await p.account('logout')
-  assert.deepEqual(await p.account('login'), { ...before, coins: PARKOUR_COINS })
-  console.log(code + ' · ' + FINISH + ' landings · 0 falls · +' + PARKOUR_COINS + ' coins after re-login · combat totals unchanged')
+  assert.deepEqual(await p.account('login'), { ...before, coins })
+  console.log(code + ' · ' + FINISH + ' landings · 0 falls · +' + coins + ' coins after re-login · combat totals unchanged')
 }
 async function combat() {
   assert.equal(await a.account(), null)

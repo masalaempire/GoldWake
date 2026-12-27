@@ -15,7 +15,9 @@ All players need a browser with WebGL 2. No package installation is needed.
 4. One player leaves the room code blank and hosts. The others enter that
    code. Include K for Parkour or D for Bomb Defusal.
 5. Parkour starts immediately. Use Shift to sprint and Space to jump.
-   Land on decks 1 through 32 to earn 50 session coins. Press E to run again.
+   Land on decks 1 through 32 to earn session coins. Under 30 seconds
+   earns 50, under 40 earns 20, under 60 earns 10 and longer runs earn 5.
+   Press E to run again.
    In team modes, choose a team or use Esc and Switch team in warm-up.
    With a player on each side, the host presses G or selects Start game.
    Use B for the shop, Tab for scores, and Esc for the menu.

@@ -1,6 +1,6 @@
 import { checkBrowserLAN, privateIPv4 } from './lan-address.ts'
 import { cleanName } from '../../shared/protocol.ts'
-import { NAME_RESERVED, PARKOUR_COINS } from '../../shared/account.ts'
+import { NAME_RESERVED, PARKOUR_TIERS } from '../../shared/account.ts'
 import { CHECKPOINTS, FINISH, checkpoint } from '../parkour.ts'
 import { accountMenu, coinsLabel } from '../../client/account.ts'
 import { collection } from './collection.ts'
@@ -49,6 +49,15 @@ function start() {
   const requested = search.get('game')
   let matchMode: ArenaMode = invited ? arenaMode(invitedCode) : requested === 'parkour' || requested === 'defusal' ? requested : 'elimination'
   const view = new View($<HTMLCanvasElement>('world'), sound, matchMode)
+  $('prizeTiers').replaceChildren(...PARKOUR_TIERS.map(({ underMs, coins }, i) => {
+    const cell = document.createElement('span'), amount = document.createElement('b')
+    const from = i ? PARKOUR_TIERS[i - 1].underMs / 1000 : 0
+    const seconds = underMs / 1000
+    const label = !i ? 'Under ' + seconds + 's' : Number.isFinite(seconds) ? from + '–' + (seconds - .01).toFixed(2) + 's' : from + 's+'
+    amount.textContent = String(coins)
+    cell.append(label, amount)
+    return cell
+  }))
   const ctl = new Controls($<HTMLCanvasElement>('world'), net)
   const hud = new Hud(view, ctl, net), shop = new Armory(view.pictures, ctl.bindings)
   let code = invited ? invitedCode : search.get('mode') === 'local' ? 'LOCAL' : 'OPEN'
@@ -131,7 +140,6 @@ function start() {
     hide('browse', parkour)
     hide('prize', !parkour)
     if (parkour) {
-      text('prizeValue', coinsLabel(PARKOUR_COINS) + ' per finish')
       text('prizeNote', local || !cloud ? 'Session only' : account?.user ? 'Saved to account' : 'Sign in to save')
     }
     text('team0', teamName(matchMode, 0))

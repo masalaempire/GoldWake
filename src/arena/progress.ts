@@ -11,7 +11,7 @@ export type ArenaKill = {
   helper?: string
   headshot: boolean
 }
-export type ParkourFinish = { id: string; session: string }
+export type ParkourFinish = { id: string; session: string; elapsedMs: number }
 export type Identity = { name: string; session?: string; equipped?: Loadout } | { error: string }
 export type Progress = {
   ticket?: (value: string) => string | undefined

@@ -61,7 +61,10 @@
       <label class="sideChoice" id="teamRow">Team<select id="side" aria-label="Team">
         <option value="">Auto-balance</option><option value="0" id="team0">Tide</option><option value="1" id="team1">Ember</option>
       </select></label>
-      <div id="prize" hidden><span data-icon="coin"></span><strong id="prizeValue"></strong><span id="prizeNote"></span></div>
+      <div id="prize" hidden>
+        <span data-icon="coin"></span><strong>Finish rewards</strong><span id="prizeNote"></span>
+        <div id="prizeTiers" aria-label="Coins by finish time"></div>
+      </div>
       <button id="play" class="primary" type="submit"><span id="action">Enter arena</span><span data-icon="enter"></span></button>
       <div id="lanTools" hidden>
         <button type="button" id="checkLAN">Check this browser</button>

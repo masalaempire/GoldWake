@@ -582,9 +582,13 @@ h2{font-size:2.31em;line-height:1;letter-spacing:.028em}
 #gameMode button{font-size:.93em;letter-spacing:.015em}
 #gameMode [data-mode=defusal]{flex:1.16}
 #gameMode [data-mode=parkour]{flex:.78}
-#prize{display:flex;align-items:center;gap:.48em;color:var(--gold);min-height:2em}
+#prize{display:flex;flex-wrap:wrap;align-items:center;gap:.38em .48em;color:var(--gold)}
 #prize strong{font-size:1.17em;letter-spacing:.025em}
 #prizeNote{color:var(--soft);margin-left:auto;font-size:.94em}
+#prizeTiers{flex-basis:100%;display:grid;grid-template-columns:repeat(4,1fr);background:var(--slab);padding:.38em 0;border-radius:4px}
+#prizeTiers span{text-align:center;font:600 1em/1.12 Cond,sans-serif;color:var(--text)}
+#prizeTiers span+span{border-left:1px solid var(--rule)}
+#prizeTiers b{display:block;color:var(--gold);font-size:1.32em}
 #restartRun{padding:.54em .82em;background:#1b4050;color:var(--tide);border-radius:4px;margin:.4em 0}
 .parkour #teamBadge,.parkour .health,.parkour #pad .reload{display:none}
 .parkour #match>span:not(.timer){border:0}

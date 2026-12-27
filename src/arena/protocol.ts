@@ -78,7 +78,7 @@ export function unpack(a: Packed): Pose {
 }
 export type Snapshot = Board & {
   host?: number; mode?: ArenaMode; bomb?: BombState; rules?: Rules
-  run?: Run; payout?: 'saving' | 'saved' | 'unconfirmed'
+  run?: Run; courseCoins?: number; payout?: 'saving' | 'saved' | 'unconfirmed'
   t: 'frame'; at: number; self: Self; poses: Packed[]; hazards: Hazard[]; roster?: Score[]
 }
 export type Update = Snapshot | Effect
