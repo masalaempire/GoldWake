@@ -570,6 +570,7 @@ function start() {
       frames++
       if (now - measured >= 550) {
         fps = Math.round(frames * 1000 / (now - measured)); measured = now; frames = 0
+        if (!panel) view.adjustResolution(fps)
         if (panel === 'pause') settings()
       }
       const body = ctl.sample(now, dt)

@@ -98,7 +98,7 @@ export function sea(scene: T.Scene, size: number, y: number) {
 }
 
 export function harborScenery(scene: T.Scene, map: ArenaMap, hills: Hill[]) {
-  if (!physical || !startup.scenery) return
+  if (!physical || startup.scenery !== 1) return
   const r = random(60217)
   const woods = slopes(hills, 95, r)
   const tree = new Batch()
@@ -155,7 +155,7 @@ export function harborScenery(scene: T.Scene, map: ArenaMap, hills: Hill[]) {
 }
 
 export function foundryScenery(scene: T.Scene, map: ArenaMap, lights: Batch) {
-  if (!physical || !startup.scenery) return
+  if (!physical || startup.scenery !== 1) return
   const r = random(7741)
   // An endless works: sheds, tanks, stacks and container rows out to the haze.
   const ring = (count: number, near: number, far: number, size: (d: number) => [number, number, number], tints: number[], y = -.2) =>

@@ -217,7 +217,7 @@ const airResolve=`
 const layShader='uniform sampler2D air;varying vec2 vUv;void main(){gl_FragColor=texture2D(air,vUv);}'
 
 /** Per-feature control for the arena menu. */
-export type Effects={samples:number;fxaa:boolean;occlusion:number;bloom:number;fog:number}
+export type Effects={samples:number;fxaa:boolean;occlusion:number;bloom:number;fog:number;simple?:boolean}
 /** Shadow tint, highlight tint and exposure, contrast, saturation. */
 export type Grade={shade:T.Vector3;gleam:T.Vector3;mood:T.Vector3;bloom:number}
 export const neutral:Grade={shade:new T.Vector3(1,1,1),gleam:new T.Vector3(1,1,1),mood:new T.Vector3(1,1,1),bloom:.16}
@@ -237,6 +237,12 @@ export class Post{
   air?:Air
   grade:Grade=neutral
   private chain:T.WebGLRenderTarget[]=[]
+  private simple=false
+  private copy=pass(`uniform sampler2D scene;varying vec2 vUv;
+    void main(){
+      gl_FragColor=vec4(texture2D(scene,vUv).rgb,1.);
+      #include <colorspace_fragment>
+    }`,{scene:input()})
   private occlusion=pass(occlusionShader,{depth:input(),inverse:input(new T.Matrix4()),zoom:input(1),R:input(1),size:input(new T.Vector2())},{defines:{SAMPLES:12}})
   private resolve=pass(resolveShader,{occlusion:input(),depth:input(),inverse:input(new T.Matrix4()),size:input(new T.Vector2())})
   private shade=pass(shadeShader,{occlusion:input()},
@@ -270,7 +276,8 @@ export class Post{
     const taps=this.hdr?effects.occlusion:0,fog=this.hdr?effects.fog:0
     const shaded=taps>0,levels=this.hdr&&effects.bloom?6:0
     // Smoke needs scene depth even on WebGL 2 devices without HDR targets.
-    this.frame=new T.WebGLRenderTarget(w,h,{type:this.hdr?T.HalfFloatType:T.UnsignedByteType,
+    this.simple=!!effects.simple
+    this.frame=new T.WebGLRenderTarget(w,h,{type:this.hdr&&!this.simple?T.HalfFloatType:T.UnsignedByteType,
       samples:effects.samples,depthTexture:new T.DepthTexture(w,h)})
     this.vapor?.dispose()
     this.vapor=undefined
@@ -336,6 +343,7 @@ export class Post{
   }
   finish(){
     if(!this.frame)return
+    if(this.simple)return this.run(this.copy,null,{scene:this.frame.texture})
     let source=this.frame
     for(const [i,target] of this.chain.entries()){
       this.run(this.bright,target,{source:source.texture,texel:new T.Vector2(1/source.width,1/source.height),threshold:i?0:1.02})

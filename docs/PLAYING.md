@@ -83,7 +83,9 @@ Once aboard, move around for a few seconds and open **P → Settings**.
 - **Input confirmation** shows the median time from sending a control to receiving the server snapshot that confirms it, using the last 30 confirmed inputs. Movement, steering and gear selection respond locally while a reply is in flight.
 - **Update gap** measures the 95th percentile of the last 120 intervals between game updates. Occasional long gaps can make other ships stutter even with a low average ping.
 
-Try Balanced or Low graphics if FPS is low. For consistently high ping, compare fresh race links created from your group’s most typical network. Reopening the same invite keeps the same server.
+If FPS is low, try Balanced or Low. For the fastest setting, choose **Settings → Graphics → Potato**. It simplifies waves, foliage and distant scenery and adjusts the 3D resolution during play to target 60 FPS. If you see a reload notice, return to the harbor before reloading to finish changing antialiasing. The race and FPS Arena remember your choices separately.
+
+For consistently high ping, compare fresh race links created from your group’s most typical network. Reopening the same invite keeps the same server.
 
 ## FPS Mode
 
@@ -191,6 +193,8 @@ Open **Settings → Keybinds** from the lobby, or press **Esc** during a match a
 ### FPS graphics
 
 Open **Settings → Graphics** to choose a preset. New desktop players start on Balanced and touch players start on Low. Try High or Ultra if your device has enough graphics memory. Ultra uses up to 8K color textures with normal and surface maps at half the dimensions.
+
+**Potato** uses 1K map textures, minimal scenery and flat smoke lighting. It turns off antialiasing and adjusts the 3D resolution during play to target 60 FPS, up to the pixel count of 640 × 360. Your crosshair, HUD and menus stay sharp. Actual frame rates depend on your device.
 
 Changes that need a reload are saved until you return to the lobby and choose **Reload now**. Reloading a Local Wi-Fi host tab ends the match for everyone. You can change live settings during play without leaving the room.
 

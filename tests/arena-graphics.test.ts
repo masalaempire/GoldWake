@@ -27,6 +27,16 @@ test('desktop and touch defaults are bounded, while explicit preferences and old
   assert.equal(menu.textures, 8192)
 })
 
+test('Potato reduces the cost of Low without changing the default presets', () => {
+  const { potato, low } = presets
+  assert.ok(potato.scale < low.scale && potato.textures < low.textures)
+  assert.ok(potato.scenery < low.scenery && potato.smoke < low.smoke)
+  assert.deepEqual(antialiasing(potato.smoothing), { samples: 0, fxaa: false })
+  for (const key of ['materials', 'shadows', 'characters', 'reflections', 'fog', 'clouds', 'occlusion', 'lamps', 'bloom', 'grade'] as const)
+    assert.equal(potato[key], 0, key)
+  assert.equal(presetOf({ ...potato, scale: .5 }), undefined)
+})
+
 const camera = new T.PerspectiveCamera()
 function hazard(id: number): Hazard {
   return { kind: 'cloud', id, x: 0, y: 0, z: -id, until: 10000 }
@@ -58,7 +68,7 @@ test('warm-up smoke is composited in batches without dropping distant clouds', (
 })
 
 test('flasks provide cover immediately and leave only faint wisps on expiry at every detail level', () => {
-  for (const steps of [12, 24, 48]) {
+  for (const [steps] of choices.smoke) {
     const smoke = new Smoke(new T.Data3DTexture())
     smoke.update(0, 0, [hazard(1)])
     const first = layers(smoke, 0, steps)[0][0]

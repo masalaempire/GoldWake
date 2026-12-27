@@ -70,6 +70,10 @@ const smokeShader = `
         if (fade < 1.) alpha *= smoothstep(.3, .78, drift);
         if (alpha <= 0.) continue;
       }
+      #if STEPS == 0
+      // Skip the lighting march only. Use the same depth, noisy rim and fade.
+      vec3 lit = ambient + sunlight * .1;
+      #else
       // Never use a hidden player's depth to shade the cloud. Otherwise their
       // silhouette can show up in its lighting even with zero transmission.
       float off = max(0., dot(c, c) - mid * mid);
@@ -99,6 +103,7 @@ const smokeShader = `
         local *= cut;
       }
       if (local < .999) lit /= 1. - local; else lit = sunlight * .1 + ambient;
+      #endif
       sum += lit * alpha * through;
       through *= 1. - alpha;
     }

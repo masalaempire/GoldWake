@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { PotatoResolution, potatoScale } from '../../client/render-scale.ts'
 import { Batch, cached, unlit } from './batch.ts'
 import { WEAPONS, canScope, clip, isGun, lerp, type ArenaMode, type Item, type MapId } from '../catalog.ts'
 import { arenaMap, blocked, distance, ground, type ArenaMap, type Vec } from '../map.ts'
@@ -115,6 +116,7 @@ export class View {
   spectator?: Pose
   scoped = false
   graphics: Graphics = { ...startup }
+  private resolution = new PotatoResolution()
   fov = Number(localStorage.getItem('gw:fps:fov')) || 71
   constructor(canvas: HTMLCanvasElement, sound: ArenaSound, mode: ArenaMode = 'elimination') {
     this.sound = sound
@@ -198,12 +200,16 @@ export class View {
     this.armScene.environment = this.scene.environment
     this.armScene.environmentIntensity = 1.1
   }
+  adjustResolution(fps: number) {
+    if (this.graphics.scale === potatoScale && this.resolution.sample(fps)) this.resize()
+  }
   resize() {
     this.safeArea = undefined
     const w = innerWidth, h = innerHeight, r = this.renderer
     const { scale, shadows, reflections, smoothing, occlusion, bloom, fog } = this.graphics
     const baseline = Math.min(devicePixelRatio || 1, 1.6, Math.sqrt(2_300_000 / (w * h)))
-    r.setPixelRatio(Math.min(Math.max(.4, baseline * scale), r.capabilities.maxTextureSize / Math.max(w, h)))
+    const ratio = scale === potatoScale ? this.resolution.pixelRatio(w, h, devicePixelRatio || 1) : Math.max(.4, baseline * scale)
+    r.setPixelRatio(Math.min(ratio, r.capabilities.maxTextureSize / Math.max(w, h)))
     r.setSize(w, h, false)
     this.armCamera.aspect = this.camera.aspect = w / h
     this.armCamera.updateProjectionMatrix()
@@ -213,7 +219,8 @@ export class View {
     r.shadowMap.needsUpdate = true
     this.dress()
     const aa = antialiasing(smoothing)
-    this.post.resize({ ...aa, occlusion, bloom, fog: shadows ? fog : 0 })
+    this.post.resize({ ...aa, occlusion, bloom, fog: shadows ? fog : 0,
+      simple: scale === potatoScale && !this.graphics.grade && !bloom && !occlusion && !fog && !smoothing })
     const size = r.getDrawingBufferSize(new T.Vector2())
     this.reflection.resize(size.x, size.y, physical ? reflections : 0, aa.samples)
   }
@@ -328,7 +335,7 @@ export class View {
       start.z += Math.sin(yaw) * .172
     }
     this.tracer(start, end, style?.core)
-    if (style) this.flourish(style, start, end, hit)
+    if (style && this.graphics.scenery >= 0) this.flourish(style, start, end, hit)
   }
   // Light only your own shots and explosions. Lighting an opponent's shots
   // would give away someone behind cover to players on higher settings.
@@ -353,7 +360,8 @@ export class View {
       this.effect(spark(0xffbd68), e.pos, 1.8, 240)
       this.blast.color.set(0xffa54a)
       this.light(v3(e.pos).add(new T.Vector3(0, .5, 0)), 60, 320)
-      for (let j = 0; j < 20; j++) this.effect(spark(j % 2 ? 0x66402d : 0xff9634), e.pos, .23, 450,
+      const debris = this.graphics.scenery < 0 ? 4 : 20
+      for (let j = 0; j < debris; j++) this.effect(spark(j % 2 ? 0x66402d : 0xff9634), e.pos, .23, 450,
         { x: Math.sin(j * 1.8) * 6, y: Math.random() * 8, z: Math.cos(j * 1.8) * 6 })
     }
     if (e.t !== 'shot') return
@@ -381,8 +389,9 @@ export class View {
     for (const pt of e.impacts) {
       if (pt.kind === 'air') continue
       const pos = v3(pt).lerp(v3(e.origin), .024 / Math.max(.05, distance(pt, e.origin)))
-      if (pt.kind !== 'body') this.effect(spark(0x4b3629), pos, .036, 4800)
-      for (let j = 0; j < 3; j++) this.effect(spark(pt.kind === 'body' ? 0xff8d47 : 0xffe195), pos, .046, 170,
+      const minimal = this.graphics.scenery < 0
+      if (!minimal && pt.kind !== 'body') this.effect(spark(0x4b3629), pos, .036, 4800)
+      for (let j = 0; j < (minimal ? 1 : 3); j++) this.effect(spark(pt.kind === 'body' ? 0xff8d47 : 0xffe195), pos, .046, 170,
         { x: Math.random() * 3 - 1.5, y: Math.random() * 3, z: Math.random() * 3 - 1.5 })
     }
   }

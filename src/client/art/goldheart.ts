@@ -7,8 +7,8 @@ import { jungle, obstacles, groundHeight, riverDistance, trailDistance, waterDis
 // Match the walkable height field, with small triangles along banks and trails.
 // All tiles use the same world-space lattice, including the shared edge.
 const tileSize = 40
-function terrain(b: Batch, x: number, z: number, r: () => number) {
-  const n = 25, step = tileSize/n
+function terrain(b: Batch, x: number, z: number, r: () => number, n = 25) {
+  const step = tileSize/n
   const grid: V[][] = []
   for (let j=0;j<=n;j++) {
     const row: V[] = []
@@ -45,8 +45,15 @@ function terrain(b: Batch, x: number, z: number, r: () => number) {
 
 const emerald = [0x185c49,0x00835b,0x317a3e,0x267449]
 const sunlit = [0x52b441,0x37a151,0x88be32,0x26935a]
-function tree(b:Batch,p:Prop) {
+function tree(b:Batch,p:Prop,simple:boolean) {
   const {x,z,height:h}=p, y=groundHeight(x,z), r=random(p.seed)
+  // Keep every obstacle at its original position, including the narrow palms.
+  if(simple&&p.kind!=='stone'){
+    const palmTree=p.kind==='palm',width=palmTree?h*.38:4.4
+    b.tube([x,y-.5,z],[x,y+h,z],p.radius,0x754128,5,p.radius*.65)
+    b.rock([x,y+h,z],[width,palmTree?1.3:3.7,width],sunlit[Math.floor(r()*4)])
+    return
+  }
   if(p.kind==='palm'){
     palm(b,[x,y-.24,z],h,r,false)
     return
@@ -224,27 +231,40 @@ function undergrowth(x:number,z:number,r:()=>number) {
   return lod
 }
 
-export function goldheartArt() {
-  return cached('goldheart',()=>{
+export function goldheartArt(simple=false) {
+  return cached(simple?'goldheart-simple':'goldheart',()=>{
     const g=new T.Group(), peak=new Batch()
     summit(peak)
     g.add(peak.mesh(),falls())
+    // From offshore draw the whole island in one batch. Switch the terrain
+    // together so adjacent tiles never have differently sampled edges.
+    const distant=simple?new Batch():undefined
+    const land=simple?new T.Group():g
     const edge=Math.ceil((COAST_EXTENT+4)/tileSize)*tileSize
     for(let x=-edge;x<edge;x+=tileSize)for(let z=-edge;z<edge;z+=tileSize){
       if(Math.hypot(x+20,z+20)>COAST_EXTENT+34)continue
-      const r=random(3519+x*91+z*537)
+      const seed=3519+x*91+z*537,r=random(seed)
+      if(distant)terrain(distant,x,z,random(seed),6)
       const b=new Batch(), grove=new Batch()
       terrain(b,x,z,r)
-      if(b.positions.length)g.add(b.mesh(undefined,false))
+      if(b.positions.length)land.add(b.mesh(undefined,false))
       for(const o of jungle){
         if(o.x<x||o.z<z||o.x>=x+tileSize||o.z>=z+tileSize)continue
-        if(o.kind==='tree'||o.kind==='palm'||o.kind==='stone')tree(grove,o)
+        if(o.kind==='tree'||o.kind==='palm'||o.kind==='stone')tree(grove,o,simple)
         else relic(grove,o)
       }
-      if(grove.positions.length)g.add(grove.mesh())
+      if(grove.positions.length){
+        land.add(grove.mesh())
+        if(distant){
+          distant.positions.push(...grove.positions)
+          distant.colors.push(...grove.colors)
+        }
+      }
+      if(simple)continue
       const low=undergrowth(x,z,r)
       if(low)g.add(low)
     }
+    if(distant)g.add(new T.LOD().addLevel(land,0).addLevel(distant.mesh(undefined,false),COAST_EXTENT+90,.08))
     return g
   })
 }

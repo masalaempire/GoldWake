@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Batch, canvasTexture, unlit, type V } from '../batch.ts'
 import { random } from '../../../shared/world.ts'
 import { FOUNDRY, type Block } from '../../map.ts'
-import { cloudy, daylight, faces, floor, illuminate, marching, Panels, sky, tau, type Face } from './surfaces.ts'
+import { cloudy, daylight, faces, floor, illuminate, marching, minimal, Panels, sky, tau, type Face } from './surfaces.ts'
 import { freight, millWall, rooftop, utilities } from './dressing.ts'
 import { foundryScenery } from './scatter.ts'
 import { clock, Kind, renderer, type Mirror } from '../pbr.ts'
@@ -14,6 +14,7 @@ const amber = 0xf26828, cyan = 0x20b9ce, cool = 0x167b9e, smoke = 0x374254
 
 // All in-bounds utility runs are carried by the face of a real solid.
 function conduit(b: Batch, f: Face, start: number, end: number, y: number, color: number, r = .12) {
+  if (minimal) return
   const p = (u: number) => f.point(u, y, r)
   b.tube(p(start), p(end), r, color)
   const count = Math.ceil((end - start) / 2.9)
@@ -23,6 +24,7 @@ function conduit(b: Batch, f: Face, start: number, end: number, y: number, color
   }
 }
 function lamp(b: Batch, lit: Batch, f: Face, u: number, y: number, w: number, color: number) {
+  if (minimal) return
   f.bar(u, y, .105, w + .16, .22, .24, ink)
   f.bar(u, y + .121, .15, w + .35, .06, .37, iron)
   lit.box(f.point(u, y, .23), f.nx ? [.053, .126, w] : [w, .126, .053], color)
@@ -31,6 +33,7 @@ const fires: V[] = []
 function firebox(b: Batch, lit: Batch, f: Face, u: number, w: number, y: number, h: number) {
   fires.push(f.point(u, y * .8, 1.1))
   f.panel('kiln', u, y, w, h)
+  if (minimal) return
   for (const s of [-1, 1]) {
     f.bar(u + s * w * .4, y, .066, .14, h * .74, .16, ink)
     f.bar(u, y + s * h * .34, .089, w * .85, .165, .19, ink)
@@ -47,6 +50,7 @@ function firebox(b: Batch, lit: Batch, f: Face, u: number, w: number, y: number,
 function blower(b: Batch, f: Face, u: number, y: number, diameter: number) {
   f.bar(u, y, .039, diameter + .12, diameter + .12, .09, ink)
   f.panel('fan', u, y, diameter, diameter, .092)
+  if (minimal) return
   b.hoop(f.point(u, y, .113), diameter * .444, .05, iron, [0, f.nx ? Math.PI / 2 : 0, 0], 14)
   b.tube(f.point(u, y, .095), f.point(u, y, .155), diameter * .085, safety, 8)
 }
@@ -98,7 +102,7 @@ function cargo(b: Batch, lit: Batch, panels: Panels, a: Block) {
         for (const s of [-1, 1]) lamp(b, lit, f, s * width * .37, height * .83, .42, 0xff533a)
       }
     }
-    if (!platform) for (const s of [-1, 1])
+    if (!minimal && !platform) for (const s of [-1, 1])
       bar(s * (width / 2 - .049), height / 2, .011, .114, height - .028, .036, tint)
   }
   if (platform) {
@@ -181,7 +185,7 @@ function building(b: Batch, lit: Batch, panels: Panels, a: Block, index: number)
       perimeter(b, lit, f, a)
       continue
     }
-    for (const s of [-1, 1]) {
+    if (!minimal) for (const s of [-1, 1]) {
       const pos = s * (width / 2 - .09)
       bar(pos, h / 2, .029, .184, h - .155, .076, iron)
       bar(pos, .851, .055, .21, 1.64, .106, ink)
@@ -222,7 +226,7 @@ function building(b: Batch, lit: Batch, panels: Panels, a: Block, index: number)
         }
         if (i) bar(u - span / 2, h / 2, .039, .16, h - .28, .089, ink)
         if (span >= 3.4 && (i || !long || bay % 2)) lamp(b, lit, f, u, h - .48, span * .4, west ? 0xffe0a3 : 0xaefaff)
-        if (bay % 2 && span > 4) {
+        if (!minimal && bay % 2 && span > 4) {
           const edge = u - span / 2 + .27
           b.tube(point(edge, .05, .084), point(edge, h - .36, .084), .085, zinc)
           for (const yy of [.36, h * .4, h * .88]) bar(edge, yy, .089, .212, .12, .215, ink)
@@ -420,8 +424,11 @@ export function works(scene: T.Scene, defusal: boolean, mirror: Mirror) {
     if (a.kind === 'block' || a.kind === 'rim') building(b, lights, panels, a, i)
     else cargo(b, lights, panels, a)
   })
-  port(scene, lights)
-  foundryScenery(scene, FOUNDRY, lights)
-  illuminate(scene, fires, 0xff7a2c, 26, 13)
-  scene.add(b.mesh(), panels.mesh(.2), lights.mesh(unlit, false))
+  if (!minimal) {
+    port(scene, lights)
+    foundryScenery(scene, FOUNDRY, lights)
+    illuminate(scene, fires, 0xff7a2c, 26, 13)
+    scene.add(lights.mesh(unlit, false))
+  }
+  scene.add(b.mesh(), panels.mesh(.2))
 }

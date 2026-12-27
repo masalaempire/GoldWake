@@ -121,6 +121,16 @@ const waterFragment=`
     gl_FragColor=vec4(surf,1.);
   }
 `
+// Coarse waves still move in world space. Skip per-pixel noise, foam and glints.
+const simpleWater=`
+  varying vec3 wp;
+  varying float rise;
+  void main(){
+    float d=distance(wp,cameraPosition);
+    vec3 surf=mix(vec3(.01,.32,.50),vec3(.03,.68,.70),clamp(.5+rise*1.6,0.,1.));
+    gl_FragColor=vec4(mix(surf,vec3(.57,.85,.89),1.-exp(-d*d*.000009)),1.);
+  }
+`
 const skyVertex=`
   varying vec3 d;
   void main(){
@@ -143,9 +153,8 @@ const skyFragment=`
     gl_FragColor=vec4(color,1.);
   }
 `
-function oceanGrid(){
+function oceanGrid(n:number){
   const g=new T.BufferGeometry(),vertices=[],indices=[]
-  const n=182
   const spread=(v:number)=>{
     const u=v/n
     return Math.sign(u)*(Math.abs(u)*76+Math.pow(Math.abs(u),4)*220+Math.pow(Math.abs(u),12)*710)
@@ -181,7 +190,8 @@ type Trail=Point&{yaw:number;speed:number}
 export class Sea {
   root=new T.Group()
   sun=new T.Vector3(-.51,.69,-.51).normalize()
-  ocean:T.Mesh
+  ocean:T.Mesh<T.BufferGeometry,T.ShaderMaterial>
+  private simple?:boolean
   clouds=new T.Group()
   gulls:T.Group[]=[]
   light=new T.DirectionalLight(0xffecd0,2.28)
@@ -191,13 +201,13 @@ export class Sea {
     trails:{value:Array.from({length:4},()=>new T.Vector4(2000,2000,0,1))},
     course:{value:new T.Vector4()},menu:{value:0}
   }
-  constructor(scene:T.Scene){
+  constructor(scene:T.Scene,simple=false){
     scene.add(this.root)
     scene.fog=new T.FogExp2(0xa7dfe8,.00294)
     const sky=new T.Mesh(new T.SphereGeometry(750,22,14),new T.ShaderMaterial({
       side:T.BackSide,uniforms:{sun:this.uniforms.sun},vertexShader:skyVertex,fragmentShader:skyFragment,depthWrite:false}))
     sky.frustumCulled=false;sky.renderOrder=-1000
-    this.ocean=new T.Mesh(oceanGrid(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:waterVertex,fragmentShader:waterFragment,side:T.DoubleSide}))
+    this.ocean=new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({uniforms:this.uniforms,vertexShader:waterVertex,side:T.DoubleSide}))
     this.ocean.frustumCulled=false
     this.root.add(this.ocean,sky,this.clouds,new T.HemisphereLight(0xfff7eb,0x92cdd1,1.62),this.light,this.light.target)
     const fill=new T.DirectionalLight(0xffcf87,.62)
@@ -207,6 +217,9 @@ export class Sea {
     Object.assign(this.light.shadow.camera,{top:34,bottom:-34,left:-34,right:34,near:.5,far:160})
     this.light.shadow.normalBias=.045;this.light.shadow.bias=-.00028
     this.light.shadow.camera.updateProjectionMatrix()
+    this.setSimple(simple)
+  }
+  private makeSkyDetails(){
     const r=random(512)
     for(let j=0;j<23;j++){
       const b=new Batch(),a=TAU*j/23,length=195+r()*167
@@ -227,6 +240,18 @@ export class Sea {
       obj.add(a,b);this.gulls.push(obj);this.root.add(obj)
     }
   }
+  setSimple(simple:boolean){
+    if(this.simple===simple)return
+    this.simple=simple
+    if(!simple&&!this.gulls.length)this.makeSkyDetails()
+    this.clouds.visible=!simple
+    for(const gull of this.gulls)gull.visible=!simple
+    const {material,geometry}=this.ocean
+    geometry.dispose()
+    this.ocean.geometry=oceanGrid(simple?32:182)
+    material.fragmentShader=simple?simpleWater:waterFragment
+    material.needsUpdate=true
+  }
   update(cam:T.Camera,t:number,shores:Island[],boats:Trail[],menu:boolean,focus:Point){
     const pos=cam.position
     this.uniforms.time.value=t
@@ -236,6 +261,7 @@ export class Sea {
     const lightTarget=this.light.target.position
     lightTarget.set(focus.x,1,focus.z)
     this.light.position.copy(lightTarget).addScaledVector(this.sun,76)
+    if(this.simple)return
     const ds=(a:Point)=>(a.x-pos.x)**2+(a.z-pos.z)**2
     const sorted=shores.filter(i=>menu||i.home).sort((a,b)=>ds(a)-ds(b))
     this.uniforms.shores.value.forEach((o,k)=>{

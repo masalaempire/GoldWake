@@ -1,5 +1,6 @@
 import {FIRE,hasRound,ROUNDS,SCATTER,shotDamage,shotSpeed,reloadTime} from '../shared/gunnery.ts'
 import {Stage} from './stage.ts'
+import {potatoScale} from './render-scale.ts'
 import {Voyage} from './voyage.ts'
 import {Fleet} from './net.ts'
 import {HUD,gold,safe,shipColor} from './hud.ts'
@@ -36,13 +37,13 @@ function start(){
     '<label>Sound effects<button class="small" id="soundToggle">'+(sound.enabled?'On':'Off')+'</button></label>'+
     '<label>Look sensitivity<input id="aim" type="range" min=".3" max="2.6" step=".1" value="'+ctl.sensitivity+'"></label>'+
     '<label>Camera bob<button class="small" id="sway">'+(view.sway?'On':'Off')+'</button></label>'+
-    '<label>Graphics<select id="quality"><option value="1">High</option><option value=".8">Balanced</option><option value=".6">Low</option></select></label>'+
+    '<label>Graphics<select id="quality"><option value="1">High</option><option value="0.8">Balanced</option><option value="0.6">Low</option><option value="'+potatoScale+'">Potato</option></select></label>'+
     '<label>Performance<output id="connectionStats"></output></label>'+
     (net.timing&&view.player&&net.mode==='live'?
       '<label>Input confirmation<output id="confirmation"></output></label>'+
       '<label>Update gap (95th percentile)<output id="updateGap"></output></label>':'')+
     '<label>Display<button class="small" id="fullToggle">Fullscreen</button></label>'+
-    '</div>'
+    '</div><p class="footnote" id="qualityReload" hidden>Reload from the harbor to apply the antialiasing change.</p>'
   let chosen=clamp(Number(localStorage.getItem('gw:flag'))||0,0,CRESTS.length-1),sheet:Sheet|null=null
   let firstPlay=localStorage.getItem('gw:how-to-play')!=='seen'
   let busy=false,lastTab=0,notification=0,joining=0
@@ -59,8 +60,6 @@ function start(){
   const playerName=()=>account?.user?.username??cleanName(handle.value)
   el('roll').onclick=()=>{if(!handle.readOnly)handle.value=name()}
   view.sway=Number(localStorage.getItem('gw:sway')??1)
-  const quality=Number(localStorage.getItem('gw:quality'))||1
-  stage.quality=quality;stage.resize()
   const changeFlag=(step:number)=>{
     chosen=(chosen+step+CRESTS.length)%CRESTS.length
     localStorage.setItem('gw:flag',String(chosen))
@@ -341,9 +340,11 @@ function start(){
           ctl.sensitivity=Number((e.target as HTMLInputElement).value);localStorage.setItem('gw:aim',String(ctl.sensitivity))
         }
         el<HTMLSelectElement>('quality').value=String(stage.quality)
+        el('qualityReload').hidden=stage.startedOnPotato===stage.potato
         el<HTMLSelectElement>('quality').onchange=e=>{
           stage.quality=Number((e.target as HTMLSelectElement).value);stage.resize()
           localStorage.setItem('gw:quality',String(stage.quality))
+          el('qualityReload').hidden=stage.startedOnPotato===stage.potato
         }
         break
       case 'shop':
@@ -475,6 +476,7 @@ function start(){
     frames++
     if(t-sampleStart>=.6){
       fps=Math.round(frames/(t-sampleStart));sampleStart=t;frames=0
+      if(view.player&&!sheet)stage.adjustResolution(fps)
       if(!view.player&&net.connected&&net.current)harborStatus(net.current.ships.length)
       if(sheet==='settings')updateStats()
     }

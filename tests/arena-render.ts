@@ -2,7 +2,7 @@
 import * as T from 'three'
 import { firstPerson, model, remoteModel } from '../src/arena/client/arms.ts'
 import { graphicsMenu } from '../src/arena/client/graphics-menu.ts'
-import { presets, startup } from '../src/arena/client/graphics.ts'
+import { choices, load, presetOf, presets, startup } from '../src/arena/client/graphics.ts'
 import { REFLECTED } from '../src/arena/client/mirror.ts'
 import { prepare, sheet } from '../src/arena/client/pbr.ts'
 import { Post } from '../src/arena/client/post.ts'
@@ -45,7 +45,7 @@ function run() {
   check(transmission(0, 12)[100 * w + 235] === 0, 'the growing cloud must already block sight')
   const low = transmission(1000, 12)
   check(low[126 * w + 135] === 0 && low[0] === 255, 'incorrect edge or clear-air transmission')
-  for (const steps of [24, 48]) {
+  for (const [steps] of choices.smoke) {
     const high = transmission(1000, steps)
     check(low.every((value, i) => value === high[i]), 'smoke cover changed with detail')
   }
@@ -69,6 +69,17 @@ function run() {
   const settings = { ...startup }, before = sheet()
   const refresh = graphicsMenu(settings, () => {}, () => inGame)
   const quality = document.getElementById('quality') as HTMLSelectElement
+  quality.value = 'potato'
+  quality.dispatchEvent(new Event('change'))
+  check(presetOf(settings) === 'potato' && presetOf(load(localStorage, false)) === 'potato', 'Potato was not applied and saved')
+  for (const [key, value] of Object.entries(presets.potato)) {
+    const control = document.getElementById('graphics-' + key) as HTMLSelectElement
+    check(control.value === String(value), 'Potato option missing for ' + key)
+  }
+  const scale = document.getElementById('graphics-scale') as HTMLSelectElement
+  scale.value = '0.5'
+  scale.dispatchEvent(new Event('change'))
+  check(quality.value === 'custom', 'changing a Potato option should select Custom')
   quality.value = 'ultra'
   quality.dispatchEvent(new Event('change'))
   const restart = document.getElementById('graphicsRestart') as HTMLButtonElement
@@ -77,6 +88,11 @@ function run() {
   inGame = false
   refresh()
   check(!restart.hidden && !restart.disabled, 'reload unavailable in lobby')
+  post.resize({ samples: 0, fxaa: false, occlusion: 0, bloom: 0, fog: 0, simple: true })
+  post.world(scene, camera)
+  check(r.getRenderTarget()?.texture.type === T.UnsignedByteType, 'simple pass allocated HDR')
+  check(transmission(500, presets.potato.smoke).every(value => value === 0), 'Potato lost smoke cover')
+  post.finish()
   for (const fxaa of [false, true]) {
     post.resize({ samples: 4, fxaa, occlusion: 0, bloom: 0, fog: 0 })
     post.world(scene, camera)

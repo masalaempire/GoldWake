@@ -7,7 +7,7 @@ import { CLOTH } from '../surface.ts'
 import { palm, sprig } from '../../../client/art/flora.ts'
 import { random } from '../../../shared/world.ts'
 import { BREAKWATER, type Block } from '../../map.ts'
-import { cloudy, daylight, faces, floor, illuminate, Panels, sky, tau, type Face } from './surfaces.ts'
+import { cloudy, daylight, faces, floor, illuminate, minimal, Panels, sky, tau, type Face } from './surfaces.ts'
 import { harborTiles, paving } from './harbor-paint.ts'
 import type { Weather } from '../sky.ts'
 
@@ -84,7 +84,7 @@ function cargo(b: Batch, panels: Panels, a: Block, r: () => number) {
         b.box([x + s * (w / 2 - .035), h - height / 2, z + t * (d / 2 - .035)], [.105, height, .105], 0x623b2e)
     }
   }
-  if (!garden) return
+  if (!garden || minimal) return
   b.box([x, h + .001, z], [w - .4, .015, d - .4], 0x5b4635)
   // Low flowers keep the head of a crouched player visible over the planter.
   const count = Math.ceil((w - .4) / .29)
@@ -144,6 +144,7 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
         const tile = center ? side ? 'ember' : 'tide' : gate ? side ? 'spice' : 'sea'
           : ['peach', 'villa', 'yellow', 'green', 'villa'][i % 5]
         panel(tile, u, h / 2, span)
+        if (minimal) continue
         harborWall(b, f, tile, u, span, false)
         if (i % 3 === 1) downpipe(b, f, u - span / 2 + .16, h)
         else if (i % 3 === 2 && h > 4) ivy(b, f, u + span * .33, 2.1, r)
@@ -162,6 +163,7 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
         const tile = shop ? stall : width < 2.9 ? 'villa' :
           front ? 'harbor' : nx ? 'peach' : side ? 'spice' : 'sea'
         panel(tile, u, height / 2, span)
+        if (minimal) continue
         harborWall(b, f, tile, u, span, !!front)
         if (!shop && nx) downpipe(b, f, width / 2 - .24, h)
         if (!shop && nz && !front) ivy(b, f, span * .3, 1.9, r)
@@ -188,7 +190,7 @@ function architecture(b: Batch, lights: Batch, panels: Panels, a: Block, r: () =
         }
       }
     }
-    if (rim || low) continue
+    if (rim || low || minimal) continue
     for (const s of [-1, 1]) {
       bar(s * (width / 2 - .065), height / 2, .016, .14, height - .24, .069, sand)
       for (const y of [.46, 1.06, 1.66])
@@ -352,8 +354,11 @@ export function harbor(scene: T.Scene, defusal: boolean, mirror: Mirror) {
     if (a.kind === 'crate') cargo(b, panels, a, r)
     else architecture(b, lights, panels, a, r)
   }
-  bunting(b, [-19.6, 8.8, 0], [19.6, 8.8, 0], 2.25, 34)
-  illuminate(scene, lanterns, 0xffb454, 1.5, 5)
-  seafront(scene, panels, lights)
-  scene.add(b.mesh(), lights.mesh(unlit, false), panels.mesh())
+  if (!minimal) {
+    bunting(b, [-19.6, 8.8, 0], [19.6, 8.8, 0], 2.25, 34)
+    illuminate(scene, lanterns, 0xffb454, 1.5, 5)
+    seafront(scene, panels, lights)
+    scene.add(lights.mesh(unlit, false))
+  }
+  scene.add(b.mesh(), panels.mesh())
 }

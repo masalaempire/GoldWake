@@ -6,9 +6,16 @@ import { startup } from '../graphics.ts'
 import { enrich } from '../surface.ts'
 import type { ArenaMap, Block } from '../../map.ts'
 
-// Raise light mortar and planks a few millimetres so grazing sun picks them out.
-const relief = (map: T.Texture, depth: number, gloss: number) =>
-  enrich(new T.MeshLambertMaterial({ map, bumpMap: map, bumpScale: depth }), [0, 0, gloss])
+export const minimal = startup.scenery < 0
+
+// Keep the painted signs and floor markings even with the cheapest surfaces.
+function relief(map: T.Texture, depth: number, gloss: number) {
+  if (minimal) {
+    map.anisotropy = 1
+    return new T.MeshLambertMaterial({ map })
+  }
+  return enrich(new T.MeshLambertMaterial({ map, bumpMap: map, bumpScale: depth }), [0, 0, gloss])
+}
 
 // While this is set, painters skip glints, grime and lettering. What remains
 // are the solid shapes, which the bake reads as a height map.
@@ -229,7 +236,7 @@ export function sky(scene: T.Scene, weather: Weather) {
     scene.add(live.mesh)
     return
   }
-  const dome = new T.SphereGeometry(172, 48, 40)
+  const dome = new T.SphereGeometry(172, minimal ? 16 : 48, minimal ? 12 : 40)
   const pos = dome.getAttribute('position'), rgb: number[] = []
   const c = new T.Color(), mid = new T.Color(middle), high = new T.Color(zenith)
   for (let j = 0; j < pos.count; j++) {

@@ -174,12 +174,12 @@ export class Voyage{
       if(sq>620**2)continue
       const flag=this.ships.get(i.home)?.flag??0
       const prev=this.ground.get(i.id)
-      const near=!!i.home&&sq<((prev?.key.endsWith('near')?122:94)**2)
-      const key=flag+(near?'near':'far')
+      const near=!this.stage.potato&&!!i.home&&sq<((prev?.key.endsWith('near')?122:94)**2)
+      const key=this.stage.potato&&!i.home?'simple':flag+(near?'near':'far')
       keep.add(i.id)
       if(prev?.key===key)continue
       prev?.obj.removeFromParent()
-      const g=i.home?islandArt(i,flag,near):goldheartArt()
+      const g=i.home?islandArt(i,flag,near):goldheartArt(this.stage.potato)
       g.position.set(i.x,0,i.z)
       this.root.add(g);this.ground.set(i.id,{key,obj:g})
     }
@@ -356,7 +356,7 @@ export class Voyage{
       const {obj,pose:v,track}=vessel
       track.display(at,v,this.pilot)
       obj.root.position.x=v.x;obj.root.position.z=v.z;obj.root.rotation.y=-v.yaw
-      obj.update(t+s.id,v,dist2(v,raw)<96**2,p.deck===s.id,dt,this.sway)
+      obj.update(t+s.id,v,dist2(v,raw)<(this.stage.potato?36:96)**2,p.deck===s.id,dt,this.sway)
       if(!s.sunk&&s.hp<=HULL_HP*.5&&t>=vessel.smokeAt&&dist2(v,raw)<155**2){
         const critical=s.hp<=HULL_HP*.25
         vessel.smokeAt=t+(critical?.12:.22)
