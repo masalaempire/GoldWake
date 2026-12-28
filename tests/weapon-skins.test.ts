@@ -264,7 +264,8 @@ test('sealed crates refund 20 coins each and cannot be spent as skins or from an
   const skin = 'crate:breakwater'
   await assert.rejects(act({ kind:'sell', skin, quantity:1 }), { status:400 })
   await assert.rejects(act({ kind:'equip', weapon:'knife', skin }), { status:400 })
-  await assert.rejects(trade('sealed', { coins:0, items:{ [skin]:1 } }, { coins:20, items:{} }), { status:400 })
+  await assert.rejects(trade('forged', { coins:0, items:{ 'crate:fake':1 } }, { coins:20, items:{} }), { status:400 })
+  await assert.rejects(trade('oversold', { coins:0, items:{ [skin]:8 } }, { coins:20, items:{} }), { status:409 })
   assert.deepEqual(await state(), before)
   await act({ kind:'sellCrate', collection:'breakwater', quantity:7 })
   assert.equal((await state()).coins, 200)
@@ -437,4 +438,49 @@ test('two tabs compete for the same balance and a sale races a trade for the sam
   assert.equal((await state(bob)).coins,sold ? 25 : 0)
   assert.equal((await state(bob)).owned[knife],sold ? undefined : 1)
   sql.close()
+})
+
+test('a sealed stack can trade for coins once and only the recipient can open it', async t => {
+  const { sql, act, state, trade } = fixture(500)
+  t.after(() => sql.close())
+  await act({ kind: 'buyCrate', collection: 'breakwater', quantity: 10 })
+  const give = { coins: 0, items: { 'crate:breakwater': 10 } }
+  const pay = { coins: 150, items: {} }
+  await trade('sealed', give, pay)
+  await trade('sealed', give, pay)
+  const [from, to] = await Promise.all([state(), state(bob)])
+  assert.deepEqual([from.coins, to.coins], [450, 350])
+  assert.deepEqual([from.crates.breakwater, to.crates.breakwater], [0, 10])
+  assert.deepEqual(to.owned, {})
+  assert.deepEqual(to.last?.receive, give)
+  assert.equal(to.last?.drops, undefined)
+  await assert.rejects(act({ kind: 'open', collection: 'breakwater', quantity: 1 }), { status: 409 })
+  const opened = await act({ kind: 'open', collection: 'breakwater', quantity: 10 }, bob)
+  assert.equal(opened.drops?.length, 10)
+  assert.ok(opened.drops?.every(id => skinById(id)?.collection === 'breakwater'))
+  assert.equal((await state(bob)).crates.breakwater, 0)
+})
+
+test('all known crate IDs can swap while unknown keys and non-whole amounts are refused', async t => {
+  const { sql, state, grant, trade } = fixture()
+  t.after(() => sql.close())
+  for (const id of ['crate:', 'crate:BREAKWATER', 'crate:breakwater ', 'crate:constructor', 'crate:reef:1', 'reef'])
+    assert.throws(() => readOffer({ coins: 0, items: { [id]: 1 } }), { status: 400 })
+  for (const qty of [-1, 0, .5, MAX_TOTAL + 1, '2', null])
+    assert.throws(() => readOffer({ coins: 0, items: { 'crate:reef': qty } }), { status: 400 })
+  const left: Offer = { coins: 0, items: {} }, right: Offer = { coins: 0, items: {} }
+  for (const [i, key] of COLLECTIONS.entries()) {
+    const id = 'crate:' + key
+    grant(id, 3, i % 2 ? 'a' : 'b')
+    const offer = i % 2 ? left : right
+    offer.items[id] = 2
+  }
+  await trade('swap', left, right)
+  const [a, b] = await Promise.all([state(), state(bob)])
+  for (const [i, key] of COLLECTIONS.entries()) {
+    assert.equal(a.crates[key], i % 2 ? 1 : 2)
+    assert.equal(b.crates[key], i % 2 ? 2 : 1)
+  }
+  assert.deepEqual(a.owned, {})
+  assert.deepEqual(b.owned, {})
 })

@@ -26,6 +26,7 @@ export class Stage{
   lobby=new T.Group()
   demo=new Boat(0)
   rival=new Boat(1)
+  private menuFold=0
   lastFrame=0
   constructor(canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,antialias:!this.startedOnPotato,alpha:false,powerPreference:'high-performance'})
@@ -41,6 +42,13 @@ export class Stage{
     }
     this.resize()
     window.addEventListener('resize',()=>this.resize())
+    // In portrait the menu covers the lower part of the scene. Measure the
+    // printed sail only on layout changes, never in the render loop.
+    const sail=document.querySelector('#harbor .sail')
+    if(sail)new ResizeObserver(([entry])=>{
+      const {height,width}=entry.contentRect
+      this.menuFold=width>=window.innerWidth-1?height:0
+    }).observe(sail)
   }
   adjustResolution(fps:number){
     if(this.potato&&this.resolution.sample(fps))this.resize()
@@ -62,13 +70,16 @@ export class Stage{
   }
   menu(t:number){
     this.lobby.visible=true
-    const v=this.camera,portrait=v.aspect<.85
+    const v=this.camera,portrait=this.menuFold>0
     v.fov=portrait?51:Math.max(39,44-Math.max(0,v.aspect-1.9)*4)
     const angle=.86+Math.sin(t*.063)*.083
-    const r=portrait?51:35+Math.max(0,1.37-v.aspect)*15
+    const h=window.innerHeight,available=1-this.menuFold/h
+    const top=clamp(73/h,.08,.18)
+    const r=portrait?24/clamp(available-top-.035,.21,.46):
+      Math.max(38,51/v.aspect,h<540?43:0)
     v.position.set(-Math.sin(angle)*r,5.2+Math.sin(t*.28)*.39,-Math.cos(angle)*r)
     v.lookAt(0,8.78,0)
-    v.setViewOffset(1000,1000,portrait?0:-189,portrait?137:0,1000,1000)
+    v.setViewOffset(1000,1000,portrait?0:-201,portrait?480-500*(available+top):h<540?-30:-12,1000,1000)
     v.aspect=window.innerWidth/window.innerHeight
     v.updateProjectionMatrix()
     this.demo.update(t,{sail:1,speed:4,sunk:0,turn:.08,cannons:[0,0,0,0]},!this.potato)

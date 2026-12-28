@@ -121,6 +121,18 @@ async function run() {
   search.value = 'Aurora'
   search.dispatchEvent(new Event('input'))
   check(cards().length === 15 && [...cards()].every(b => b.dataset.skin?.startsWith('aurora-')), 'collection search failed')
+  button('#lockerDialog [data-locker=inventory]').click()
+  const listText = () => document.querySelector('#lkList')!.textContent
+  menu.sync(state.username, undefined)
+  check(listText().includes('Loading'), 'loading must be distinct from an empty inventory')
+  menu.sync(state.username, undefined, 'unavailable')
+  check(listText().includes('unavailable') && !button('[data-act=refresh]').disabled, 'a failed request must offer a retry')
+  action('refresh')
+  check(listText().includes('Loading'), 'refresh did not show loading')
+  menu.sync(state.username, { ...state, owned: {}, equipped: {} })
+  check(listText().includes('No finishes yet'), 'empty inventory after recovery')
+  menu.sync(state.username, state)
+  check(cards().length > 0, 'inventory did not recover')
   menu.close()
 }
 

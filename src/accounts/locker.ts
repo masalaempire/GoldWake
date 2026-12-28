@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { COLLECTIONS, CRATE_PRICE, RARITY, SKINS, TIERS, readLoadout, skinById,
   type Collection, type FinishWeapon, type Locker, type Offer, type Receipt, type SkinAction } from '../arena/skins.ts'
+import { crateById, crateId } from '../arena/trade.ts'
 import { MAX_TOTAL } from '../shared/account.ts'
 import { AccountError, playerIdentity } from './auth.ts'
 import type { Identity } from '../arena/progress.ts'
@@ -9,9 +10,6 @@ const signedOut = () => new AccountError(401, 'Account changed. Sign in again.')
 const invalid = () => new AccountError(400, 'Invalid item, quantity or price.')
 const changed = () => new AccountError(409, 'This request has already been used with different terms.')
 const empty = (): Offer => ({ coins: 0, items: {} })
-// Sealed stacks share the receipt trigger with finishes, but cannot resolve
-// through skinById, so they can never be equipped, traded or sold as skins.
-const crateId = (collection: Collection) => 'crate:' + collection
 const whole = (n: unknown, min: number): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= MAX_TOTAL
 
@@ -40,7 +38,7 @@ export function readOffer(input: unknown): Offer {
   if (!whole(coins, 0) || !items || typeof items !== 'object' || Array.isArray(items)) throw invalid()
   const valid: Record<string, number> = {}
   for (const id of Object.keys(items).sort()) {
-    if (!skinById(id) || !whole(items[id], 1)) throw invalid()
+    if ((!skinById(id) && !crateById(id)) || !whole(items[id], 1)) throw invalid()
     valid[id] = items[id]
   }
   return { coins, items: valid }
@@ -150,7 +148,8 @@ function failure(error: unknown, kind?: SkinAction['kind']): never {
   if (message.includes('NOT NULL constraint failed: skin_receipts.account_id')) throw signedOut()
   if (message.includes('insufficient coins')) throw new AccountError(409, 'Not enough account coins.')
   if (message.includes('missing skin')) throw new AccountError(409, kind === 'open' || kind === 'sellCrate'
-    ? 'Not enough unopened crates in this collection.' : 'A skin is no longer available in that quantity.')
+    ? 'Not enough unopened crates in this collection.' : 'An item is no longer available in that quantity.')
+  if (message.includes('CHECK constraint failed: quantity')) throw new AccountError(409, 'This would exceed the inventory limit.')
   if (message.includes('wallet full')) throw new AccountError(409, 'This would exceed the account coin limit.')
   throw error
 }

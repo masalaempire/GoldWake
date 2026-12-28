@@ -58,12 +58,12 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
   dialog.id = 'accountDialog'
   dialog.setAttribute('aria-labelledby', 'accountTitle')
   dialog.innerHTML = `
-    <div class="accountHead"><img src="/mark.svg" alt="" width="36" height="36">
+    <div class="accountHead panelHead"><img src="/pennant.svg" alt="" width="46" height="46">
       <div><span id="accountKicker"></span><h2 id="accountTitle"></h2></div>
-      <button id="accountClose" aria-label="Close account">${icon('cross')}</button>
+      <button id="accountClose" class="close" aria-label="Close account">${icon('cross')}</button>
     </div>
     <section id="career" hidden>
-      <div class="accountWallet">${icon('coin')}<strong id="accountWallet"></strong><span>Account balance</span></div>
+      <div class="accountWallet"><span>Account balance</span>${icon('coin')}<strong id="accountWallet"></strong></div>
       <dl id="careerStats"></dl>
       <p>Earn <b>${PARKOUR_TIERS.at(-1)!.coins}–${coinsLabel(PARKOUR_TIERS[0].coins)}</b> based on your Parkour time or <b>${coinsLabel(COINS_PER_KILL)}</b> per kill in standard online FPS rounds. Public and private rooms count.</p>
       <div class="accountActions"><button id="changePassword">Change password</button><button id="signOut">Sign out</button></div>
@@ -79,7 +79,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
       <span id="passwordHint">Use ${MIN_PASSWORD}–${MAX_PASSWORD} characters. There’s no email reset, so keep your password safe.</span>
       <label id="confirmField" hidden>Confirm password<input type="password" id="confirmPassword"
         autocomplete="new-password" maxlength="${MAX_PASSWORD * 2}"></label>
-      <button id="accountSubmit" type="submit"></button>
+      <button id="accountSubmit" class="primary" type="submit"></button>
       <div class="accountSwitch"><span id="switchPrompt"></span><button type="button" id="accountSwitch"></button></div>
     </form>
     <p id="accountStatus" role="status"></p>`
@@ -149,6 +149,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
     leaveAdmin()
     page = which
     const profile = page === 'profile', register = page === 'register', changing = page === 'password'
+    dialog.dataset.page = page
     const title = profile ? state.profile!.username : changing ? 'Change password' : register ? 'Create account' : 'Sign in'
     text('accountKicker', profile ? 'FPS career' : 'Goldwake account')
     text('accountTitle', title)

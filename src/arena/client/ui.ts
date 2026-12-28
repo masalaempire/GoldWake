@@ -63,6 +63,7 @@ export class Armory {
       for (const item of group.items) {
         const b = document.createElement('button')
         b.dataset.item = item
+        b.setAttribute('aria-describedby', 'itemDetail itemStats')
         b.innerHTML = itemIcon(item, pictures) + '<div><b>' + CATALOG[item].name + '</b><small></small></div>'
         this.buttons.set(item, b)
         b.onpointerenter = () => this.inspect(item)
@@ -88,10 +89,10 @@ export class Armory {
     this.inspect(this.selected)
   }
   private inspect(id: Item) {
-    this.buttons.get(this.selected)!.classList.remove('chosen')
+    this.buttons.get(this.selected)!.removeAttribute('aria-current')
     this.selected = id
     const choice = this.buttons.get(id)!
-    choice.classList.add('chosen')
+    choice.setAttribute('aria-current', 'true')
     for (const [section, category] of this.categories) {
       const active = choice.parentElement === section
       section.classList.toggle('selected', active)

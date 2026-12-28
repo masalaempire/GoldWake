@@ -49,6 +49,7 @@ export class TradeLink {
   }
   private connect() {
     const url = new URL('/api/account/trade-socket', location.href)
+    url.searchParams.set('crates', '1')
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     let ws: WebSocket
     try { ws = this.socket = new WebSocket(url) }

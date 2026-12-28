@@ -2,10 +2,10 @@ import { icon } from '../../client/icons.ts'
 import { playerHtml } from '../../client/names.ts'
 import { playerLabel } from '../../shared/protocol.ts'
 import { parkourCoins } from '../../shared/account.ts'
-import { checkpoint, FINISH, type Run } from '../parkour.ts'
+import { checkpoint, CHECKPOINTS, FINISH, type Run } from '../parkour.ts'
 import { shotSpread } from '../aim.ts'
 import { ADA_RESET } from '../recoil.ts'
-import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, wrap, type Slot } from '../catalog.ts'
+import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, wrap, type Side, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
@@ -20,7 +20,12 @@ import { touch } from './controls.ts'
 import { slotActions, type Action } from './bindings.ts'
 import { $, gold, hide, itemIcon, lineup, safe, seconds, team, text, time } from './ui.ts'
 
-const labelName = (p: Entry) => '<span class="' + team(p.side) + '">' + playerHtml(p) + '</span>'
+// The same breaking wave and flame identify the sides in the strip, feed and results.
+const crest = (side: Side) => '<svg class="crest" viewBox="0 0 28 28" aria-hidden="true" fill="currentColor"><path d="' +
+  (side === 0
+    ? 'M1 20C9 20 8 4 18 4c5 0 8 3 8 8-2-3-6-4-8-1-3 5 4 9 9 6-3 5-11 6-15 1-3 3-7 4-11 2Zm1 3c4 1 8 0 10-2 4 3 9 3 14 0-3 5-10 6-14 3-3 2-7 2-10-1Z'
+    : 'M13 1c1 6-7 9-5 15-2-1-3-4-3-6-6 10 1 16 7 17-5-4-1-7 2-13 0 5 6 7 2 13 10-2 12-11 6-19 0 3-1 4-2 5 0-5-3-10-7-12Z') + '"/></svg>'
+const labelName = (p: Entry) => '<span class="fighter ' + team(p.side) + '">' + crest(p.side) + playerHtml(p) + '</span>'
 const runTime = (ms: number) => time(Math.floor(ms / 1000)) + '.' + String(Math.floor(ms / 10) % 100).padStart(2, '0')
 export class Hud {
   private view: View
@@ -46,6 +51,14 @@ export class Hud {
     this.view = view
     this.net = net
     this.input = input
+    for (const side of [0, 1] as const) {
+      $('match').querySelector('.' + team(side))!.insertAdjacentHTML('afterbegin', crest(side))
+    }
+    for (const step of CHECKPOINTS) {
+      const marker = document.createElement('span')
+      marker.style.left = 100 * step / FINISH + '%'
+      $('courseTrack').append(marker)
+    }
     for (let n = 1; n <= 5; n++) {
       const b = document.createElement('button')
       b.onclick = () => input.select(n)
@@ -55,9 +68,10 @@ export class Hud {
   }
   reset() {
     this.held = this.scoreVisible = false
+    $('match').setAttribute('aria-expanded', 'false')
     hide('board', true)
     hide('clutch', true)
-    $('hud').classList.remove('replaying', 'parkour')
+    $('hud').classList.remove('replaying', 'parkour', 'defusal', 'spectating', 'typing', 'inRound')
     for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop', 'award', 'runSpeed', 'courseTrack', 'spec']) hide(id, true)
     text('touchUse', 'Use')
     this.belt = this.lastBoard = this.round = this.oldTip = ''
@@ -67,6 +81,7 @@ export class Hud {
     $('messages').replaceChildren()
     $('mates').replaceChildren()
     $('tip').replaceChildren()
+    $('tip').classList.remove('checkpoint')
     this.tags.clear()
   }
   score(on: boolean) { this.held = on }
@@ -90,9 +105,11 @@ export class Hud {
     } else if (e.t === 'kill') {
       const row = document.createElement('div')
       if (this.net.id === e.killer.id || this.net.id === e.victim.id) row.className = 'mine'
-      row.innerHTML = labelName(e.killer) + (e.assist ? ' + ' + labelName(e.assist) : '') +
+      row.innerHTML = '<div class="killers">' + labelName(e.killer) + (e.assist ? labelName(e.assist) : '') + '</div>' +
         itemIcon(e.gun, view.pictures) + (e.head ? icon('sights') : '') + labelName(e.victim)
       row.title = WEAPONS[e.gun].name
+      row.setAttribute('aria-label', playerLabel(e.killer) + (e.assist ? ' + ' + playerLabel(e.assist) : '') +
+        ' eliminated ' + playerLabel(e.victim) + ' with ' + row.title + (e.head ? ' · Headshot' : ''))
       this.line('feed', row, 5000)
     } else if (e.t === 'chat') {
       const row = document.createElement('div')
@@ -109,12 +126,13 @@ export class Hud {
   }
   private scoreTable(f: Snapshot) {
     const end = f.phase === 'end'
-    const key = [this.input.bindings.revision, f.phase, f.round, ...f.scores, ...f.poses.map(p => p[3]),
+    const key = [this.input.bindings.revision, f.phase, f.round, f.host, ...f.scores, ...f.poses.map(p => p[3]),
       JSON.stringify(f.rules), JSON.stringify(f.mvp), JSON.stringify(this.net.roster)].join()
     if (end) text('next', (this.net.roster.length < this.inputSize * 2 ? 'Warm-up in ' : 'Next match in ') +
       seconds(f) + 's · ' + (touch ? 'Tap × for the menu' : 'Esc for menu'))
     if (key === this.lastBoard) return
     this.lastBoard = key
+    $('board').classList.toggle('runners', !!f.run)
     if (f.run) {
       text('boardTitle', 'Runners')
       text('boardRound', 'Highwater · Parkour')
@@ -125,7 +143,7 @@ export class Hud {
         (b.run?.step ?? 0) - (a.run?.step ?? 0))
       $('table').innerHTML = '<table class="tide"><thead><tr><th>Runner</th><th>Jumps</th><th>Falls</th><th>Best</th><th>ms</th></tr></thead><tbody>' +
         rows.map(p => '<tr class="' + (p.id === this.net.id ? 'mine' : '') + '"><td>' + playerHtml(p) + (p.online ? '' : ' · Away') +
-          '</td><td>' + Number(p.run?.step) + '/' + FINISH + '</td><td>' + Number(p.run?.falls) + '</td><td>' +
+          '</td><td>' + Number(p.run?.step ?? 0) + '/' + FINISH + '</td><td>' + Number(p.run?.falls ?? 0) + '</td><td>' +
           (p.run?.best === undefined ? '–' : runTime(p.run.best)) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>').join('') + '</tbody></table>'
       return
     }
@@ -146,21 +164,27 @@ export class Hud {
     if (!end) text('next', formatRounds(mode, f.rules?.rounds) + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
     $('table').innerHTML = ([0, 1] as const).map(s => {
       const rows = this.net.roster.filter(p => p.side === s).sort((a, b) => b.kills - a.kills || b.damage - a.damage)
-      return '<table class="' + team(s) + '"><thead><tr><th><strong>' + teamName(mode, s) + '</strong> ' +
-        Number(f.scores[s]) + '</th><th>K</th><th>D</th><th>A</th><th class="heads">HS</th><th>DMG</th><th>ms</th></tr></thead><tbody>' +
-        rows.map(p => {
+      const name = teamName(mode, s)
+      const short = mode === 'defusal' ? (s === CT ? 'CT' : 'T') : name
+      return '<table class="' + team(s) + '" aria-label="' + name + '"><thead><tr><th><div class="teamScore">' + crest(s) +
+        '<strong>' + name + '</strong><strong class="abbrev" title="' + name + '">' + short + '</strong><b>' +
+        Number(f.scores[s]) + '</b></div></th><th title="Kills">K</th><th title="Deaths">D</th><th title="Assists">A</th>' +
+        '<th title="Headshots">HS</th><th title="Damage">DMG</th><th title="Ping">ms</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(p => {
           const dead = !f.poses.find(q => q[0] === p.id)?.[3]
           return '<tr class="' + (p.id === this.net.id ? 'mine ' : '') + (dead ? 'dead' : '') + '"><td>' +
-            (dead ? icon('skull') : '') + playerHtml(p) + (p.id === f.host ? ' · Host' : '') + (!p.online ? ' · Away' : '') + '</td><td>' + Number(p.kills) +
+            (dead ? icon('skull') : '') + playerHtml(p) + (p.id === f.host ? ' <small>Host</small>' : '') +
+            (!p.online ? ' <small>Away</small>' : '') + '</td><td>' + Number(p.kills) +
             '</td><td>' + Number(p.deaths) + '</td><td>' + Number(p.assists) + '</td><td class="heads">' + Number(p.heads) + '</td><td>' +
             Number(p.damage) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>'
-        }).join('') + '</tbody></table>'
+        }).join('') : '<tr><td colspan="7" class="vacant">No players on this side</td></tr>') + '</tbody></table>'
     }).join('')
   }
   private updateBelt(p: Body, infinite: boolean) {
     const g = WEAPONS[p.gun], l = current(p)
     text('mag', l.mag)
     text('reserve', infinite ? '∞' : l.reserve)
+    $('ammo').classList.toggle('empty', !l.mag)
     hide('ammo', !isGun(p.gun))
     text('weaponName', g.name)
     const ada = p.gun === 'ada', steady = Math.max(0, 2 - p.spray.count)
@@ -181,6 +205,7 @@ export class Hud {
       const slot = index + 1 as Slot, id = p.belt[slot]?.id
       b.disabled = !id
       b.className = slot === g.slot ? 'active' : ''
+      b.setAttribute('aria-pressed', String(slot === g.slot))
       const key = touch ? slot : this.input.bindings.compact(slotActions[index])
       const skin = id && skinById(heldSkin(equipped, id))
       const src = id && illustration(this.view.renderer, id, skin?.id)
@@ -198,9 +223,9 @@ export class Hud {
     const gate = checkpoint(run.step)
     text('stage', done ? 'Finished' : 'Highwater')
     text('clock', runTime(elapsed))
-    $('clock').style.color = ''
+    $('clock').classList.remove('urgent')
     text('role0', 'Jumps')
-    text('alive0', 'of ' + FINISH)
+    text('alive0', '/ ' + FINISH)
     text('total0', run.step)
     text('role1', 'Falls')
     text('alive1', '')
@@ -209,10 +234,11 @@ export class Hud {
     $('courseTrack').style.setProperty('--progress', String(run.step / FINISH))
     hide('runSpeed', done)
     text('velocity', Math.hypot(p.vx, p.vz).toFixed(2))
-    const hint = run.step === 0 ? (touch ? 'Outer stick to sprint · Tap Jump' :
+    const hint = run.step === 0 ? (touch ? 'Stick edge to sprint · Tap Jump' :
       keys.describe('sprint') + ' sprint · ' + keys.describe('jump') + ' jump') :
       gate === run.step ? 'Checkpoint saved · Deck ' + gate : ''
     text('tip', done ? '' : hint)
+    $('tip').classList.toggle('checkpoint', run.step > 0 && gate === run.step)
     // A runner standing on the painted arrow can lose sight of the next
     // landing at a switchback, especially on a portrait screen.
     let turn = ''
@@ -229,6 +255,7 @@ export class Hud {
     hide('startGame', true)
     hide('right', true)
     $('left').classList.remove('fixedKit')
+    $('left').classList.remove('withBuy')
     text('money', this.net.tracking ? coins + ' reward' : (f.courseCoins ?? 0) + ' this session')
     hide('touchUse', !touch || !done)
     hide('award', !done)
@@ -243,6 +270,10 @@ export class Hud {
   }
   private layout(f: Snapshot, p: Body) {
     $('hud').classList.toggle('parkour', !!f.run)
+    $('hud').classList.toggle('defusal', f.mode === 'defusal')
+    $('hud').classList.toggle('spectating', !p.alive)
+    $('hud').classList.toggle('inRound', !f.run && f.phase === 'live')
+    if (touch) $('hud').classList.toggle('typing', !$('chat').hidden)
     if (f.run) {
       this.round = f.phase + f.round
       this.parkour(f, p, f.run)
@@ -261,7 +292,7 @@ export class Hud {
     text('role1', defusal ? 'T' : 'Ember')
     text('stage', warm ? 'Warm-up' : buying ? fixed ? 'Get ready' : 'Buy time' : end ? 'Final' : f.bomb?.site ? 'Bomb ' + f.bomb.site : round)
     text('clock', warm ? f.host ? group.format : this.net.roster.length + ' / ' + this.inputSize * 2 : time(left))
-    $('clock').style.color = !warm && left <= 10 ? '#ff956e' : ''
+    $('clock').classList.toggle('urgent', !warm && left <= 10)
     for (const s of [0, 1] as const) {
       text('total' + s, f.scores[s])
       text('alive' + s, f.poses.filter(q => q[2] === s && q[3]).length + ' alive')
@@ -285,9 +316,11 @@ export class Hud {
       const key = keys.label(action)
       return touch || key === '—' ? label : key + '  ' + label
     }
-    const code = this.net.local ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') :
-      shortcut('invite', 'Invite friends')
-    const hint = warm && f.host ? code + '  ·  ' + (host ? group.waiting || (touch ? 'Tap to start' : 'Esc  Switch team') : 'Waiting for host') :
+    // The buy and invite buttons already carry their bindings. Keep the
+    // remaining line available for the room code or the next useful action.
+    const code = this.net.local ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') : ''
+    const hostTip = host ? group.waiting || (touch ? '' : 'Esc  Switch team') : 'Waiting for host'
+    const hint = warm && f.host ? [code, hostTip].filter(Boolean).join('  ·  ') :
       this.input.fallback && (warm || f.phase === 'live') ? 'Drag to look · ' + shortcut('fire', 'Fire') : warm ?
       (touch ? 'Free buy · Invite friends to start' :
         [shortcut('buy', 'Free buy'), shortcut('invite', 'Invite friends'), shortcut('score', 'Scores')].join('   ·   ')) :
@@ -303,21 +336,29 @@ export class Hud {
     hide('spec', !spectating)
     if (spectating) {
       const mate = this.net.roster.find(s => s.id === this.view.spectator?.id)
-      text('spec', (this.killer ? this.killer + '  ·  ' : '') +
-        (mate ? 'Watching ' + playerLabel(mate) + (touch ? '' : '  ·  ' + shortcut('jump', 'Switch ally')) : warm ? 'Respawning…' : 'Next round'))
+      text('downBy', this.killer ? 'Eliminated by ' + this.killer : '')
+      text('watching', mate ? 'Watching ' + playerLabel(mate) + '  ·  ' +
+        (touch ? 'Tap Fire to switch' : shortcut('jump', 'Switch ally')) : warm ? 'Respawning…' : 'Next round')
     }
-    text('teamBadge', teamName(mode, p.side))
+    const sideName = teamName(mode, p.side)
+    if ($('teamBadge').title !== sideName) {
+      $('teamBadge').title = sideName
+      $('teamBadge').setAttribute('aria-label', sideName)
+      $('teamBadge').innerHTML = '<span>' + sideName + '</span>' +
+        (defusal ? '<abbr>' + (p.side === CT ? 'CT' : 'T') + '</abbr>' : '')
+    }
     this.objective(f, p)
     $('teamBadge').className = team(p.side)
     text('hp', p.hp)
     text('armor', p.armor)
     hide('helm', !p.helmet)
     $('hpBar').style.width = p.hp + '%'
-    $('hpBar').style.background = p.hp <= 30 ? 'var(--ember)' : ''
+    $('left').classList.toggle('critical', p.hp <= 30)
     $('armorBar').style.width = p.armor * 2 + '%'
     text('money', warm ? '∞' : gold(f.self.cash))
     hide('shopBtn', !!fixed || !(buying || warm))
     $('left').classList.toggle('fixedKit', !!fixed)
+    $('left').classList.toggle('withBuy', !$('shopBtn').hidden)
     hide('inviteBtn', !warm)
     hide('right', !p.alive)
     this.updateBelt(p, !!f.rules?.infinite)
@@ -375,11 +416,11 @@ export class Hud {
     if (canvas.height !== h) canvas.height = h
     const x = (v: number) => w / 2 + v * sx, z = (v: number) => h / 2 + v * sy
     c.clearRect(0, 0, w, h)
-    c.fillStyle = '#132b36'
+    c.fillStyle = '#14253b'
     c.fillRect(0, 0, w, h)
     for (const b of map.solids) {
-      c.fillStyle = b.kind === 'deck' ? '#335363' : b.kind === 'step' ? '#537485' :
-        b.h - (b.base ?? 0) < 1.6 ? '#596b71' : '#8a9696'
+      c.fillStyle = b.kind === 'deck' ? '#2e4761' : b.kind === 'step' ? '#536b83' :
+        b.h - (b.base ?? 0) < 1.6 ? '#60748a' : '#90a5b7'
       c.fillRect(x(b.x - b.w / 2), z(b.z - b.d / 2), b.w * sx, b.d * sy)
       if (b.kind === 'step') {
         c.fillStyle = '#192f3b'
@@ -387,26 +428,33 @@ export class Hud {
       }
     }
     for (const s of map.sites) {
-      c.fillStyle = s.id === 'A' ? '#b95531' : '#117691'
+      c.fillStyle = s.id === 'A' ? '#b44836' : '#10698a'
       c.fillRect(x(s.x - s.w / 2), z(s.z - s.d / 2), s.w * sx, s.d * sy)
-      c.fillStyle = '#fff4cf'
-      c.font = 'bold 16px sans-serif'
+      c.fillStyle = '#fff6df'
+      c.font = '800 21px Cond,sans-serif'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.fillText(s.id, x(s.x), z(s.z))
     }
-    const dot = (px: number, pz: number, tint: string, radius = 3) => {
-      c.fillStyle = tint
-      c.beginPath(); c.arc(x(px), z(pz), radius, 0, Math.PI * 2); c.fill()
+    c.lineWidth = 1.6
+    c.strokeStyle = '#0d192c'
+    c.fillStyle = p.side === CT ? '#68dcd3' : '#ff8c66'
+    for (const q of f.poses) if (q[0] !== p.id && q[2] === p.side && q[3]) {
+      c.beginPath(); c.arc(x(q[4]), z(q[6]), 4, 0, Math.PI * 2); c.fill(); c.stroke()
     }
-    for (const q of f.poses) if (q[0] !== p.id && q[2] === p.side && q[3]) dot(q[4], q[6], '#51d8cb')
     const b = f.bomb
-    if (b?.pos && (b.site || p.side === TERRORIST)) dot(b.pos.x, b.pos.z, b.site ? '#ff5848' : '#ffc754', 5)
+    if (b?.pos && (b.site || p.side === TERRORIST)) {
+      c.save(); c.translate(x(b.pos.x), z(b.pos.z)); c.rotate(Math.PI / 4)
+      c.fillStyle = b.site ? '#ff694e' : '#ffc555'
+      c.fillRect(-5, -5, 10, 10); c.strokeRect(-5, -5, 10, 10)
+      if (b.site) { c.fillStyle = '#fff6df'; c.fillRect(-2, -2, 4, 4) }
+      c.restore()
+    }
     const player = p.alive ? p : this.view.spectator
     if (!player) return
     c.save(); c.translate(x(player.x), z(player.z)); c.rotate(p.alive ? this.input.yaw : player.yaw)
     c.fillStyle = '#fff6dd'
-    c.beginPath(); c.moveTo(0, -7); c.lineTo(4, 5); c.lineTo(-4, 5); c.closePath(); c.fill()
+    c.beginPath(); c.moveTo(0, -9); c.lineTo(6, 6); c.lineTo(0, 3); c.lineTo(-6, 6); c.closePath(); c.fill(); c.stroke()
     c.restore()
   }
   inputSize = 1
@@ -432,6 +480,7 @@ export class Hud {
     this.replay(f, clip)
     if (this.scoreVisible !== showScore) {
       this.scoreVisible = showScore
+      $('match').setAttribute('aria-expanded', String(showScore))
       if (showScore) this.lastStats = -Infinity
       hide('board', !showScore)
     }

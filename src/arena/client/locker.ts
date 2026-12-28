@@ -17,12 +17,40 @@ type Tab = 'shop' | 'inventory' | 'crates'
 type CrateView = 'all' | 'drops' | 'knife' | 'legendary'
 const weaponName = (skin: Skin) => WEAPONS[skin.weapon].name
 const label = (skin: Skin) => weaponName(skin) + ' | ' + skin.name
-const coins = (amount: number) => '<span class="lkCoins">' + icon('coin') + gold(amount) + '</span>'
+const coins = (amount: number) => {
+  const value = gold(amount)
+  return '<span class="lkCoins" role="img" aria-label="' + value + ' coins">' + icon('coin') + value + '</span>'
+}
 const tier = (skin: Skin) => RARITY[skin.tier]
 const price = (skin: Skin) => tier(skin).price
 const rarityOrder = (a: Skin, b: Skin) => TIERS.indexOf(b.tier) - TIERS.indexOf(a.tier)
 const option = (key: string, name: string) => '<option value="' + key + '">' + name + '</option>'
 const crateLabel = (key: Collection, n: number) => collectionName(key) + (n === 1 ? ' crate' : ' crates')
+
+// A stationary compass on the chart, behind the transparent model canvas.
+// The four engraved quarters share a single set of bearings.
+const chart = `
+  <svg class="lkRose" aria-hidden="true" viewBox="-220 -220 440 440" fill="none" stroke="currentColor">
+    <defs>
+      <g id="lkQuarter">
+        <path d="M0 -161V-410 M0 -161L410 -161 M0 -161L410 249 M0 -161L410 9 M0 -161L170 249" opacity=".5"/>
+        <path d="M0 -32V-161 M0 -129L-25 -25 0 -11 25 -25Z M0 -129V-11L-25 -25Z"/>
+        <path fill="currentColor" d="M0 -125V-11L24 -25Z"/>
+        <path transform="rotate(45)" d="M0 -95L-14 -34 0 -20 14 -34Z M0 -95V-20"/>
+        <path transform="rotate(45)" fill="currentColor" d="M0 -95V-20L14 -34Z"/>
+        <path d="M0 -141V-164" transform="rotate(45)" stroke-width="2"/>
+        <path d="M0 -146V-164" transform="rotate(22.5)"/>
+        <path d="M0 -146V-164" transform="rotate(67.5)"/>
+      </g>
+    </defs>
+    <circle r="164"/><circle r="160"/><circle r="142"/>
+    <circle r="154" stroke-width="9" stroke-dasharray="1 5.7195"/>
+    <use href="#lkQuarter"/><use href="#lkQuarter" transform="rotate(90)"/>
+    <use href="#lkQuarter" transform="rotate(180)"/><use href="#lkQuarter" transform="rotate(270)"/>
+    <circle r="13"/><circle r="7" fill="currentColor"/>
+    <path d="M0 -201L-7 -170 0 -174 7 -170Z" fill="#ff9772" stroke="none"/>
+    <path d="M-188 0L-170 -5V5Z M188 0L170 -5V5Z M0 188L-5 170H5Z" fill="currentColor"/>
+  </svg>`
 
 function build(nav: HTMLElement) {
   const dialog = document.createElement('dialog')
@@ -30,13 +58,18 @@ function build(nav: HTMLElement) {
   dialog.setAttribute('aria-label', 'Weapon finishes')
   dialog.innerHTML = `
     <div class="lkHead">
-      <img src="/mark.svg" width="36" height="36" alt="">
+      <span class="lkBrand"><img src="/pennant.svg" width="36" height="36" alt="">Goldwake</span>
       <nav class="lockerTabs" aria-label="Weapon finishes">${nav.innerHTML}</nav>
       <div id="lkBalance"></div>
       <button class="close" id="lkClose" aria-label="Close weapon finishes">${icon('cross')}</button>
     </div>
     <div class="lkBody">
       <section class="lkCatalog" aria-label="Browse finishes">
+        <div class="lkCaption">
+          <h3 id="lkHeading"></h3><span id="lkCount"></span>
+          <button id="lkDone" hidden>Back to inventory</button>
+          <input id="lkSearch" type="search" placeholder="Find a finish" aria-label="Search by finish, weapon or collection" autocomplete="off" hidden>
+        </div>
         <div id="lkSealed" role="group" aria-label="Unopened crates" hidden>
           <button id="lkEarlier" class="lkPrev" aria-label="Previous stacks">${icon('chevron')}</button>
           <div id="lkStacks" class="lkCases">
@@ -70,25 +103,23 @@ function build(nav: HTMLElement) {
           const r = RARITY[key]
           return '<span style="--rarity:' + r.color + '">' + r.name + ' <b>' + r.chance + '%</b></span>'
         }).join('')}</div>
-        <div class="lkCaption">
-          <h3 id="lkHeading"></h3><span id="lkCount"></span>
-          <button id="lkDone" hidden>Back to inventory</button>
-          <input id="lkSearch" type="search" placeholder="Find a finish" aria-label="Search by finish, weapon or collection" autocomplete="off" hidden>
-        </div>
         <div id="lkList"></div>
       </section>
       <section class="lkDetail" aria-label="Preview">
-        <div class="lkDetailTitle">
-          <div id="lkTags"></div>
-          <h2 id="lkTitle"></h2>
-          <div id="lkSubtitle"></div>
-        </div>
-        <div id="lkStage"><div id="lkCanvas"></div></div>
-        <div id="lkControls">
-          <span>Drag to rotate</span>
-          <button aria-label="Zoom out" title="Zoom out" id="lkOut">−</button>
-          <button aria-label="Reset view" title="Reset view" id="lkReset">${icon('reload')}</button>
-          <button aria-label="Zoom in" title="Zoom in" id="lkIn">+</button>
+        <div class="lkChart">
+          ${chart}
+          <div class="lkDetailTitle">
+            <div id="lkTags"></div>
+            <h2 id="lkTitle"></h2>
+            <div id="lkSubtitle"></div>
+          </div>
+          <div id="lkStage"><div id="lkCanvas"></div></div>
+          <div id="lkControls" role="group" aria-label="3D preview controls">
+            <span>Drag to rotate</span>
+            <button aria-label="Zoom out" title="Zoom out" id="lkOut">−</button>
+            <button aria-label="Reset view" title="Reset view" id="lkReset">${icon('reload')}</button>
+            <button aria-label="Zoom in" title="Zoom in" id="lkIn">+</button>
+          </div>
         </div>
         <div class="lkFooter">
           <p id="lkStatus" role="status"></p>
@@ -98,6 +129,8 @@ function build(nav: HTMLElement) {
       </section>
     </div>`
   document.body.append(dialog)
+  for (const button of dialog.querySelectorAll('.lockerTabs button:not([data-locker=trade])'))
+    button.removeAttribute('aria-haspopup')
   return dialog
 }
 
@@ -106,8 +139,8 @@ function confirmation() {
   dialog.id = 'lockerConfirm'
   dialog.setAttribute('aria-labelledby', 'lkConfirmTitle')
   dialog.innerHTML = `
-    <small id="lkConfirmType"></small><h2 id="lkConfirmTitle"></h2>
-    <img alt="" id="lkConfirmImage">
+    <div class="panelHead"><div><small id="lkConfirmType"></small><h2 id="lkConfirmTitle"></h2></div></div>
+    <div class="lkSlip"><img alt="" id="lkConfirmImage"></div>
     <div id="lkQuantity">
       <label for="lkCopies" id="lkUnit">Copies</label><button id="lkMinus" aria-label="Decrease quantity">−</button>
       <input type="number" id="lkCopies" inputmode="numeric" min="1" step="1" required aria-describedby="lkWarning">
@@ -220,6 +253,7 @@ export function locker(options: Options) {
   const detail = dialog.querySelector<HTMLElement>('.lkDetail')!
   let preview: ReturnType<typeof lockerPreview> | undefined
   let username: string | undefined, state: Locker | undefined
+  let unavailable = false
   let selected: Skin | Collection | undefined, crate: Collection = 'breakwater', tab: Tab = 'shop'
   let gallery: CrateView = 'all'
   let results: { batch: CrateBatch; count: number; items: Record<string, number> } | undefined
@@ -233,8 +267,10 @@ export function locker(options: Options) {
 
   function balance() {
     $('lkBalance').classList.toggle('many', !!state && state.coins >= 1000000)
-    $('lkBalance').innerHTML = state ? coins(state.coins) : username ? 'Syncing…' : 'Guest'
-    $('lkBalance').setAttribute('aria-label', state ? gold(state.coins) + ' account coins' : username ? 'Syncing' : 'Guest')
+    const status = !username ? 'Guest' : unavailable ? '—' : 'Syncing…'
+    $('lkBalance').innerHTML = state ? coins(state.coins) : status
+    $('lkBalance').setAttribute('aria-label', state ? gold(state.coins) + ' account coins' :
+      unavailable ? 'Account balance unavailable' : status)
   }
 
   function action(key: string, html: string, primary = false, disabled = false) {
@@ -260,11 +296,11 @@ export function locker(options: Options) {
     $('lkFilters').parentElement!.inert = pending || revealing || !!auto
     hide('lkControls', revealing)
     if (!revealing) preview!.show(skin ?? set)
-    $('lkTags').innerHTML = !skin && !cases && !stack && !revealing ? icon('chest') + 'Weapon finishes' :
+    $('lkTags').innerHTML = !skin && !cases && !stack && !revealing ? icon('chest') + 'Crate preview' :
       themes[set].mark + (skin ? collectionName(set) + '<span>' + tier(skin).name + '</span>' :
         'Collection ' + String(COLLECTIONS.indexOf(set) + 1).padStart(2, '0') + ' / ' + COLLECTIONS.length)
     text('lkTitle', revealing ? (results?.batch === 10 ? 'Opening 10 crates…' : 'Opening crate…') :
-      skin ? skin.name : cases || stack ? crateLabel(crate, 1) : tab === 'inventory' ? 'Inventory' : 'Weapon shop')
+      skin ? skin.name : crateLabel(set, 1))
     text('lkSubtitle', revealing ? '' : skin ? weaponName(skin) +
       (cases || results ? ' · Sells for ' + gold(tier(skin).resale) + ' coins' :
         (qty ? ' · ' + gold(qty) + ' owned' : '') + (equipped(skin) ? ' · Equipped' : '')) :
@@ -300,7 +336,7 @@ export function locker(options: Options) {
       action('signIn', 'Sign in', true)
       hint = 'Sign in to collect and equip weapon skins.'
     } else if (!state) {
-      hint = 'Waiting for your inventory.'
+      if (tab !== 'inventory') hint = unavailable ? 'Inventory unavailable. Refresh to try again.' : 'Waiting for your inventory.'
       action('refresh', 'Refresh', true)
     } else if (tab === 'crates') {
       action('buyCrate', 'Buy crates', true, state.coins < CRATE_PRICE)
@@ -402,7 +438,7 @@ export function locker(options: Options) {
       selected = exclusive ? choices.find(s => s.collection === crate) : cases ? undefined : choices[0]
     text('lkHeading', results ? 'Crate results' : overview ? 'Choose a crate' : drops ? 'Possible drops' :
       exclusive ? (gallery === 'knife' ? 'Boarding knives' : 'Legendary guns') : inventory ? 'Your finishes' : 'Weapon shop')
-    text('lkCount', results ? gold(results.count) + (results.count === 1 ? ' drop' : ' drops') :
+    text('lkCount', inventory && !state ? '' : results ? gold(results.count) + (results.count === 1 ? ' drop' : ' drops') :
       overview ? COLLECTIONS.length + ' collections' : exclusive ? 'One per collection' :
       cases ? all.length + ' finishes' : choices.length + ' / ' + (inventory ? SKINS.length : all.length))
     images.clear()
@@ -425,8 +461,10 @@ export function locker(options: Options) {
     }).join('')
     if (!choices.length) {
       const empty = !all.length && inventory
-      list.innerHTML = '<div class="lkEmpty">' + icon(empty ? 'chest' : 'optics') +
-        '<h3>' + (empty ? (username ? 'No finishes yet' : 'Sign in to see your inventory') : 'No matching finishes') + '</h3>' +
+      const message = !empty ? 'No matching finishes' : !username ? 'Sign in to see your inventory' :
+        state ? 'No finishes yet' : unavailable ? 'Inventory unavailable' : 'Loading finishes…'
+      list.innerHTML = '<div class="lkEmpty" role="status">' + icon(empty ? 'chest' : 'optics') +
+        '<h3>' + message + '</h3>' +
         (empty ? '' : '<button data-clear>Reset filters</button>') + '</div>'
     }
     list.scrollTop = scroll
@@ -438,7 +476,16 @@ export function locker(options: Options) {
     showDetail()
   }
 
+  function focusSelection() {
+    const selectedStack = !sealedRow.hidden && stacks.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+    const target = selectedStack || list.querySelector<HTMLButtonElement>('[tabindex="0"]') ||
+      tabs.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+    target?.focus()
+  }
+
   function switchTo(next: Tab, item?: Skin | Collection, view: CrateView = 'all') {
+    const from = document.activeElement
+    const keyboard = dialog.contains(from) && from?.matches(':focus-visible')
     clearAuto()
     tab = next
     gallery = view
@@ -452,6 +499,7 @@ export function locker(options: Options) {
     render(true)
     if ((item && typeof item !== 'string') || tab === 'crates')
       list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if (keyboard && (!dialog.contains(from) || from?.closest('[hidden]'))) focusSelection()
   }
 
   function clearAuto() {
@@ -486,6 +534,7 @@ export function locker(options: Options) {
 
   async function apply(op: SkinAction) {
     if (pending || revealing || !state) return
+    const keyboard = actions.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')
     const current = generation
     // Only auto open collects multiple receipts. Stopping during a request
     // still includes its drops, and a failed manual repeat keeps the old view.
@@ -535,7 +584,12 @@ export function locker(options: Options) {
           showDetail()
           actions.querySelector<HTMLButtonElement>('[data-act=skip]')?.focus()
         } else if (opened) finishReveal()
-        else render()
+        else {
+          render()
+          // A receipt replaces the action buttons. Keep the next Tab inside the
+          // current collection without focusing another transaction.
+          if (keyboard && document.activeElement === document.body && !document.hidden) focusSelection()
+        }
       }
     }
   }
@@ -567,6 +621,7 @@ export function locker(options: Options) {
     if (!dialog.open) {
       dialog.showModal()
       preview ??= lockerPreview($('lkCanvas'))
+      unavailable = false
       if (username) options.refresh()
     }
     switchTo(next)
@@ -669,7 +724,12 @@ export function locker(options: Options) {
     if (what === 'skip') return finishReveal()
     if (pending || revealing || auto) return
     if (what === 'signIn') { close(); return options.signIn() }
-    if (what === 'refresh') return options.refresh()
+    if (what === 'refresh') {
+      unavailable = false
+      render()
+      actions.querySelector('button')?.focus({ preventScroll: true })
+      return options.refresh()
+    }
     if (what === 'shop' || what === 'crates') return switchTo(what)
     if (what === 'case') return browse(crate)
     if (what === 'stack') return switchTo('inventory', crate)
@@ -697,11 +757,12 @@ export function locker(options: Options) {
   }
   return {
     close,
-    sync(name: string | undefined, data: Locker | undefined) {
+    sync(name: string | undefined, data: Locker | undefined, status?: 'unavailable') {
       const changed = username !== name
       if (changed && dialog.open) close()
       username = name
       state = data?.username === name ? data : undefined
+      unavailable = status === 'unavailable'
       if (dialog.open && !pending && !revealing) {
         if (confirm.dialog.open) {
           confirm.dialog.close()

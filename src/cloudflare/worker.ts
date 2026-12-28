@@ -57,7 +57,7 @@ export class GoldwakeTrades extends DurableObject<Env> {
     if (!user || !session) return new Response('Sign in first', { status: 401 })
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server)
-    this.hall.open(server, { session, username: user.username })
+    this.hall.open(server, { session, username: user.username, crates: new URL(req.url).searchParams.get('crates') === '1' })
     return new Response(null, { status: 101, webSocket: client })
   }
   revoke(session: string) { this.hall.revoke(session) }

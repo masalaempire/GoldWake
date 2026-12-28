@@ -35,7 +35,7 @@ function start(){
   const modal=el<HTMLDialogElement>('sheet'),handle=el<HTMLInputElement>('name')
   const settings=()=>'<div class="settings">'+
     '<label>Sound effects<button class="small" id="soundToggle">'+(sound.enabled?'On':'Off')+'</button></label>'+
-    '<label>Look sensitivity<input id="aim" type="range" min=".3" max="2.6" step=".1" value="'+ctl.sensitivity+'"></label>'+
+    '<label>Look sensitivity<input id="aim" type="range" min=".3" max="2.6" step=".1" value="'+ctl.sensitivity+'"><output id="aimValue" for="aim">'+ctl.sensitivity.toFixed(1)+'</output></label>'+
     '<label>Camera bob<button class="small" id="sway">'+(view.sway?'On':'Off')+'</button></label>'+
     '<label>Graphics<select id="quality"><option value="1">High</option><option value="0.8">Balanced</option><option value="0.6">Low</option><option value="'+potatoScale+'">Potato</option></select></label>'+
     '<label>Performance<output id="connectionStats"></output></label>'+
@@ -79,6 +79,7 @@ function start(){
   function soundControl(){
     html('sound',icon(sound.enabled?'sound':'muted'))
     el('sound').title=sound.enabled?'Mute':'Enable sound'
+    el('sound').setAttribute('aria-pressed',String(sound.enabled))
     if(sheet==='settings')label('soundToggle',sound.enabled?'On':'Off')
   }
   const toggleSound=()=>{sound.mute(sound.enabled);soundControl()}
@@ -115,6 +116,7 @@ function start(){
   }
   function unlockJoin(){
     busy=false;clearTimeout(joining)
+    el('signup').removeAttribute('aria-busy')
     for(const id of ['create','join','practice'])el<HTMLButtonElement>(id).disabled=false
   }
   function refused(msg:string){
@@ -132,6 +134,7 @@ function start(){
     if(modal.open)close(false)
     if(!firstPlay)ctl.lock()
     busy=true
+    el('signup').setAttribute('aria-busy','true')
     for(const id of ['create','join','practice'])el<HTMLButtonElement>(id).disabled=true
     joining=window.setTimeout(()=>{ctl.unlock();refused('No reply from the server. Please try again.')},10000)
     if(account)await account.ready
@@ -168,6 +171,10 @@ function start(){
   el('close').onclick=()=>close()
   function forced(){return sheet==='results'||sheet==='lost'}
   modal.oncancel=e=>{e.preventDefault();if(!forced())close(false)}
+  // Let the browser navigate the open log and operate its native controls.
+  modal.onkeydown=e=>{
+    if(e.code==='Tab'||e.code==='Space'||e.code.startsWith('Arrow')||e.target instanceof HTMLSelectElement)e.stopPropagation()
+  }
   modal.onclick=e=>{
     if(e.target===modal&&!forced())close()
   }
@@ -328,7 +335,7 @@ function start(){
           '<p class="footnote">Both helpers hunt for treasure at a stop and return to defend the ship if attacked. Leave the wheel free and they’ll sail the cargo home once everyone is back aboard. '+(isTouch?'Tap Use':'Press E')+' at the wheel to take over.</p>'+
           '<p class="footnote">'+(isTouch?'Tap Chat and tap the channel to switch. Tap Send to post.':'Press Enter for global chat or T for team chat. Enter sends and Esc cancels.')+' Gold names reach everyone in this race. Turquoise names are for your crew only. Messages fade after seven seconds.</p>'+
           '<div class="keys">'+grid.map(([what,how])=>'<div><span>'+what+'</span><b>'+how+'</b></div>').join('')+'</div>'+
-          '<p class="footnote">Guns reload automatically. Ramming damages both hulls. Buy Scatter for a wide spread or Fireshot for 64–70 damage up close. Rival crews return fire when hit. Check ship names for cargo before boarding. Crews and ships respawn in 10 seconds. The red compass marker points to the nearest rival.</p>')
+          '<p class="footnote">Guns reload automatically. Ramming damages both hulls. Buy Scatter for a wide spread or Fireshot for 64–70 damage up close. Rival crews return fire when hit. Check ship names for cargo before boarding. Crews and ships respawn in 10 seconds. The coral triangle on the compass points to the nearest rival.</p>')
         break
       }
       case 'settings':
@@ -338,6 +345,7 @@ function start(){
         bind('sway',()=>{view.sway=1-view.sway;localStorage.setItem('gw:sway',String(view.sway));label('sway',view.sway?'On':'Off')})
         el<HTMLInputElement>('aim').oninput=e=>{
           ctl.sensitivity=Number((e.target as HTMLInputElement).value);localStorage.setItem('gw:aim',String(ctl.sensitivity))
+          label('aimValue',ctl.sensitivity.toFixed(1))
         }
         el<HTMLSelectElement>('quality').value=String(stage.quality)
         el('qualityReload').hidden=stage.startedOnPotato===stage.potato
@@ -359,7 +367,7 @@ function start(){
         for(const {id} of [...ROUNDS.slice(1),...upgrades])bind('buy'+id,()=>ctl.act('buy',id))
         break
       case 'chart':
-        put('Island chart','<p id="mapHint" class="sub"></p><canvas id="map" width="800" height="800" aria-label="Chart of Goldheart, its river, crew bases and ships"></canvas><div class="legend"><span>◆ Your ship</span><span id="mapKey"></span>'+btn('mapZoom','Zoom in')+'</div>')
+        put('Island chart','<p id="mapHint" class="sub"></p><canvas id="map" width="800" height="800" aria-label="Chart of Goldheart, its river, crew bases and ships"></canvas><div class="legend"><span>▲ Your ship</span><span id="mapKey"></span>'+btn('mapZoom','Zoom in')+'</div>')
         mapDraw=chart(hud);break
       case 'invite':{
         const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname)
@@ -447,7 +455,7 @@ function start(){
         const field=el<HTMLInputElement>('shareUrl')
         if(field&&field.value!==net.link())field.value=net.link()
       }
-      label('crewNum',ships?String(ships):'')
+      label('crewNum',ships?ships+(ships===1?' ship':' ships'):'')
     }
     if(sheet&&performance.now()-lastTab>225){refreshSheet();lastTab=performance.now()}
   }
@@ -491,5 +499,5 @@ function start(){
 }
 try{start()}catch(err){
   console.error(err)
-  el('splash').innerHTML='<img width="54" src="/mark.svg" alt=""><p>Goldwake needs WebGL 2. Try a browser with hardware acceleration enabled.</p>'
+  el('splash').innerHTML='<img width="54" src="/pennant.svg" alt=""><p>Goldwake needs WebGL 2. Try a browser with hardware acceleration enabled.</p>'
 }

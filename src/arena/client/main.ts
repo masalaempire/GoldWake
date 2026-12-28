@@ -111,6 +111,7 @@ function start() {
     $('matchHint').classList.remove('error')
     hide('cancelJoin', !joining)
     hide('options', invited)
+    hide('gameMode', invited)
     hide('invited', !invited)
     const local = code === 'LOCAL' || localRoom(code)
     const typed = local && pin.value.trim() ? readLocalCode(pin.value) : ''
@@ -123,7 +124,7 @@ function start() {
     view.setMode(matchMode, draft?.map)
     const defusal = matchMode === 'defusal'
     text('modeEyebrow', parkour ? 'Parkour · Knife only' : defusal ? 'Bomb defusal' : 'Round elimination')
-    text('modeIntro', parkour ? FINISH + ' jumps · ' + CHECKPOINTS.length + ' checkpoints · No damage' :
+    text('modeIntro', parkour ? FINISH + ' jumps · ' + CHECKPOINTS.length + ' checkpoints · Knife only · No damage' :
       customInvite ? 'The host sets the map and match rules.' :
       draft ? (defusal ? 'Two bombsites' : 'One life per round') + ' · ' + formatRounds(matchMode, draft.rounds) :
       defusal ? 'Two bombsites · First to 13 · Sides swap at half' : 'One life per round · First to 5 wins')
@@ -222,6 +223,16 @@ function start() {
       text('lanCopyStatus', 'Log selected. Use Copy to share it.')
     }
   }
+  const sections = [...document.querySelectorAll<HTMLButtonElement>('#settingsPages button')]
+  function selectPage(id: string) {
+    for (const button of sections) {
+      const page = button.getAttribute('aria-controls')!
+      button.setAttribute('aria-pressed', String(page === id))
+      hide(page, page !== id)
+    }
+    $('settingsBody').scrollTop = 0
+  }
+  for (const button of sections) button.onclick = () => selectPage(button.getAttribute('aria-controls')!)
   function settings() {
     refreshGraphics()
     const parkour = matchMode === 'parkour'
@@ -229,12 +240,15 @@ function start() {
       publicRoom(net.room) ? 'hidden' : frame.phase !== 'warmup' ? 'locked' : net.id === frame.host ? 'host' : 'guest'
     lobby.refresh(matchMode, access, frame?.rules ?? (access === 'create' ? drafts[matchMode] : defaults(matchMode)))
     text('sound', sound.enabled ? 'On' : 'Off')
+    $('sound').setAttribute('aria-pressed', String(sound.enabled))
     text('screen', document.fullscreenElement ? 'Windowed' : 'Fullscreen')
     text('pauseTitle', frame ? 'Arena menu' : 'Settings')
     text('back', frame ? 'Resume' : 'Done')
     hide('roomInfo', !frame)
     hide('group', !frame)
     const log = (frame ? net.local : code === 'LOCAL' || localRoom(code)) ? net.lanLog : undefined
+    hide('matchPage', !frame && access === 'hidden' && !log)
+    text('matchPageTitle', frame ? 'Match' : access === 'create' ? 'Lobby' : 'LAN log')
     hide('lanDiagnostics', !log)
     if (log) {
       const detail = !frame ? 'Last Local Wi-Fi session' : net.relayReason ||
@@ -342,30 +356,43 @@ function start() {
   const bindings = bindEditor(ctl.bindings, refreshBindings)
   refreshBindings()
 
+  let returnFocus: HTMLElement | undefined
   function show(next: typeof panel) {
     if (next === 'shop' && matchMode === 'parkour') return
     if (next === 'shop' && frame?.rules && frame.rules.loadout !== 'shop')
       return toast('The host selected a fixed loadout.')
     if (bindings.open) bindings.close()
+    const modal = next === 'pause' || next === 'shop'
+    if (modal && !panel && !ctl.active && document.activeElement instanceof HTMLElement)
+      returnFocus = document.activeElement
     panel = next
     hud.score(false)
+    $('front').inert = $('hud').inert = $('board').inert = modal
     hide('pause', next !== 'pause')
     hide('shop', next !== 'shop')
     hide('chat', next !== 'chat')
     if (ctl.active) ctl.setPaused(!!panel)
-    if (next === 'shop') shop.show(frame)
+    if (next === 'shop') {
+      shop.show(frame)
+      $('closeShop').focus({ preventScroll: true })
+    }
     if (next === 'pause') {
       refreshBindings()
       if (net.lanLog) hide('toast', true)
       showLanLog(false)
       settings()
-      $('pause').querySelector('.panel')!.scrollTop = 0
+      selectPage(frame ? 'session' : 'general')
+      $('resume').focus({ preventScroll: true })
     }
     if (next === 'chat') {
       text('channel', teamChat ? 'Team' : 'All')
       say.value = ''
       say.focus()
     } else say.blur()
+    if (!modal && returnFocus) {
+      if (!ctl.active) returnFocus.focus({ preventScroll: true })
+      returnFocus = undefined
+    }
   }
   function stop() {
     ctl.active = false
@@ -430,7 +457,7 @@ function start() {
   $('startGame').onclick = $('menuStart').onclick = launch
   $('browse').onclick = $('shopBtn').onclick = () => show('shop')
   $('menuBtn').onclick = $('prefs').onclick = () => show('pause')
-  $('lobbyShortcut').onclick = () => { show('pause'); lobby.open() }
+  $('lobbyShortcut').onclick = () => { show('pause'); selectPage('session'); lobby.open() }
   $('leave').onclick = stop
   $('cancelJoin').onclick = stop
   for (const id of ['resume', 'back', 'done', 'closeShop']) $(id).onclick = () => show('')

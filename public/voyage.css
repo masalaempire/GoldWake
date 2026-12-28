@@ -1,0 +1,306 @@
+/* Ship, heading and race score share one safe area. The projected chart
+   markers use the measured bounds of these instruments in hud.ts. */
+#hud {
+  --edge:clamp(12px,2.4vmin,28px);
+  --port:max(var(--edge),var(--safe-l));
+  --starboard:max(var(--edge),var(--safe-r));
+  --top:max(var(--edge),var(--safe-t));
+  --bottom:max(var(--edge),var(--safe-b));
+  --instrument:222px;
+  --instrument-h:94px;
+  --rack:304px;
+  --tools-h:46px;
+  --quick-h:42px;
+  --hands:calc(var(--bottom) + 96px);
+  font:600 16px/1.2 Cond,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#hud button,#hud #stick,#chatForm{pointer-events:auto}
+#guide,#blood,#death,#touch{position:absolute;inset:0;width:100%;height:100%}
+#instruments{
+  position:absolute;inset:var(--top) var(--starboard) auto var(--port);
+  display:grid;grid-template-columns:var(--instrument) minmax(0,1fr) var(--instrument);align-items:start;column-gap:12px
+}
+#shipStatus,#score,#playerbar,#quick,#orders,#hint,#log>div,#chatLines>div{background:var(--slab)}
+#shipStatus,#score{
+  display:grid;align-items:center;text-align:left;
+  height:var(--instrument-h);grid-template-rows:1.4fr 1fr 1.1fr;gap:2px;
+  padding:7px 14px 9px;clip-path:var(--cut)
+}
+#hud :where(.ident,.hull,.cargo,#raceTimer,.bank,.wallet,.vitals,#belt,#prompt,#quick,#quick button,#station>div,#chatForm){
+  display:flex;align-items:center;gap:7px
+}
+#hud .ident b{
+  flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font:400 24px/1.15 Pirata,serif;letter-spacing:.02em
+}
+#crewFlag{font-size:19px}
+#shipStatus [data-icon=crew]{color:var(--soft);font-size:13px}
+#shipStatus kbd{font-size:13px;color:var(--soft)}
+#count{font-weight:700}
+#hud .hull{color:var(--soft);font-size:14px}
+#hud .hull small{font-size:14px}
+#hud .gauge{height:6px;flex:1;background:#ffffff2b}
+#hud .gauge i{display:block;height:100%;transition:width .17s;background:var(--tide)}
+#hud .cargo,#hud .wallet{color:var(--soft)}
+#hud .cargoLabel,#shopState,#hud .bank small{font:700 14px/1 Cond,sans-serif;letter-spacing:.055em;text-transform:uppercase}
+#hud .cargo b,#hud .wallet b{color:var(--text);font-size:18px}
+#hud #raceTimer{margin-left:auto;gap:4px;color:var(--paper);font-size:18px}
+#raceTimer time{text-align:right;min-width:4ch}
+#raceTimer.urgent time{background:var(--ember);color:var(--ink);padding:1px 4px}
+#raceTimer.urgent [data-icon=timer]{display:none}
+#hud :is(.cargo,.wallet,#raceTimer) [data-icon]{font-size:13px}
+#hud .bank{color:var(--gold);font-size:17px}
+#hud .bank b{font:800 27px/1 Cond,sans-serif}
+#target{color:var(--text);font-size:18px}
+#hud .bank small{margin-left:auto;color:var(--soft)}
+#hud #progress{background:var(--gold)}
+#hud .wallet [data-icon]{color:var(--gold)}
+#hud .wallet b{flex:1}
+#score.docked #shopState{color:var(--gold)}
+#score.atSea #shopState::before,#belt .locked::after{
+  content:"";display:inline-block;width:11px;height:13px;background:currentColor;vertical-align:-1px;margin-right:5px;
+  clip-path:polygon(0% 100%,0% 40%,15% 40%,15% 17%,30% 0%,70% 0%,85% 17%,85% 40%,68% 40%,68% 23%,55% 16%,45% 16%,32% 23%,32% 40%,100% 40%,100% 100%)
+}
+#course{display:grid;justify-items:center;gap:6px;justify-self:center;width:min(100%,370px)}
+#compass{width:100%;height:48px}
+#hint{max-width:100%;padding:5px 11px;text-align:center;color:var(--paper);font-size:16px}
+#hint:empty,#prompt:empty,#orders:has(#prompt:empty):has(#station:empty),#log:empty,body:has(#notice.live) #hint{display:none}
+#hud.scoped :is(#orders,#hint,#toolInfo,#log){visibility:hidden}
+#hud.scoped :is(#shipStatus,#score,#playerbar,#quick){opacity:.35}
+#log{
+  position:absolute;top:calc(var(--top) + var(--instrument-h) + 8px);right:var(--starboard);
+  display:flex;align-items:flex-end;flex-direction:column;gap:3px;max-width:min(340px,33vw)
+}
+#log>div{padding:5px 10px;animation:race-feed 4.8s both;overflow-wrap:anywhere}
+#log .alert{border-right:4px solid var(--signal);color:var(--text)}
+@keyframes race-feed{0%{opacity:0;transform:translateX(10px)}5%,86%{opacity:1;transform:none}100%{opacity:0}}
+
+/* A single rail for tools and ammunition. The inverted slot is also the
+   selection cue for players who can't distinguish the accent colors. */
+#playerbar{
+  position:absolute;left:var(--port);bottom:var(--bottom);width:var(--rack);
+  clip-path:var(--cut)
+}
+#hud .vitals{min-height:44px;padding:4px 12px}
+#hud .vitals b{font:800 29px/1 Cond,sans-serif;min-width:3ch}
+#hud .vitals [data-icon]{color:var(--ember);font-size:14px}
+#hud .vitals .gauge{flex:0 0 25%}
+#hud #health{background:var(--ember)}
+#hud :is(.vitals,.hull).low{color:var(--ember)}
+#hud .low .gauge i{background:var(--signal)}
+#toolInfo{color:var(--text);text-align:right;min-width:0;line-height:1.05;margin-left:auto;font-size:17px}
+#toolInfo:empty{display:none}
+#toolInfo small{display:block;color:var(--soft);font:600 14px/1.15 Cond,sans-serif}
+#toolInfo.running:not(:empty)::before{content:"Sprinting";color:var(--tide);padding-right:7px}
+#hud #belt{gap:0;border-top:1px solid var(--rule)}
+#belt button{
+  position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
+  height:var(--tools-h);flex:1;color:var(--soft);font-size:20px
+}
+#belt button + button{border-left:1px solid var(--rule)}
+#belt button small{position:absolute;left:4px;top:2px;font-size:12px}
+#belt button:not(.round) .icon{margin-left:5px}
+#belt.off{opacity:.55}
+#belt .round{font:700 15px/1 Cond,sans-serif;padding-left:7px}
+#belt .round.locked{color:var(--soft);padding-right:7px}
+#belt .locked::after{position:absolute;right:4px;top:4px;width:8px;height:10px;margin:0}
+#belt button.active{background:var(--gold);color:var(--ink)}
+#belt button.active:focus-visible{outline-color:var(--ink)}
+#belt button:active{color:var(--ink);background-color:var(--paper)}
+
+/* The interaction cue joins the station readout while at a post, leaving
+   the horizon and the ballistics markings clear. */
+#orders{
+  position:absolute;top:calc(50% + clamp(45px,9vh,86px));left:50%;transform:translateX(-50%);
+  display:grid;align-items:center;justify-items:center;width:max-content;max-width:min(88vw,455px);
+  padding:6px 11px;gap:6px 14px;clip-path:var(--cut);animation:order-in .13s ease-out
+}
+@keyframes order-in{from{opacity:0;transform:translate(-50%,4px)}}
+#hud #prompt{font:600 16px/1.18 Barlow,sans-serif}
+#prompt span{overflow-wrap:anywhere}
+#prompt kbd{background:var(--paper);color:var(--ink);font-size:16px;padding:2px 6px}
+#station{display:contents}
+#orders:has(#station:not(:empty)){
+  top:auto;bottom:var(--bottom);padding:9px 16px;text-align:center;
+}
+#orders:has(#station:not(:empty) + #prompt:not(:empty)){grid-template-columns:auto auto}
+#station>div{font-size:19px;justify-content:center}
+#station .icon,#station b{color:var(--gold)}
+#station small{grid-row:2;grid-column:1/-1;color:var(--soft);font-size:15px;font-weight:600}
+#station strong{color:var(--text)}
+#station:not(:empty) + #prompt{grid-column:2;grid-row:1;font:600 16px/1.2 Cond,sans-serif}
+
+/* Crew tools and chat */
+#corner{position:absolute;right:var(--starboard);bottom:var(--bottom);display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+#hud #quick{gap:0;clip-path:var(--cut)}
+#hud #quick button{height:var(--quick-h);justify-content:center;padding:0 10px;gap:6px;font-weight:700}
+#quick kbd{color:var(--soft)}
+#chatLines,#hud #chatForm{
+  width:min(344px,calc(100vw - var(--port) - var(--starboard)));font:500 15px/1.3 Barlow,sans-serif;
+}
+#chatLines{
+  display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;gap:3px;
+  overflow:hidden;max-height:28vh;opacity:0;transition:opacity .3s
+}
+#chatLines:empty{display:none}
+#chatLines.visible{opacity:1;transition-duration:.1s}
+#chatLines>div{flex:none;padding:6px 10px;max-width:100%;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#chatLines b,#chatChannel{color:var(--gold)}
+#chatLines .team b,#chatForm.team #chatChannel{color:var(--tide)}
+#chatLines .team b::before{content:"Team";margin-right:6px;text-transform:uppercase;font:700 .84em Cond,sans-serif;letter-spacing:.06em}
+#hud #chatForm{gap:0;background:var(--ink);padding:3px}
+#chatForm input{flex:1;background:var(--raised);padding:9px;font-size:16px}
+#chatForm input:focus{outline:0;box-shadow:inset 0 -2px var(--gold)}
+#chatForm button{font:700 17px Cond,sans-serif;padding:0 12px;min-height:42px}
+#hud #chatForm:not([hidden])~#quick,#hud:has(#chatForm:not([hidden])) #touch{display:none}
+@media(hover:hover){
+  #shipStatus:hover,#score:hover,#belt button:not(.active):hover,#quick button:hover,#chatForm button:hover{background-color:var(--raised);color:var(--text)}
+}
+#blood{opacity:0;background:radial-gradient(transparent 42%,#d53528c4)}
+#death{display:grid;place-items:center;text-align:center;background:#070e1f8c;z-index:3}
+#death>div{padding:17px 34px 22px;background:var(--slab);clip-path:var(--cut);animation:unfold .16s ease-out}
+#death .icon{color:var(--ember);margin:0 auto 8px;font-size:25px}
+#death p{color:var(--paper);margin-top:7px;font-size:18px}
+#death b{color:var(--gold)}
+
+/* Thumb clusters stay clear of the inventory, including while using a
+   cannon. Keep the stick's 38px travel in sync with Controls.touchControls. */
+.touch #hud :is(kbd,#belt small){display:none}
+.touch #hud #belt button{padding:0}
+.touch #hud #belt .icon{margin:0}
+.touch #hud #quick button{min-width:55px}
+.touch #corner:has(#chatForm[hidden]) #chatLines{margin-bottom:190px;width:min(290px,38vw)}
+#touch{--pad-size:59px;--gap:9px;--hand-r:calc(var(--starboard) + 10px);pointer-events:none}
+#touch #stick,#touch button{
+  position:absolute;touch-action:none;display:grid;place-items:center;
+  width:var(--pad-size);height:var(--pad-size);border-radius:50%;border:1.5px solid #fcf6dfab;background:#0d192cb8;
+  color:var(--text);font:700 17px/1 Cond,sans-serif
+}
+#touch #stick{left:calc(var(--port) + 8px);bottom:var(--hands);width:114px;height:114px;background:#0d192c6e}
+#stick i{border-radius:50%;width:43px;height:43px;background:#fff6dfb8;border:2px solid var(--ink)}
+#hop,#fireTouch{right:var(--hand-r)}
+#aimTouch,#useTouch{right:calc(var(--hand-r) + var(--pad-size) + var(--gap) + 6px)}
+#hop,#aimTouch{bottom:calc(var(--hands) + var(--pad-size) + var(--gap) + 6px)}
+#fireTouch,#useTouch{bottom:var(--hands)}
+#touch #fireTouch{width:calc(var(--pad-size) + 6px);height:calc(var(--pad-size) + 6px);border:2px solid var(--paper)}
+#hud:has(#belt.off) #fireTouch{opacity:.65}
+#hud:not(.scoped) #orders.actionable~#touch #useTouch,#touch #aimTouch.active,#touch button:active{background:var(--gold);color:var(--ink);border-color:var(--ink)}
+
+@media(max-width:1099px){
+  #hud{--rack:272px;--instrument:194px;--instrument-h:88px}
+  #hud .bank small,#shipStatus kbd{display:none}
+  #target{margin-left:auto}
+  #toolInfo{font-size:16px}
+  #hud .vitals .gauge{flex-basis:21%}
+  #hud #quick button{padding:0 7px;font-size:15px}
+  #shipStatus,#score{padding-inline:10px}
+  #station>div{font-size:17px}
+  #orders:has(#station:not(:empty)){gap:4px 10px;padding:7px 12px}
+  #hud #orders:has(#station:not(:empty)) #prompt{font-size:15px}
+  #log>div{font-size:14px}
+}
+@media(max-width:959px){
+  #orders:has(#station:not(:empty)){bottom:var(--hands);max-width:min(54vw,390px)}
+  #hud :is(.vitals,#prompt){font-size:15px}
+  #hud #quick kbd{display:none}
+  #hud #quick button{min-width:52px}
+  #hud .ident b{font-size:22px}
+  #instruments{column-gap:8px}
+}
+@media(max-width:819px),(max-height:580px){
+  #hud{--instrument:172px;--instrument-h:78px;--rack:250px;--edge:10px;--tools-h:43px;--hands:calc(var(--bottom) + 86px)}
+  #hud .bank b{font-size:22px}
+  #hud #target,#hud #raceTimer{font-size:16px}
+  #hud :is(.ident,.hull,.wallet,.bank,.cargo){gap:5px}
+  #hud .cargoLabel,#shopState{font-size:13px}
+  #shipStatus.loaded .cargoLabel{display:none}
+  #hud .ident b{font-size:20px}
+  #hud .wallet b,#hud .cargo b{font-size:16px}
+  #hud :is(.vitals,.cargo,#raceTimer,.wallet) [data-icon]{font-size:12px}
+  #hud .hull small{font-size:13px}
+  #shipStatus,#score{padding:6px 9px 7px}
+  #hud .vitals{min-height:33px;padding:4px 10px}
+  #hud .vitals b{font-size:20px}
+  #toolInfo{font-size:15px}
+  #toolInfo small{font-size:13px}
+  #belt button{font-size:18px}
+  #belt .round{font-size:14px}
+  #compass{height:42px}
+  #hint,#station small{font-size:14px}
+  #chatLines{font-size:14px}
+}
+/* Portrait phones get full-width touch rows for gear and navigation. */
+@media(max-width:599px) and (min-height:521px),(max-width:599px) and (orientation:portrait){
+  #hud{
+    --instrument:calc((100vw - var(--port) - var(--starboard) - 6px) / 2);
+    --rack:calc(100vw - var(--port) - var(--starboard));
+    --hands:calc(var(--bottom) + 140px);--quick-h:43px;--tools-h:46px
+  }
+  #instruments{grid-template-columns:1fr 1fr;gap:6px}
+  #course{grid-column:1/-1;grid-row:2;gap:3px;width:min(100%,306px)}
+  #hud #quick,#corner{width:var(--rack)}
+  #hud #quick button{flex:1;font-size:16px}
+  #playerbar{bottom:calc(var(--bottom) + var(--quick-h) + 4px)}
+  #hud:has(#chatForm:not([hidden])) #playerbar{bottom:calc(var(--bottom) + 52px)}
+  #orders:has(#station:not(:empty)){max-width:var(--rack)}
+  #hud:has(#station:not(:empty)){--hands:calc(var(--bottom) + 198px)}
+  #hud #orders:has(#station:not(:empty)){bottom:calc(var(--bottom) + 134px);max-width:var(--rack)}
+  #orders{top:calc(50% + 6vh)}
+  #log{top:calc(var(--top) + 162px);max-width:66vw}
+  .touch #corner:has(#chatForm[hidden]) #chatLines{margin-bottom:243px;width:72vw;max-height:16vh}
+  #hud #chatForm,#chatLines{width:var(--rack)}
+  #chatLines{max-height:22vh}
+}
+@media(max-width:370px){
+  #hud{--edge:7px}
+  #hud .cargoLabel{display:none}
+  #crewFlag{font-size:15px}
+  #hud .ident b{font-size:18px}
+  #hud :is(.wallet,.cargo,.hull,.bank){gap:4px}
+  #hud :is(#raceTimer,#target,#wallet,#cargo){font-size:15px}
+  #hud #shopState{font-size:12px}
+  #touch{--pad-size:52px;--gap:6px;--hand-r:calc(var(--starboard) + 4px)}
+  #touch #stick{left:var(--port)}
+}
+@media(max-height:680px) and (max-width:599px) and (min-height:521px),(max-height:680px) and (orientation:portrait){
+  #hud{--quick-h:39px;--tools-h:41px;--hands:calc(var(--bottom) + 127px)}
+  #hud:has(#station:not(:empty)){--hands:calc(var(--bottom) + 127px)}
+  #hud #orders:has(#station:not(:empty)){bottom:auto;top:calc(var(--top) + 175px)}
+  #orders{top:calc(50% + 32px);max-width:calc(100vw - 226px);text-align:center;padding:5px 6px}
+  #touch{--pad-size:47px;--gap:6px;--hand-r:var(--starboard)}
+  #touch #stick{left:var(--port);width:102px;height:102px}
+  #touch #stick i{width:36px;height:36px}
+}
+@media(max-height:580px){
+  #hint,#log{display:none}
+  #hud #orders:has(#station:not(:empty)){top:calc(var(--top) + 135px)}
+}
+@media(max-height:580px) and (min-width:600px),(max-height:520px) and (orientation:landscape){
+  #hud{--edge:7px;--quick-h:40px;--tools-h:41px;--hands:calc(var(--bottom) + 84px)}
+  #orders{top:calc(50% + 38px);max-width:min(350px,calc(100vw - 280px))}
+  #hud #orders:has(#station:not(:empty)){top:auto;bottom:var(--hands);max-width:min(390px,calc(100vw - 260px))}
+  #touch{--pad-size:49px;--gap:7px;--hand-r:calc(var(--starboard) + 4px)}
+  #touch #stick{left:calc(var(--port) + 4px);width:106px;height:106px}
+  #touch #stick i{width:36px;height:36px}
+  .touch #corner:has(#chatForm[hidden]) #chatLines{margin-bottom:150px;max-height:18vh}
+}
+/* Keep the 75 m aim mark above the gear row clear of cannon instructions. */
+@media(max-height:580px) and (orientation:landscape){
+  #hud #orders:has(#station.rounds:not(:empty)){top:calc(var(--top) + 47px);bottom:auto}
+}
+@media(max-height:520px) and (max-width:599px) and (orientation:landscape){
+  #hud{--instrument:160px;--rack:242px}
+  #hud .cargoLabel{display:none}
+  #hud #quick button{padding:0 5px;min-width:47px}
+  #hud #orders:has(#station:not(:empty)){bottom:calc(var(--bottom) + 78px);max-width:calc(100vw - 242px);padding:4px 8px;gap:3px 8px}
+  #hud #orders:has(#station:empty){top:calc(50% + 31px);padding:4px 7px;text-align:center}
+  #hud #prompt{font-size:14px}
+  #station>div{font-size:16px}
+  #hud #chatForm,#chatLines{width:min(50vw,270px)}
+}
+@media(max-width:540px) and (orientation:landscape){
+  #hud #orders:has(#station.rounds:not(:empty)){top:calc(var(--top) + var(--instrument-h) + 4px)}
+  #hud #orders:has(#station:not(:empty)) #prompt,#station>div{font-size:14px}
+  #station .icon{display:none}
+}

@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a202b">
+<meta name="theme-color" content="#101d32">
 <title>FPS Arena · Goldwake</title>
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/fps/arena.css">
+<link rel="stylesheet" href="/fps/armory.css">
+<link rel="stylesheet" href="/fps/hud.css">
 <link rel="stylesheet" href="/account.css">
 <link rel="stylesheet" href="/fps/locker.css">
 <link rel="stylesheet" href="/fps/trade.css">
@@ -16,38 +19,60 @@
 <canvas id="world" tabindex="-1" aria-label="Breakwater first-person arena"></canvas>
 <section id="front" aria-label="FPS Mode">
   <header>
-    <a class="brand" id="harbor" href="/"><span data-icon="chevron"></span><img src="/mark.svg" alt="">Goldwake</a>
+    <a class="brand" id="harbor" href="/" aria-label="Return to Goldwake harbor"><span data-icon="chevron"></span><img src="/pennant.svg" alt=""><span>Goldwake</span></a>
     <nav id="lockerNav" class="lockerTabs" aria-label="Weapon finishes" hidden>
       <button data-locker="shop" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10h18l-2-6H5zm2 1v9h14v-9m-9 9v-6h4v6M9 4l-1 6m7-6 1 6"/></svg>Shop</button>
       <button data-locker="crates" aria-haspopup="dialog"><span data-icon="chest"></span>Crates</button>
       <button data-locker="inventory" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Inventory</button>
       <button data-locker="trade" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-5-5m6 13H4l5 5"/></svg>Trade</button>
     </nav>
+    <button id="browse" aria-label="Armory" title="Armory"><span data-icon="rifle"></span>Armory</button>
     <div class="tools">
       <button id="account" aria-haspopup="dialog" hidden></button>
-      <button id="browse"><span data-icon="rifle"></span>Armory</button>
       <button id="prefs" aria-label="Settings" title="Settings"><span data-icon="gear"></span></button>
       <button id="display" aria-label="Fullscreen" title="Fullscreen"><span data-icon="expand"></span></button>
     </div>
   </header>
   <main>
-    <div class="eyebrow"><span data-icon="sights"></span><span id="modeEyebrow">Round elimination</span><i></i></div>
-    <h1>FPS <em>Arena</em></h1>
-    <p class="intro" id="modeIntro">One life per round · First to 5 wins</p>
+    <div class="arenaTitle">
+      <h1>FPS Arena</h1>
+      <div class="mapTitle"><span data-icon="pin"></span><span id="mapLabel">Breakwater</span></div>
+    </div>
     <form id="enter" autocomplete="off">
-      <label class="handle"><span data-icon="name"></span><input id="alias" aria-label="Player name" maxlength="18" placeholder="Enter your name" spellcheck="false" required></label>
+      <div id="gameMode" role="group" aria-label="Game mode">
+        <button type="button" aria-pressed="true" data-mode="elimination">
+          <svg class="modeIcon" aria-hidden="true" viewBox="0 0 48 48">
+            <path d="M9 4 34 29l-5 5L4 9 3 3Zm19 32 9-10 3 3-3 4 5 5 2 1-5 5-1-2-5-5-4 3-3-3Z"/>
+            <path d="m31 22-5-5L39 4l6-1-1 6ZM21 31l-3 3-5-5 3-3zM8 29l3-3 11 11-3 3-4-3-5 5-1 2-5-5 2-1 5-5z"/>
+          </svg>
+          Elimination
+        </button>
+        <button type="button" aria-pressed="false" data-mode="defusal">
+          <svg class="modeIcon" aria-hidden="true" viewBox="0 0 48 48">
+            <path d="m29 9 8 6-4 6A15 15 0 1 1 23 16Zm-12 11c-6 2-8 7-7 12l4-1c0-5 3-7 6-8Z" fill-rule="evenodd"/>
+            <path d="m34 11 4-5M39 11l6-1M40 15l4 3M30 6V2" stroke="currentColor" stroke-width="3"/>
+          </svg>
+          Bomb Defusal
+        </button>
+        <button type="button" aria-pressed="false" data-mode="parkour">
+          <svg class="modeIcon" aria-hidden="true" viewBox="0 0 48 48">
+            <path d="M2 36h12v7H2zm15-7h11v14H17zm14-7h14v21H31zm0-19 16 6-13 6v5h-3zM4 23l12-12-4-4 14-1-1 14-5-5L8 27Z"/>
+          </svg>
+          Parkour
+        </button>
+      </div>
+      <div id="modeBrief">
+        <span id="modeEyebrow">Round elimination</span>
+        <p id="modeIntro" aria-live="polite">One life per round · First to 5 wins</p>
+      </div>
+      <label class="handle identity"><span data-icon="name"></span><input id="alias" aria-label="Player name" maxlength="18" placeholder="Enter your name" spellcheck="false" required></label>
       <div id="options">
-        <div class="segment" id="gameMode" aria-label="Game mode">
-          <button type="button" aria-pressed="true" data-mode="elimination">Elimination</button>
-          <button type="button" aria-pressed="false" data-mode="defusal">Bomb Defusal</button>
-          <button type="button" aria-pressed="false" data-mode="parkour">Parkour</button>
-        </div>
-        <div class="segment" id="access" aria-label="Room type">
+        <div class="segment" id="access" role="group" aria-label="Room type">
           <button type="button" aria-pressed="true" data-code="OPEN">Public</button>
           <button type="button" aria-pressed="false" data-code="">Private</button>
           <button type="button" aria-pressed="false" data-code="LOCAL">Local Wi-Fi</button>
         </div>
-        <div id="sizes" class="segment" aria-label="Players per team"></div>
+        <div id="sizes" class="segment" role="group" aria-label="Players per team"></div>
         <label class="sideChoice" id="regionRow" hidden>Server region<select id="region">
           <option value="BJ" selected>Beijing</option>
           <option value="auto">Auto · Lowest ping</option>
@@ -65,16 +90,18 @@
         <span data-icon="coin"></span><strong>Finish rewards</strong><span id="prizeNote"></span>
         <div id="prizeTiers" aria-label="Coins by finish time"></div>
       </div>
-      <button id="play" class="primary" type="submit"><span id="action">Enter arena</span><span data-icon="enter"></span></button>
+      <div class="launch">
+      <button id="play" class="primary" type="submit"><span id="action" role="status">Enter arena</span><span data-icon="enter"></span></button>
       <div id="lanTools" hidden>
         <button type="button" id="checkLAN">Check this browser</button>
         <a href="/fps/Goldwake-LAN.zip" download>Download LAN host</a>
       </div>
       <p id="matchHint" role="status">Warm up for free while others join.</p>
+      </div>
     </form>
     <button id="cancelJoin" type="button" hidden>Cancel</button>
   </main>
-  <div class="mapTitle"><span data-icon="pin"></span><span id="mapLabel">Breakwater</span></div>
+
 </section>
 <section id="hud" aria-label="Arena" hidden>
   <div id="coinCredit" role="status" hidden><span data-icon="coin"></span><span id="coinAmount"></span></div>
@@ -82,29 +109,32 @@
   <div id="hurt"></div><div id="bearing" hidden><i></i></div>
   <div id="mates"></div>
   <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
-  <div id="crossHit" hidden>╳</div>
+  <div id="crossHit" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="m3 3 5 5m8 8 5 5M3 21l5-5m8-8 5-5"/></svg></div>
   <div id="damage"></div>
-  <button id="match" title="Scoreboard">
+  <button id="match" title="Scoreboard" aria-controls="board" aria-expanded="false">
     <span class="tide"><span class="team"><span id="role0">Tide</span><small id="alive0"></small></span><b id="total0">0</b></span>
     <span class="timer"><small id="stage"></small><time id="clock"></time></span>
-    <span class="ember"><b id="total1">0</b><span class="team"><span id="role1">Ember</span><small id="alive1"></small></span></span>
+    <span class="ember"><span class="team"><span id="role1">Ember</span><small id="alive1"></small></span><b id="total1">0</b></span>
     <i id="courseTrack" hidden><b></b></i>
   </button>
-  <div id="matchTools"><div id="tip"></div><div id="customTip"></div>
-    <div id="bombStatus" hidden></div>
-    <div id="bombProgress" hidden><span id="bombAction"></span><i><b id="bombFill"></b></i></div>
+  <div id="matchTools">
+    <div class="instructions" role="status">
+      <div id="tip"></div><div id="customTip"></div>
+      <div id="bombStatus" hidden></div>
+      <div id="bombProgress" hidden><span id="bombAction"></span><i><b id="bombFill"></b></i></div>
+    </div>
     <button class="primary" id="startGame" hidden><kbd id="startKey"></kbd> Start game</button>
   </div>
   <div id="readout">
     <button id="menuBtn" aria-label="Menu"><span data-icon="gear"></span><kbd>Esc</kbd></button>
     <span id="stats"></span>
+    <canvas id="tacticalMap" width="180" height="215" aria-label="Tactical map" hidden></canvas>
   </div>
-  <canvas id="tacticalMap" width="180" height="215" aria-label="Tactical map" hidden></canvas>
   <div id="feed" aria-live="polite"></div>
-  <div id="award" hidden></div>
+  <div id="award" role="status" hidden></div>
   <div id="runSpeed" hidden><strong id="velocity"></strong> m/s</div>
   <div id="clutch" hidden>
-    <div id="replayHit" aria-hidden="true" hidden>╳</div>
+    <div id="replayHit" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="m3 3 5 5m8 8 5 5M3 21l5-5m8-8 5-5"/></svg></div>
     <div class="replayTop"><span class="replayLabel"><i></i>Clutch replay</span><strong id="replayResult"></strong></div>
     <div class="replayCard">
       <div><small id="replayTeam"></small><strong id="replayName"></strong></div>
@@ -112,23 +142,22 @@
       <div class="replayTrack"><i id="replayProgress"></i></div>
     </div>
   </div>
-  <div id="spec" hidden></div>
+  <div id="spec" hidden><small id="downBy"></small><span id="watching"></span></div>
   <div id="load" hidden><span>Reloading</span><i></i></div>
   <div id="left">
-    <div id="teamBadge"></div>
-    <div class="health"><span data-icon="health"></span><strong id="hp">100</strong>
-      <div class="bars"><i><b id="hpBar"></b></i><i><b id="armorBar"></b></i></div>
-      <span data-icon="shield"></span><span id="armor">0</span><span id="helm" data-icon="helmet" hidden></span>
+    <div class="health"><span data-icon="health" aria-label="Health" role="img"></span><strong id="hp">100</strong>
+      <div class="bars"><div id="teamBadge"></div><i><b id="hpBar"></b></i><i><b id="armorBar"></b></i></div>
+      <div class="armor"><span data-icon="shield" aria-label="Armor" role="img"></span><span id="armor">0</span><span id="helm" data-icon="helmet" aria-label="Helmet" role="img" hidden></span></div>
     </div>
-    <div class="purse"><span data-icon="coin"></span><span id="money"></span><button id="shopBtn"><kbd id="buyKey"></kbd> Buy</button><button id="inviteBtn"><span data-icon="link"></span><kbd id="inviteKey"></kbd> Invite</button></div>
+    <div class="purse"><span class="cash"><span data-icon="coin"></span><span id="money"></span></span><button id="shopBtn"><kbd id="buyKey"></kbd> Buy</button><button id="inviteBtn" aria-label="Copy invite"><span data-icon="link"></span><kbd id="inviteKey"></kbd> <span>Invite</span></button></div>
   </div>
   <div id="right">
     <div class="weapon"><div><strong><span id="weaponName"></span><span id="steadyPair" hidden aria-hidden="true"><i></i><i></i></span></strong><small id="mode"></small></div>
-      <div id="ammo"><b id="mag"></b><span id="reserve"></span></div></div>
-    <div id="belt"></div>
+      <div id="ammo" role="group" aria-label="Magazine and reserve"><b id="mag"></b><span id="reserve"></span></div></div>
+    <div id="belt" role="group" aria-label="Weapon slots"></div>
   </div>
   <div id="comms"><div id="messages" aria-live="polite"></div>
-    <form id="chat" hidden autocomplete="off"><button type="button" id="channel">All</button><input id="say" type="text" maxlength="140" aria-label="Chat message" enterkeyhint="send" placeholder="Message"><button type="submit" data-icon="enter" aria-label="Send"></button></form>
+    <form id="chat" hidden autocomplete="off"><button type="button" id="channel" title="Switch chat channel">All</button><input id="say" type="text" maxlength="140" aria-label="Chat message" enterkeyhint="send" placeholder="Message"><button type="submit" data-icon="enter" aria-label="Send"></button></form>
   </div>
   <div id="pad">
     <div id="stick"><i></i></div>
@@ -140,7 +169,7 @@
     <button id="touchChat">Chat</button>
   </div>
 </section>
-<section id="board" class="layer" aria-label="Scoreboard" hidden>
+<section id="board" class="layer" aria-labelledby="boardTitle" hidden>
   <div class="panel"><div class="panelHead"><div><small id="boardRound"></small><h2 id="boardTitle"></h2></div>
     <button id="closeBoard" class="close" data-icon="cross" aria-label="Close scoreboard"></button></div>
     <div id="mvp" hidden>
@@ -151,7 +180,7 @@
     <div id="table"></div><div id="next"></div>
   </div>
 </section>
-<section id="shop" class="layer" aria-label="Armory" hidden>
+<section id="shop" class="layer" role="dialog" aria-modal="true" aria-label="Armory" hidden>
   <div class="panel">
     <div class="panelHead">
       <div><small id="buyLabel">Breakwater</small><h2>Armory</h2></div>
@@ -159,17 +188,25 @@
     </div>
     <div id="categories" role="group" aria-label="Armory categories"></div>
     <div id="stock"></div>
-    <div id="details">
+    <div id="details" role="region" aria-label="Selected equipment">
       <img id="armoryArt" alt="">
-      <div id="description"><h3 id="itemTitle"></h3><small id="itemType"></small><p id="itemDetail"></p></div>
+      <div id="description"><small id="itemType"></small><h3 id="itemTitle"></h3><p id="itemDetail"></p></div>
       <div class="specs" id="itemStats"></div>
     </div>
     <div class="shopFoot"><span id="shopHint"></span><button id="done" class="primary">Done</button></div>
   </div>
 </section>
-<section id="pause" class="layer" aria-label="Settings and controls" hidden>
+<section id="pause" class="layer" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
   <div class="panel">
     <div class="panelHead"><div><small id="location">Breakwater</small><h2 id="pauseTitle">Settings</h2></div><button id="resume" class="close" data-icon="cross" aria-label="Close menu"></button></div>
+    <nav id="settingsPages" role="group" aria-label="Settings sections">
+      <button id="matchPage" aria-controls="session" aria-pressed="false" hidden><span data-icon="crew"></span><span id="matchPageTitle">Match</span></button>
+      <button aria-controls="general" aria-pressed="true"><span data-icon="sights"></span>General</button>
+      <button aria-controls="graphics" aria-pressed="false"><span data-icon="eye"></span>Graphics</button>
+      <button aria-controls="guide" aria-pressed="false"><span data-icon="book"></span>Guide</button>
+    </nav>
+    <div id="settingsBody" tabindex="-1">
+    <div id="session" hidden>
     <div id="roomInfo" hidden></div>
     <div id="lanDiagnostics" hidden>
       <p id="routeDetail" hidden></p>
@@ -208,23 +245,26 @@
       </fieldset>
       <p id="rulesHint"></p>
     </details>
-    <div class="settings">
-      <div class="row">Keyboard &amp; mouse<button id="editBinds" aria-haspopup="dialog">Keybinds</button></div>
-      <label>Mouse sensitivity<input id="mouse" type="range" min=".15" max="3" step=".05"><output id="mouseOut"></output></label>
-      <label>Scope sensitivity<input id="scope" type="range" min=".25" max="1.75" step=".05"><output id="scopeOut"></output></label>
-      <label>Field of view<input id="fov" type="range" min="55" max="90" step="1"><output id="fovOut"></output></label>
+    <div id="metrics"></div>
+    </div>
+    <div id="graphics" class="settings" hidden>
       <label>Graphics<select id="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option><option value="potato">Potato</option><option value="custom" disabled>Custom</option></select></label>
-      <details id="graphicsDetails"><summary>Graphics options</summary>
+      <details id="graphicsDetails" open><summary>Graphics options</summary>
         <div id="graphicsOptions" class="settings"></div>
         <small>Normal and surface maps use half the color texture dimensions. Ultra needs extra graphics memory.</small>
       </details>
       <div class="row" id="graphicsReload" hidden><span id="graphicsMessage" role="status"></span><button type="button" id="graphicsRestart">Reload now</button></div>
+    </div>
+    <div id="general" class="settings">
+      <div class="row">Keyboard &amp; mouse<button id="editBinds" aria-haspopup="dialog">Keybinds<span data-icon="chevron"></span></button></div>
+      <label>Mouse sensitivity<input id="mouse" type="range" min=".15" max="3" step=".05"><output id="mouseOut" for="mouse"></output></label>
+      <label>Scope sensitivity<input id="scope" type="range" min=".25" max="1.75" step=".05"><output id="scopeOut" for="scope"></output></label>
+      <label>Field of view<input id="fov" type="range" min="55" max="90" step="1"><output id="fovOut" for="fov"></output></label>
       <label>Crosshair<select id="sight"><option value="#7bffdf">Mint</option><option value="#ffffff">White</option><option value="#ffdd55">Gold</option><option value="#ff5382">Pink</option></select></label>
       <div class="row">Sound<button id="sound">On</button></div>
       <div class="row">Display<button id="screen">Fullscreen</button></div>
     </div>
-    <div id="metrics"></div>
-    <details id="guide"><summary>Controls &amp; rules</summary><div id="keys"></div>
+    <div id="guide" hidden><h3>Controls &amp; rules</h3><div id="keys"></div>
       <p id="parkourRules" hidden>Sprint and jump from the edge of each deck. Land on the numbered platforms in order. A fall returns you to the last checkpoint and the clock keeps running. Everyone carries a knife. You can pass through other runners and swings do no damage.</p>
       <div id="combatRules">
       <p>Run fastest with your knife, powder bomb or smoke flask. Pistols are slightly slower and primaries are slowest.</p>
@@ -236,7 +276,8 @@
       <p id="matchRules"></p>
       <p id="economyGuide">Earn 2,600 gold for a win and 1,900 otherwise. Kills pay 300, knife kills 650 and assists 150. Survivors carry gear forward.</p>
       </div>
-    </details>
+    </div>
+    </div>
     <div class="bottom"><button id="leave">Leave arena</button><button id="back" class="primary">Resume</button></div>
   </div>
 </section>
@@ -256,8 +297,8 @@
   </div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<div id="lost" hidden></div>
-<div id="opening"><img src="/mark.svg" width="62" height="62" alt=""><p>Opening FPS Arena…</p></div>
+<div id="lost" role="status" hidden></div>
+<div id="opening" role="status"><img src="/pennant.svg" width="62" height="62" alt=""><p>Opening FPS Arena…</p></div>
 <script type="module" src="/fps/arena.js"></script>
 </body>
 </html>

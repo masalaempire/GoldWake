@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import type { Offer } from '../arena/skins.ts'
-import type { TradeOrder, TradeUpdate } from '../arena/trade.ts'
+import { crateById, tradeQuantity, type TradeOrder, type TradeUpdate } from '../arena/trade.ts'
 import { AccountError, profile, readName } from './auth.ts'
 import { readLocker, readOffer, settleTrade, tradeSettled } from './locker.ts'
 
@@ -12,8 +12,8 @@ interface Socket {
   close(code: number, reason: string): void
   serializeAttachment(data: Attachment): void
 }
-type Attachment = { username: string; session: string; id?: string; settling?: boolean }
-type Member = { socket: Socket; username: string; key: string; session: string; credit: number; last: number }
+type Attachment = { username: string; session: string; id?: string; settling?: boolean; crates?: boolean }
+type Member = { socket: Socket; username: string; key: string; session: string; credit: number; last: number; crates: boolean }
 type Seat = { member: Member; offer: Offer; confirmed: boolean }
 type Trade = {
   id: string
@@ -32,7 +32,10 @@ const send = (member: Member, message: TradeUpdate) => {
 const error = (member: Member, message: string) => send(member, { t: 'error', message })
 const otherTab = 'You have a trade in another tab. Continue or cancel it there.'
 const offline = 'That player is unavailable. They must be in the online FPS lobby.'
-// Allow one quantity per finish in a full inventory, including ten-digit stacks.
+// Older lobbies assume every item is a skin. Never let a player approve
+// terms their tab cannot display, including after socket hibernation.
+const canTradeCrates = (seats: Seat[]) => seats.every(s => s.member.crates)
+// Allow one quantity per finish and sealed collection, including ten-digit stacks.
 const maxTradeLength = 10 * 1024
 
 export class TradeHall {
@@ -47,13 +50,13 @@ export class TradeHall {
   // Store no terms or approvals on a socket. If a coordinator restarts, even
   // both sides reconnecting cannot approve the forgotten revision. A commit
   // may have reached D1, so recover it by receipt instead of saying cancelled.
-  private remember({ socket, username, session }: Member, trade?: Trade) {
+  private remember({ socket, username, session, crates }: Member, trade?: Trade) {
     if (socket.readyState === 1)
-      socket.serializeAttachment({ username, session, id: trade?.id, settling: trade?.phase === 'settling' })
+      socket.serializeAttachment({ username, session, crates, id: trade?.id, settling: trade?.phase === 'settling' })
   }
-  open(socket: Socket, { username, session, id, settling }: Attachment, restored = false) {
+  open(socket: Socket, { username, session, id, settling, crates = false }: Attachment, restored = false) {
     const key = username.toLowerCase()
-    const member = { socket, username, session, key, credit: 24, last: Date.now() }
+    const member = { socket, username, session, key, credit: 24, last: Date.now(), crates }
     this.members.set(socket, member)
     const tabs = this.online.get(key) ?? new Set<Member>()
     tabs.add(member)
@@ -117,6 +120,7 @@ export class TradeHall {
       if (only && me.member !== only) continue
       const other = seats[1 - i]
       send(me.member, { t: 'state', id, peer: other.member.username, revision, expires,
+        canTradeCrates: canTradeCrates(seats),
         give: me.offer, receive: other.offer, confirmed: me.confirmed, peerConfirmed: other.confirmed })
     }
   }
@@ -215,12 +219,14 @@ export class TradeHall {
     }
     if (message.t === 'offer') {
       const offer = readOffer(message.offer)
+      if (!canTradeCrates(trade.seats) && Object.keys(offer.items).some(crateById))
+        return error(member, 'Both players need to reload Goldwake before trading crates.')
       const peer = trade.seats[me === trade.seats[0] ? 1 : 0].member
       const [locker, recipient] = await Promise.all([readLocker(this.db, member.session), this.valid(peer)])
       if (!recipient || !this.live(trade)) return
       if (locker.username !== member.username) return this.revoke(member.session)
-      if (offer.coins > locker.coins || Object.entries(offer.items).some(([id, n]) => n > (locker.owned[id] ?? 0)))
-        return error(member, 'You no longer have those coins or skins.')
+      if (offer.coins > locker.coins || Object.entries(offer.items).some(([id, n]) => n > tradeQuantity(locker, id)))
+        return error(member, 'You no longer have those coins, skins or crates.')
       me.offer = offer
       trade.revision++
       for (const side of trade.seats) side.confirmed = false
@@ -229,7 +235,7 @@ export class TradeHall {
     }
     if (trade.seats.some(s => !s.offer.coins && !Object.keys(s.offer.items).length)
         || !trade.seats.some(s => Object.keys(s.offer.items).length))
-      return error(member, 'Both players must offer something. Include at least one skin.')
+      return error(member, 'Both players must offer something. Include at least one skin or sealed crate.')
     if (!await this.bothSignedIn(trade)) return
     me.confirmed = true
     if (!trade.seats.every(s => s.confirmed)) return this.show(trade)

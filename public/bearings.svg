@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-300 -300 600 600" fill="none" stroke="#1a2f42">
+  <!-- Compass engraved on the harbor chart. -->
+  <defs>
+    <path id="needle" d="M0-181 18-18 0 0-18-18Z M0-181V0"/>
+    <path id="half" fill="#1a2f42" d="M0-181 18-18 0 0Z"/>
+    <g id="star"><use href="#needle"/><use href="#half" stroke="none"/></g>
+    <g id="cross"><use href="#star"/><use href="#star" transform="rotate(90)"/><use href="#star" transform="rotate(180)"/><use href="#star" transform="rotate(270)"/></g>
+    <path id="rhumb" d="M-450 0H450M0-450V450"/>
+    <path id="tick" d="M0-131V-116 M-4-146 0-155 4-146Z"/>
+    <g id="quarter"><use href="#tick"/><use href="#tick" transform="rotate(22.5)"/><use href="#tick" transform="rotate(45)"/><use href="#tick" transform="rotate(67.5)"/></g>
+  </defs>
+  <g opacity=".62"><use href="#rhumb"/><use href="#rhumb" transform="rotate(22.5)"/><use href="#rhumb" transform="rotate(45)"/><use href="#rhumb" transform="rotate(67.5)"/></g>
+  <g stroke-width="1.8">
+    <circle r="140"/><circle r="134"/><circle r="126" stroke-width="9" stroke-dasharray="1.7 6.547"/><circle r="118"/>
+    <circle r="93" stroke-dasharray="1 5"/><circle r="83"/>
+    <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+    <use href="#cross" transform="rotate(22.5) scale(.45)"/><use href="#cross" transform="rotate(-22.5) scale(.45)"/>
+    <use href="#cross" transform="rotate(45) scale(.7)"/><use href="#cross"/>
+    <circle r="28" stroke-width="4"/><circle r="34" stroke-width="1"/>
+  </g>
+</svg>

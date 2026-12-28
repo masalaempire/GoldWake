@@ -1,226 +1,124 @@
-/* Shared by the two online lobbies. Keep the existing round harbor controls
-   and the arena's squared toolbar at their original heights. */
-.tools #account {
-  width:auto; display:flex; align-items:center; justify-content:center; gap:8px;
-  padding:0 14px; font:600 18px Cond,Arial,sans-serif; white-space:nowrap; color:#fff6dd
+/* Identity is a single control in either game's navigation. */
+.tools #account{width:auto;flex:none;gap:9px;padding-inline:15px;font:700 18px/1 Cond,sans-serif;white-space:nowrap}
+#account .icon{width:1.05em;height:1.05em}
+#accountLabel{max-width:10em;overflow:hidden;text-overflow:ellipsis}
+#accountBalance{display:flex;align-items:center;gap:5px;color:var(--gold);border-left:1px solid var(--rule);padding-left:12px}
+.nameBadge{display:inline-block;vertical-align:middle;white-space:nowrap;font:700 .76em/1.3 Cond,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.055em}
+.handle .nameBadge{font-size:13px}
+@media(max-width:1050px){
+  .tools #account{gap:6px;font-size:17px;padding-inline:10px}
+  #accountBalance{padding-left:8px}
+  #accountLabel{max-width:6em}
 }
-#utilities #account {width:auto; border-radius:30px; background:#061e2cd9}
-#account .icon {width:1.11em; height:1.11em; color:var(--gold)}
-#accountLabel {max-width:10em; overflow:hidden; text-overflow:ellipsis}
-#accountBalance {display:flex; align-items:center; gap:5px; color:var(--gold); border-left:1px solid #eaf5f43d; padding-left:10px}
-.nameBadge {
-  display:inline-block; padding:.1em .4em; vertical-align:.1em; border:1px solid #b9dbdf55; border-radius:3px;
-  color:#c6dce0; background:#092633bf; font:600 clamp(10px,.72em,13px)/1.12 Cond,Arial,sans-serif;
-  text-transform:uppercase; letter-spacing:.055em; white-space:nowrap
+@media(max-width:650px){
+  #account.signedIn #accountLabel{max-width:4.3em}
+  .tools #account{font-size:16px;padding-inline:8px}
 }
-.handle .nameBadge {font-size:12px}
-.handle input {min-width:0}
-.handle input:read-only {cursor:default; text-overflow:ellipsis}
-.handle input:read-only+.nameBadge {color:var(--gold); border-color:#edc77266}
-#accountDialog {
-  --ghost:#bcd1d4; --divide:#a6d5dd3d; --mint:#70ebd2;
-  width:min(432px,94vw); max-height:94vh; max-height:94dvh; margin:auto;
-  padding:26px 28px; overflow:auto; overscroll-behavior:contain; scrollbar-color:#4e757d transparent;
-  font:500 16px/1.4 Barlow,Arial,sans-serif; color:#fff6dd;
-  border:1px solid #90ced75e; border-top:3px solid var(--gold); border-radius:6px;
-  background:linear-gradient(146deg,#123b49,#071e2b 68%); box-shadow:0 20px 65px #02131c99
+@media(max-width:500px){
+  #account.signedIn>.icon{display:none}
+  #account.signedIn #accountLabel{max-width:3.7em}
+  #accountBalance{gap:3px;padding-left:5px}
 }
-#accountDialog::backdrop {background:#00111dc2; backdrop-filter:blur(3px)}
-.accountHead,.accountActions,.accountWallet,.accountSwitch {display:flex; align-items:center; gap:12px}
-.accountHead {margin-bottom:18px}
-.accountHead>div {min-width:0}
-#accountKicker,#careerStats dt {
-  font:700 14px/1.2 Cond,Arial,sans-serif; color:var(--gold); letter-spacing:.14em; text-transform:uppercase
-}
-#accountTitle {
-  margin-top:3px; font:700 34px/1.08 Cond,Arial,sans-serif; letter-spacing:0;
-  text-transform:none; overflow-wrap:anywhere; color:#fff6dd
-}
-#accountClose {
-  display:grid; place-items:center; margin-left:auto; width:34px; height:34px; flex:none;
-  border-radius:5px; border:1px solid var(--divide); background:#071d2b9c
-}
-#accountClose .icon {width:17px}
-#accountDialog p {color:var(--ghost); font-size:15px}
-#accountDialog p b {font:inherit; font-weight:700; color:var(--gold)}
-#accountDialog button {touch-action:manipulation}
-#accountForm {display:grid; gap:15px}
-#accountForm label {display:block; font-weight:600}
-#accountForm input {
-  display:block; margin-top:5px; width:100%; height:44px; padding:0 12px; user-select:text;
-  font:500 17px Barlow,Arial,sans-serif; background:#051b29; color:#fff6dd;
-  border:1px solid #98cbd166; border-radius:4px
-}
-#accountForm input:focus {border-color:var(--gold); box-shadow:0 0 0 2px #ffc75418}
-#usernameHint,#passwordHint {display:block; font-size:14px; font-weight:500; color:var(--ghost)}
-#usernameHint {margin-top:5px}
-#passwordHint {margin-top:-10px}
-#accountDialog #accountSubmit {
-  height:46px; margin-top:4px; padding:0 16px; clip-path:var(--cut);
-  color:#12232a; background:linear-gradient(110deg,#ffdf86,#ffbd45);
-  font:700 20px Cond,Arial,sans-serif; text-transform:uppercase; letter-spacing:.06em
-}
-#accountSubmit:focus-visible {box-shadow:inset 0 0 0 3px #86e7ef}
-.accountSwitch {justify-content:center; gap:6px; font-size:15px; color:var(--ghost)}
-#accountSwitch,.accountActions button {font-weight:600; color:var(--mint); padding:4px 0}
-#accountDialog #accountStatus:not(:empty) {margin-top:14px; color:#ffcf9b; text-align:center}
-.accountWallet {
-  background:#ffc65c10; border:1px solid #ffc65c4d; border-radius:4px;
-  padding:12px 14px; gap:9px; color:var(--gold)
-}
-.accountWallet .icon {width:23px; height:23px}
-#accountWallet {font:700 25px Cond,Arial,sans-serif; line-height:1}
-.accountWallet span {margin-left:auto; font-size:14px; color:#ffdfa0}
-#careerStats {display:grid; grid-template-columns:repeat(3,1fr); gap:18px 0; margin:22px 0; text-align:center}
-#careerStats>div {min-width:0}
-#careerStats>div:not(:nth-child(3n+1)) {border-left:1px solid var(--divide)}
-#careerStats dt {color:var(--ghost); font-size:14px; letter-spacing:.05em}
-#careerStats dd {margin:5px 0 0; font:700 30px/1 Cond,Arial,sans-serif; overflow-wrap:anywhere}
-#careerStats>div:first-child dd {color:var(--mint)}
-.accountActions {justify-content:space-between; border-top:1px solid var(--divide); margin-top:18px; padding-top:13px}
-#signOut {color:#ffbc9c}
-#coinCredit {
-  position:absolute; left:50%; bottom:27%; transform:translateX(-50%); z-index:2; pointer-events:none;
-  display:flex; align-items:center; gap:.38em; padding:.33em .7em;
-  background:#061d2ee8; color:var(--gold); border-radius:4px; font:700 1.13em Cond,Arial,sans-serif
-}
-#coinCredit .icon {width:1.06em}
-@media (max-width:760px) {
-  .tools #account {padding:0 10px; font-size:16px; gap:5px}
-  #accountLabel {max-width:6em}
-  #accountBalance {padding-left:6px; gap:3px}
-  .tools {flex-shrink:0}
-  #utilities .net {font-size:13px; letter-spacing:.055em; min-width:0; margin-right:12px}
-}
-@media (max-width:580px) {
-  #front {--pad:14px}
-  #front header {gap:10px}
-  #front .brand img, #account.signedIn #accountLabel {display:none}
-  .tools #account {padding:0 8px}
-  #utilities .tools {gap:5px}
-  #accountBalance {border:0; padding:0}
-  #accountDialog {padding:20px}
-  #accountTitle {font-size:30px}
-  #careerStats dt {font-size:13px}
-}
-@media (max-width:460px) {
-  #front #browse {font-size:0; gap:0; padding:0; min-width:35px}
-  #front #browse .icon {width:21px; height:21px}
-  #front .tools {gap:5px}
-  #front .tools button {min-width:35px; height:35px}
-  #utilities .net {font-size:12px; gap:6px}
-  #utilities .tools button {width:35px; height:35px}
-}
-@media (max-width:365px) {
-  #front .brand {font-size:20px}
-  #account>.icon {display:none}
-  .accountHead {gap:7px}
-  .accountHead img {width:26px; height:26px}
-  #accountTitle {font-size:25px}
-  .accountWallet span {display:none}
-  .accountSwitch,.accountActions {font-size:14px}
-  #accountDialog {padding:16px}
-}
-@media (max-height:670px) {
-  #accountDialog {padding:16px 18px}
-  #accountForm {gap:10px}
-  #accountForm:has(#usernameField:not([hidden])) #accountIntro {display:none}
-  #accountForm input {height:38px}
-  #accountForm label {font-size:15px}
-  #passwordHint {margin-top:-6px}
-  .accountHead {margin-bottom:12px}
-  #careerStats {gap:12px 0; margin:14px 0}
-  .accountActions {margin-top:12px; padding-top:8px}
-}
-@media (max-height:435px) and (min-width:540px) {
-  #accountDialog {width:min(512px,94vw); padding:12px 20px}
-  .accountHead {margin-bottom:9px}
-  #accountTitle {font-size:26px}
-  .accountWallet {padding:8px 12px}
-  #careerStats {margin:10px 0; gap:10px 0}
-  #careerStats dd {font-size:24px; margin-top:2px}
-  #accountDialog p {font-size:14px}
-  .accountActions {margin-top:9px; padding-top:6px}
+@media(max-width:365px){
+  #account.signedIn #accountLabel{display:none}
+  #accountBalance{padding-left:0;border:none}
 }
 
-/* Account owner controls share the profile dialog in both online lobbies. */
-#openAdmin {
-  display:flex; align-items:center; gap:9px; width:100%; margin-top:16px; padding:10px 12px;
-  background:#21536185; border:1px solid var(--divide); color:var(--mint); border-radius:4px; font-weight:600
+/* A single folio, with actions kept in the same order across both lobbies. */
+#accountDialog{
+  --max:466px;
+  width:min(var(--max),100% - max(var(--safe-l),var(--outer)) - max(var(--safe-r),var(--outer)));
+  max-width:100%;max-height:calc(100dvh - max(var(--safe-t),var(--outer)) - max(var(--safe-b),var(--outer)));
+  padding:0 var(--pad) 18px;scrollbar-width:thin;scrollbar-color:var(--soft) var(--ink);
+  overflow:auto;background:var(--panel);font-size:16px;
 }
-#openAdmin .icon {width:18px; height:18px}
-#openAdmin .icon:last-child {margin-left:auto}
-#accountDialog.adminWide {width:min(500px,94vw)}
-#accountAdmin {font-size:16px}
-#accountAdmin form {display:grid; gap:14px}
-#accountAdmin label {display:grid; gap:5px; min-width:0; font-weight:600}
-#accountAdmin input,#accountAdmin select {
-  width:100%; min-width:0; height:42px; padding:0 11px; user-select:text;
-  color:#fff6dd; background:#061c29; border:1px solid #98cbd166; border-radius:4px;
-  font:600 16px Barlow,Arial,sans-serif
+#accountDialog[data-page=profile]{--max:504px}
+#accountDialog.adminWide{--max:560px}
+.accountHead{
+  position:sticky;top:0;z-index:1;gap:14px;background:var(--ink);
+  padding:20px var(--pad);margin:0 calc(-1 * var(--pad)) 20px;
 }
-#accountAdmin input:focus,#accountAdmin select:focus {outline:1px solid var(--gold); border-color:var(--gold)}
-#accountAdmin button {color:var(--mint); font-weight:600; min-height:32px}
-#accountAdmin .adminPrimary {
-  color:#142634; padding:0 17px; min-height:44px; clip-path:var(--cut);
-  background:linear-gradient(110deg,#ffdf86,#ffbd45); font:700 19px Cond,Arial,sans-serif;
-  text-transform:uppercase; letter-spacing:.045em
+.accountHead>div{min-width:0;flex:1}
+.accountHead img{flex:none}
+#accountKicker{display:block;color:var(--gold);text-transform:uppercase;font:700 14px/1.25 Cond,sans-serif;letter-spacing:.13em}
+#accountTitle{margin-top:2px;overflow-wrap:anywhere;letter-spacing:.015em}
+#accountDialog[data-page=profile] #accountTitle{text-transform:none}
+#accountDialog p{font-size:15px;line-height:1.46;color:var(--soft)}
+#accountDialog p b{color:var(--text)}
+#accountDialog button:not(.primary,.close){min-height:42px;font-weight:600;color:var(--tide)}
+#accountDialog button:not(.primary,.close):enabled:hover{color:var(--text)}
+#accountDialog form,#accountDialog label,#career {display:grid;gap:16px}
+#accountDialog label{min-width:0;font-weight:600;gap:6px}
+#accountDialog :is(input,select){
+  width:100%;min-height:44px;background:var(--ink);padding:8px 12px;
+  border-bottom:2px solid #91a6b680;
 }
-#accountAdmin .adminPrimary:focus-visible {box-shadow:inset 0 0 0 3px var(--mint)}
-#accountAdmin #adminSearch {
-  grid-template-columns:minmax(0,1fr) auto auto; gap:8px;
-  padding-bottom:16px; border-bottom:1px solid var(--divide)
+#accountDialog :is(input,select):focus{outline:none;border-bottom-color:var(--gold)}
+#accountDialog :is(#usernameHint,#passwordHint){color:var(--soft);font-size:14px;font-weight:500}
+#passwordHint{margin-top:-11px}
+#accountDialog .primary{min-height:46px}
+.accountSwitch,.accountActions,.accountWallet,.adminFoot,.adminPlayer,#openAdmin,.adminBalance>div,#adminConfirm>div{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
-#adminSearch button {padding:0 9px; border-radius:4px; font-size:15px}
-#adminSearch button:first-of-type {color:#fff6dd; background:#215362; padding:0 16px}
-.adminPlayer,.adminPlayer span,.adminFoot,.adminBalance>div,#adminConfirm>div {
-  display:flex; gap:12px; align-items:center; justify-content:space-between
+.accountSwitch{justify-content:center;flex-wrap:wrap;gap:0 7px;color:var(--soft);margin-top:-7px}
+#accountDialog :is(#accountStatus,#adminStatus):not(:empty){color:#ffab87;background:var(--ink);border-left:3px solid var(--signal);padding:10px 14px;margin-top:12px}
+#accountDialog #adminStatus.saved:not(:empty){border-color:var(--tide);color:var(--tide)}
+.accountWallet{gap:7px;color:var(--gold);font:700 24px/1.2 Cond,sans-serif}
+.accountWallet span{margin-right:auto;font:600 16px/1.2 Barlow,sans-serif;color:var(--text)}
+.accountWallet .icon{width:1em;height:1em}
+#accountWallet{overflow-wrap:anywhere;text-align:right}
+#careerStats{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:19px 0;
+  position:relative;isolation:isolate;text-align:center;color:var(--ink);background:var(--paper);clip-path:var(--cut);
+  margin:0;padding:22px 5px;
 }
-.adminPlayer {margin:14px 0}
-.adminPlayer span {min-width:0; gap:8px}
-.adminPlayer strong {font:700 24px/1.15 Cond,Arial,sans-serif; overflow-wrap:anywhere}
-.adminPlayer .icon {color:var(--mint)}
-#adminReload {font-size:14px; flex:none}
-.adminBalance {background:#ffc65c0c; border:1px solid #ffc65c4d; border-radius:4px; padding:12px 14px}
-.adminBalance>div {gap:9px}
-.adminBalance>div:first-child {margin-bottom:10px; color:var(--gold); font-weight:600}
-.adminBalance output {margin-left:auto; font:700 22px Cond,Arial,sans-serif; text-align:right; overflow-wrap:anywhere}
-.adminBalance label {flex:1}
-#accountAdmin #coinMode {width:auto; max-width:60%}
-.adminStats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px}
-#adminRatios {color:var(--ghost); font-size:14px; text-align:center; white-space:pre}
-#adminHistory {margin-top:15px; color:var(--ghost); font-size:15px}
-#adminHistory summary {cursor:pointer; font-weight:600}
-#adminLog {margin-top:10px}
-#adminLog p {padding:8px 0; border-top:1px solid var(--divide)}
-#adminLog time {display:block; margin-bottom:4px; color:var(--mint); font:500 14px Barlow,Arial,sans-serif}
-#adminDiff {list-style:none; margin:14px 0; padding:0 15px; border:1px solid #ffc65c4d; background:#ffc65c0c; border-radius:4px}
-#adminDiff li {padding:11px 0; color:var(--gold); font-weight:600}
-#adminDiff li+li {border-top:1px solid var(--divide)}
-#accountAdmin #adminStatus:not(:empty) {margin-top:14px; color:#ffcb93}
-#accountAdmin #adminStatus.saved {color:var(--mint)}
-.adminFoot {border-top:1px solid var(--divide); padding-top:10px; margin-top:15px}
-#adminTime {font:600 15px Cond,Arial,sans-serif; color:var(--ghost); font-variant-numeric:tabular-nums}
-@media (max-width:440px),(max-height:680px) {
-  #accountDialog.adminWide {padding:15px}
-  #accountAdmin form {gap:10px}
-  #accountAdmin #adminSearch {gap:5px; padding-bottom:10px}
-  #adminSearch button,#adminSearch button:first-of-type {padding:0 6px; font-size:14px}
-  #accountAdmin input,#accountAdmin select {height:38px; padding:0 7px}
-  .adminBalance {padding:10px}
-  .adminBalance>div:first-child {margin-bottom:7px}
-  .adminBalance output {font-size:19px}
-  .adminPlayer {margin:8px 0}
-  .adminStats {gap:7px 10px}
-  #adminHistory,.adminFoot {margin-top:10px}
-  .adminFoot {padding-top:7px}
-  #adminConfirm>div {gap:8px; flex-wrap:wrap}
-  #adminConfirm button {flex:auto}
+#careerStats::before{content:"";position:absolute;inset:0;z-index:-1;background:url(/bearings.svg) 120% 35% / 69% auto no-repeat;opacity:.1}
+#careerStats>div:not(:nth-child(3n+1)){border-left:1px solid #16273b38}
+#careerStats dt{font:700 14px/1.2 Cond,sans-serif;text-transform:uppercase;letter-spacing:.055em}
+#careerStats dd{margin:3px 0 0;font:800 34px/1 Cond,sans-serif;overflow-wrap:anywhere}
+#careerStats>div:first-child dd{color:#ad3426}
+.accountActions,.adminFoot{border-top:1px solid var(--rule);padding-top:10px}
+#accountDialog #signOut{color:#ffac90}
+#openAdmin{width:100%;gap:10px;padding:0 12px;background:var(--raised)}
+#openAdmin .icon:last-child{margin-left:auto;width:18px}
+
+/* Owner-only forms reuse the controls from sign-in. */
+#accountDialog #adminSearch{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px}
+#adminSearch button,#adminReload{white-space:nowrap}
+.adminPlayer{margin:10px 0;border-bottom:1px solid var(--rule)}
+.adminPlayer span{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.adminBalance{display:grid;gap:8px}
+.adminBalance .icon{color:var(--gold)}
+#balancePreview{margin-left:auto;color:var(--gold);font-weight:700;text-align:right;overflow-wrap:anywhere}
+#accountAdmin #coinMode{width:46%;flex:none}
+.adminBalance label{flex:1}
+.adminStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#adminRatios,#adminTime,#adminLog{font-size:14px;color:var(--soft)}
+#adminHistory{margin-top:12px}
+#adminHistory summary{padding:10px 0;color:var(--gold);font-weight:600}
+#adminLog{max-height:170px;overflow:auto}
+#adminLog time{display:block;color:var(--text);margin:10px 0 4px}
+#adminDiff{padding-left:20px;font-weight:600}
+#adminConfirm>div{flex-wrap:wrap}
+.adminFoot{margin-top:12px}
+@media(max-width:435px),(max-height:620px){
+  .accountHead{gap:10px;padding-block:12px;margin-bottom:14px}
+  .accountHead img{width:36px;height:36px}
+  #accountTitle{font-size:26px}
+  #accountDialog form,#career{gap:12px}
+  #accountDialog p,#accountDialog label{font-size:14px}
+  #accountDialog input{font-size:16px}
+  #accountDialog #adminSearch{gap:8px;font-size:14px}
+  .accountSwitch,.accountActions{font-size:15px}
+  #careerStats{padding:16px 0;gap:14px 0}
+  #careerStats dt{font-size:13px;letter-spacing:0}
+  #careerStats dd{font-size:28px}
+  .accountWallet{font-size:21px}
 }
-@media (max-height:490px) and (min-width:540px) {
-  #accountDialog.adminWide {width:min(695px,95vw)}
-  #adminEditor .adminStats {grid-template-columns:repeat(4,minmax(0,1fr))}
-  #adminEditor .adminBalance {display:flex; justify-content:space-between; gap:15px}
-  #adminEditor .adminBalance>div {margin:0; width:50%}
-  #adminEditor .adminBalance>div:last-child {width:56%}
+@media(max-width:350px){
+  #accountDialog #adminSearch{grid-template-columns:minmax(0,1fr) auto}
+  #adminSelf{grid-column:1/-1}
+  #accountDialog{--pad:12px}
+  #accountDialog #coinMode{font-size:14px}
+  .accountActions{font-size:14px}
 }

@@ -1,0 +1,585 @@
+/* Arena instruments. Keep the sight on the camera axis. Only the edge
+   instruments move for a notch, a home indicator or a compact screen. */
+#hud {
+  --edge:clamp(15px,1.6vw,30px);
+  --top:max(var(--edge),var(--safe-t));
+  --bottom:max(var(--edge),var(--safe-b));
+  --left:max(var(--edge),var(--safe-l));
+  --right:max(var(--edge),var(--safe-r));
+  --score-h:clamp(52px,5.9vh,62px);
+  --vital-h:clamp(50px,6vh,62px);
+  --slot-h:clamp(40px,4.8vh,50px);
+  --chart-w:clamp(120px,10.4vw,172px);
+  --foot-h:calc(var(--vital-h) + var(--slot-h) + 2px);
+  --face:Cond,Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#hud button,#hud input,#stick{pointer-events:auto}
+.tide{--side:var(--tide)}
+.ember{--side:var(--ember)}
+.crest{flex:none;width:1.55em;height:1.55em;color:var(--side)}
+
+/* The clock stays in the same pocket through buy, live and result phases. */
+#match,#matchTools,#award,#spec,#load,#coinCredit,.replayTop,.replayCard {
+  position:absolute;left:50%;transform:translateX(-50%);text-align:center
+}
+#match {
+  top:var(--top);height:var(--score-h);display:grid;grid-template-columns:1fr 6em 1fr;
+  width:clamp(354px,27vw,436px);font:700 clamp(15px,1.12vw,18px)/1 var(--face);
+  white-space:nowrap;background:var(--slab);clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,12px 100%)
+}
+#match:hover,#match[aria-expanded=true]{background:var(--panel)}
+#match>span{display:flex;align-items:center;justify-content:space-between;gap:.42em;min-width:0}
+#match .tide{padding:0 .84em 0 1.25em}
+#match .ember{flex-direction:row-reverse;padding:0 1.25em 0 .84em}
+#match .team{text-transform:uppercase;letter-spacing:.055em;color:var(--side);text-align:left}
+#match .ember .team{text-align:right}
+#match .team small{display:block;margin-top:.23em;font-size:.79em;font-weight:600;letter-spacing:.03em;color:var(--text)}
+#match b{font-size:2.2em;font-weight:800}
+#match .timer{align-items:center;justify-content:center;flex-direction:column;gap:.1em;background:#0b1727}
+#stage{color:var(--gold);font-size:.8em;letter-spacing:.09em;text-transform:uppercase}
+#clock{font-size:1.72em;font-weight:800}
+#clock.urgent,#ammo.empty #mag{color:var(--ember)}
+#matchTools {
+  top:calc(var(--top) + var(--score-h) + 5px);width:max-content;max-width:min(58vw,540px);
+  display:grid;justify-items:center;gap:7px;font-size:clamp(14px,1.08vw,17px);font-weight:600
+}
+.instructions{background:var(--slab);line-height:1.25;overflow-wrap:anywhere}
+.instructions>div{padding:.37em .9em}
+.instructions>div:empty,#downBy:empty,#startGame:disabled{display:none}
+#customTip{color:var(--tide)}
+#startGame{font-size:17px;padding:.53em 1.2em}
+#startGame kbd{color:inherit;border-color:currentColor}
+#bombStatus{color:var(--gold)}
+#bombStatus.planted{background:#892e28;color:var(--text)}
+#bombProgress{display:flex;gap:.8em;align-items:center;justify-content:center}
+#bombProgress i{width:8em;max-width:40%;height:6px;background:var(--raised)}
+#bombProgress b{display:block;width:0;height:100%;background:var(--gold)}
+#readout {
+  position:absolute;left:var(--left);top:var(--top);display:grid;
+  grid-template-columns:max-content auto;align-items:stretch;justify-items:start;row-gap:5px
+}
+#menuBtn,#stats,#touchChat{display:flex;align-items:center;background:var(--slab)}
+#menuBtn{gap:7px;padding:8px 10px}
+#menuBtn .icon{width:19px;height:19px}
+#stats{font:600 13px/1.1 var(--face);color:var(--soft);padding:5px 10px;border-left:1px solid var(--rule)}
+#tacticalMap{grid-column:1/-1;width:var(--chart-w);height:auto;border:2px solid var(--ink);opacity:.95}
+
+/* The lower edge carries the two fast reads, health and loaded ammunition.
+   The smaller row above each holds actions or equipment. */
+#left,#right,#runSpeed{position:absolute;bottom:var(--bottom)}
+#left,#right{display:flex;flex-direction:column-reverse;gap:2px;font-size:clamp(15px,1.16vw,19px)}
+#left{left:var(--left);align-items:flex-start;min-width:14.5em}
+#right{right:var(--right);width:18em}
+.health,.weapon,.purse,.cash,.armor,.purse button,#ammo,#belt{display:flex;align-items:center}
+.health,.weapon {
+  width:100%;height:var(--vital-h);gap:.5em;background:var(--slab);
+  font:700 1em/1 var(--face);padding:0 .88em
+}
+.health{clip-path:polygon(0 0,100% 0,100% 100%,8px 100%,0 calc(100% - 8px))}
+.weapon{justify-content:space-between;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+.health [data-icon=health]{color:var(--tide)}
+#hp,#mag{font:800 2.42em/1.07 var(--face)}
+.armor{gap:.18em;font-size:1.24em;color:#d7e4f0}
+.armor .icon{width:.88em;height:.88em;color:#b0cce4}
+#helm .icon{color:var(--paper)}
+.bars{display:grid;align-content:center;flex:1;gap:3px;min-width:4.2em;margin:0 .18em}
+#teamBadge{font-size:.8em;letter-spacing:.065em;color:var(--side);text-transform:uppercase;white-space:nowrap}
+#teamBadge abbr{display:none}
+.bars i{display:block;background:#f6faff38;height:6px}
+.bars i:last-child{height:3px}
+.bars b{display:block;height:100%;transition:width .1s ease-out}
+#hpBar{background:var(--tide)}
+#armorBar{background:#b0cce4}
+#left.critical #hp,#left.critical [data-icon=health]{color:var(--ember)}
+#left.critical #hpBar{background:var(--ember)}
+.purse{font:700 1em/1 var(--face);color:var(--gold);background:var(--slab);min-height:var(--slot-h)}
+.cash,.purse button{gap:.4em;padding:0 .7em;white-space:nowrap}
+.cash{font-size:1.1em}
+.cash .icon{width:1.05em;height:1.05em}
+.purse button{justify-content:center;align-self:stretch;border-left:1px solid var(--rule)}
+#left.withBuy .purse{width:100%}
+#left.withBuy .cash{margin-right:auto}
+#inviteBtn{color:var(--text)}
+#inviteBtn .icon{width:1em;height:1em}
+#menuBtn:hover,.purse button:hover,#touchChat:hover,#chat button:hover{background:var(--raised)}
+#left.fixedKit .cash{display:none}
+#left.fixedKit .purse{min-height:0}
+#left.fixedKit #inviteBtn{min-height:var(--slot-h)}
+.weapon strong{display:block;font-size:1.18em;text-transform:uppercase;letter-spacing:.025em}
+#mode{display:block;font:600 .83em/1.1 Barlow,sans-serif;margin-top:.18em;color:var(--soft)}
+#steadyPair{display:inline-flex;gap:.17em;margin-left:.48em;transform:skew(-12deg)}
+#steadyPair i{background:var(--gold);width:.31em;height:.69em}
+#steadyPair[data-left="0"] i,#steadyPair[data-left="1"] i:last-child{background:#ffffff38}
+#ammo{gap:.48em;height:100%}
+#reserve{position:relative;padding-left:.54em;color:var(--soft);font-size:1.15em}
+#reserve::before{content:"";position:absolute;left:0;top:0;background:var(--soft);width:1.5px;height:100%;transform:skew(-15deg)}
+#belt{height:var(--slot-h);gap:1px}
+#belt button {
+  position:relative;flex:1;min-width:0;height:100%;background:var(--slab);
+  display:grid;place-items:center;overflow:clip;color:var(--soft)
+}
+#belt button:disabled{opacity:1;background:#0d192ca6;color:#d3deed}
+#belt button:disabled::after{content:"";width:10px;height:2px;background:var(--rule)}
+#belt button:hover:enabled{background:var(--raised)}
+#belt button.active{color:var(--gold);background:var(--raised);box-shadow:inset 0 -3px var(--gold)}
+#belt span {
+  position:absolute;top:.2em;left:.29em;z-index:1;font:700 .76em/1 var(--face);
+  max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000
+}
+/* The common 5:2 thumbnail has more empty space around a pistol or flask. */
+#belt img{
+  position:absolute;left:0;top:54%;transform:translateY(-50%);width:100%;height:76%;object-fit:contain
+}
+#belt button:nth-child(n+2) img{object-fit:cover;height:61%}
+#belt button:nth-child(3) img{height:48%}
+#belt button:nth-child(n+4) img{height:70%}
+
+/* The spread radius is supplied by Hud.draw, including while spectating. */
+#hurt,#optic,#mates{position:absolute;inset:0}
+#hurt{opacity:0;background:radial-gradient(ellipse at center,transparent 30%,#ef412ebb)}
+#optic{background:radial-gradient(circle,transparent 0 39vmin,#0d171852 42vmin,#000 43vmin);display:grid;place-items:center}
+#optic::after,#optic::before{content:"";position:absolute;background:#111;height:1.5px;width:85vmin}
+#optic::after{transform:rotate(90deg)}
+#bearing,#reticle,#crossHit,#replayHit,#damage {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center
+}
+#bearing,#reticle{width:0;height:0}
+#bearing i {
+  position:absolute;top:-12vmin;left:-24px;border-radius:50%;border-top:6px solid #ff4d35;
+  width:48px;height:24px;filter:drop-shadow(0 1px 1px #741c1a)
+}
+#reticle{color:var(--aim);filter:drop-shadow(0 0 1px #000)}
+#reticle i,#reticle b{position:absolute;background:currentColor;box-shadow:0 0 0 1px #00141c99}
+#reticle i{left:var(--gap,4px);top:-1px;width:6px;height:2px;transform-origin:calc(-1 * var(--gap,4px)) 1px}
+#reticle i:nth-child(2){transform:rotate(90deg)}
+#reticle i:nth-child(3){transform:rotate(180deg)}
+#reticle i:nth-child(4){transform:rotate(270deg)}
+#reticle b{width:2px;height:2px;left:-1px;top:-1px}
+#reticle.scope:not(.moving) i{display:none}
+#reticle.scope b{width:4px;height:4px;left:-2px;top:-2px;background:var(--ember)}
+#crossHit,#replayHit{color:#ff714c;stroke:currentColor;stroke-width:2;filter:drop-shadow(0 1px 1px #000)}
+#crossHit svg,#replayHit svg{width:26px;height:26px}
+#damage{top:calc(50% + 36px);font:700 17px/1 var(--face);color:white;text-shadow:0 1px 2px #000,0 0 4px #000}
+#damage:empty{display:none}
+#load {
+  top:calc(50% + 56px);font:700 14px/1 var(--face);letter-spacing:.075em;
+  text-transform:uppercase;color:white;text-shadow:0 1px 3px #000,0 0 4px #000
+}
+#load i{display:block;width:86px;height:4px;margin-top:5px;background:var(--slab)}
+#load i::after{content:"";display:block;height:100%;background:var(--gold);width:var(--amount)}
+#mates span {
+  position:absolute;transform:translate(-50%,-100%);font:700 15px/1.05 var(--face);
+  text-shadow:0 1px 3px #001925,0 0 3px #002934;color:white;white-space:nowrap
+}
+#mates span::after{content:"";display:block;width:0;border:5px solid transparent;border-block-width:5px 0;border-top-color:var(--side);margin:3px auto}
+
+/* Highwater keeps one readout for the run and its checkpoint flags. */
+.parkour .health,.parkour #pad .reload,.parkour #match .crest{display:none}
+.parkour #match{grid-template-columns:1fr 7.7em 1fr;padding-bottom:5px}
+.parkour #match>span:not(.timer){display:grid;justify-content:center;align-content:center;gap:.05em .28em}
+.parkour #match .tide{grid-template-columns:auto auto}
+.parkour #match .team{display:contents}
+.parkour #match [id^=role]{grid-column:1/-1;font-size:.84em;letter-spacing:.08em;text-align:center}
+.parkour #role1{color:var(--soft)}
+.parkour #match [id^=total]{font-size:1.58em}
+.parkour #match #alive0{grid-area:2/2;align-self:end;color:var(--soft);margin-bottom:.14em;font-size:1em}
+.parkour #match #alive1{display:none}
+.parkour #clock{font-size:1.85em}
+.parkour #tip.checkpoint{color:var(--gold)}
+.parkour #left{min-width:0}
+#courseTrack{position:absolute;inset:auto 12px 0;height:5px;background:var(--raised)}
+#courseTrack b{display:block;height:100%;background:var(--gold);transform:scaleX(var(--progress));transform-origin:left;transition:transform .15s}
+#courseTrack span{position:absolute;top:0;height:100%;width:3px;background:var(--ink)}
+#runSpeed{right:var(--right);background:var(--slab);color:var(--soft);font:700 16px/1 var(--face);padding:7px 14px}
+#velocity{color:var(--text);font-size:1.55em;margin-right:.1em}
+
+/* Notifications keep chat on the left, eliminations on the right and the
+   middle clear for sight, reload, and objective feedback. */
+#feed {
+  position:absolute;right:var(--right);top:var(--top);
+  width:min(50vw - var(--right) - max(184px,14vw),520px);
+  display:grid;grid-template-columns:minmax(0,1fr);justify-items:end;gap:3px
+}
+#feed>div {
+  display:flex;align-items:center;gap:.4em;width:max-content;max-width:100%;padding:.24em .66em;
+  font:600 16px/1.2 var(--face);background:var(--slab);animation:feedEntry .14s ease-out
+}
+@keyframes feedEntry{from{opacity:0;transform:translateX(6px)}}
+#feed .mine{border-right:4px solid var(--gold)}
+#feed img{height:1.48em;width:3.3em;object-fit:contain}
+#feed .killers{display:contents}
+#feed .fighter{color:var(--side);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;max-width:max-content}
+#feed .fighter+.fighter::before{content:"+ ";color:var(--soft)}
+#feed .crest{display:inline-block;vertical-align:middle;width:1.06em;height:1.06em;margin-right:.2em}
+#feed .icon{color:var(--gold);width:1.04em}
+#comms {
+  position:absolute;bottom:calc(var(--bottom) + var(--foot-h) + 8px);left:var(--left);
+  width:min(360px,40vw)
+}
+#messages{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#messages div {
+  padding:.29em .63em;background:var(--slab);overflow-wrap:anywhere;
+  font:500 15px/1.3 Barlow,sans-serif;max-width:100%
+}
+#messages b{color:var(--side);margin-right:.48em}
+#chat{display:flex;gap:5px;margin-top:4px;padding:4px;background:var(--ink)}
+#say{flex:1;padding:.36em .5em;background:var(--raised);font-size:16px}
+#chat button{flex:none;min-width:42px;padding:0 .5em;color:var(--gold);font-weight:700}
+#chat button[type=submit]{display:grid;place-items:center}
+#toast,#lost,#hud #coinCredit {
+  background:var(--ink);font:600 16px/1.25 Barlow,sans-serif;pointer-events:none;
+  width:max-content;text-align:center;animation:reportIn .14s ease-out
+}
+@keyframes reportIn{from{opacity:0;translate:0 5px}}
+#toast,#lost {
+  position:fixed;left:50%;transform:translateX(-50%);z-index:8;
+  max-width:min(90vw,490px);padding:.72em 1em;border-left:4px solid var(--gold);
+  overflow-wrap:anywhere;box-shadow:0 3px 12px #030e2040
+}
+#toast{bottom:max(var(--safe-b),var(--outer))}
+#lost{top:36%;border-color:var(--signal)}
+#hud #coinCredit {
+  display:flex;align-items:center;gap:.28em;bottom:calc(var(--bottom) + var(--vital-h) + 6px);
+  left:calc(var(--left) + 6.4em);transform:none;
+  padding:.36em .66em;color:var(--gold);font:700 17px/1 var(--face)
+}
+#coinCredit .icon{width:1.06em;height:1.06em}
+
+/* Spectator, round result, and public replay. */
+#spec,#award {
+  background:var(--slab);width:max-content;max-width:min(72vw,520px);
+  padding:.55em 1.3em;overflow-wrap:anywhere
+}
+#award {
+  top:26%;background:var(--ink);clip-path:var(--cut);padding:.45em 1.25em .54em;
+  font:800 clamp(26px,3.6vh,42px)/1 var(--face);text-transform:uppercase;letter-spacing:.025em
+}
+#award small {
+  display:block;font:600 max(14px,.48em)/1.22 Barlow,sans-serif;color:var(--gold);
+  text-transform:none;letter-spacing:0;margin-top:.48em
+}
+#spec{bottom:calc(var(--bottom) + 36px);font-weight:600}
+#downBy{display:block;color:var(--soft);font:600 .9em/1.2 Barlow,sans-serif;margin-bottom:.24em}
+#hud.replaying>:not(#clutch,#optic,#reticle,#readout,#coinCredit),
+#hud.replaying #stats,#hud.replaying #tacticalMap{display:none}
+#clutch{position:absolute;inset:0;box-shadow:inset 0 7px var(--ink),inset 0 -7px var(--ink)}
+.replayTop,.replayCard {
+  display:flex;align-items:center;gap:1em;background:var(--ink);font:700 17px/1.12 var(--face)
+}
+.replayTop{top:var(--top);padding:.6em .9em;text-transform:uppercase;letter-spacing:.055em;white-space:nowrap}
+.replayLabel{display:flex;align-items:center;gap:.46em;color:var(--gold)}
+.replayLabel i{width:.8em;height:.8em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+#replayResult{border-left:1px solid var(--rule);padding-left:1em}
+.replayCard {
+  bottom:var(--bottom);justify-content:space-between;width:min(88vw,26em);
+  padding:.68em 1em .82em;text-align:left
+}
+.replayCard>div{min-width:0}
+.replayCard>div:nth-child(2){text-align:right;max-width:52%}
+.replayCard small,#mvp small{display:block;color:var(--soft);letter-spacing:.075em;text-transform:uppercase}
+#replayTeam{color:var(--side)}
+.replayCard strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.52em}
+#replayDetail{font-size:1.22em;margin-top:.19em}
+.replayTrack{position:absolute;inset:auto 0 0;height:4px;background:var(--raised)}
+#replayProgress{display:block;width:100%;height:100%;transform-origin:left;background:var(--side)}
+
+/* The combat and Highwater scoreboards use the same column rhythm. */
+#board .panel {
+  width:min(100%,810px);max-height:100%;font-variant-numeric:tabular-nums;
+  display:flex;flex-direction:column;font-size:clamp(15px,1.85vh,18px)
+}
+#board .panelHead,#mvp,#next{flex:none}
+#table{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--soft) transparent;min-height:min(100px,33dvh)}
+#table table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:right}
+#table table+table{margin-top:1em}
+#table th,#table td{padding:.41em .62em;line-height:1.15}
+#table th{position:sticky;top:0;color:var(--soft);background:var(--ink);font:700 .95em/1.1 Cond,sans-serif}
+#table td{border-bottom:1px solid var(--rule)}
+#table td:first-child,#table th:first-child{text-align:left;width:46%;overflow-wrap:anywhere}
+#table tr.mine{background:#ffc5551b;box-shadow:inset 3px 0 var(--gold)}
+#table .dead td,#table .vacant{color:var(--soft)}
+#table .vacant{font-size:.94em;padding-block:.7em}
+#table td small{font:600 .85em/1 Cond,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--soft);margin-left:.2em}
+#table .icon{display:inline-block;vertical-align:middle;width:.96em;height:.96em;margin-right:.25em}
+.teamScore{display:flex;align-items:center;gap:.44em;color:var(--side)}
+.teamScore strong{font-size:1.16em;text-transform:uppercase;letter-spacing:.04em}
+.teamScore b{font-size:1.36em;font-weight:800}
+.teamScore .abbrev{display:none}
+#mvp {
+  display:flex;align-items:center;gap:.9em;margin-bottom:1em;padding:.7em 0 .88em;
+  border-block:1px solid var(--rule);font-weight:600
+}
+#mvp>div{min-width:0}
+#mvp svg{flex:none;width:2.18em}
+#mvp svg,#mvp small{color:var(--gold)}
+#mvpName{display:block;font:700 1.52em/1.12 Cond,sans-serif;overflow-wrap:anywhere}
+#mvpStats{margin-left:auto;text-align:right}
+#next{margin-top:1.08em;color:var(--soft);font-weight:600}
+
+@media(max-width:960px),(max-height:640px){
+  #hud{--score-h:46px;--vital-h:46px;--slot-h:38px;--edge:12px;--chart-w:110px}
+  #match{width:300px;font-size:14px}
+  #match .crest{width:1.28em}
+  #match .tide{padding-inline:1.18em .53em}
+  #match .ember{padding-inline:.53em 1.18em}
+  #matchTools{max-width:48vw;font-size:13px}
+  #right,#left{font-size:14px}
+  #left{min-width:204px}
+  #right{width:240px}
+  #stats{font-size:12px}
+  #feed{width:27vw}
+  #feed>div{font-size:13px}
+  #feed .killers{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;flex:1 1 auto}
+  #feed .crest{display:none}
+  #feed .fighter{max-width:100%;flex:1 1 auto;min-width:0}
+  #messages div{font-size:14px}
+  #spec{max-width:45vw;font-size:14px}
+  #toast{font-size:14px}
+  #hud:not([hidden])~#toast{max-width:min(440px,100vw - 576px - var(--safe-l) - var(--safe-r))}
+  #hud #coinCredit{font-size:15px}
+}
+@media(max-width:730px){
+  #hud{--edge:8px;--chart-w:95px}
+  #menuBtn kbd,#match .crest,.defusal #teamBadge span{display:none}
+  .defusal #teamBadge abbr{display:inline}
+  #match{width:249px}
+  #match .tide{padding-inline:1.1em .52em}
+  #match .ember{padding-inline:.52em 1.1em}
+  #readout{display:grid;grid-template-columns:var(--chart-w);row-gap:3px}
+  #menuBtn{height:44px;min-width:44px;justify-content:center}
+  #stats{text-align:center;width:100%;justify-content:center;border:0;padding:4px;font-size:11px;overflow-wrap:anywhere}
+  #feed{width:calc(50vw - 138px)}
+  #feed>div{font-size:12px;gap:.28em;padding:.32em .42em}
+  #feed img{width:2.15em}
+  #feed .nameBadge{font-size:.76em;letter-spacing:0}
+  #board .panel{font-size:14px}
+  #table th,#table td{padding:.54em .34em}
+  #table th:first-child,#table td:first-child{width:39%}
+  #mvp{display:grid;grid-template-columns:auto 1fr;gap:.24em .75em}
+  #mvp svg{grid-row:span 2}
+  #mvpStats{margin-left:0;text-align:left;font-size:.96em}
+  #spec{bottom:auto;top:68%}
+  #hud:not([hidden])~#toast{left:calc(50% - 11px);max-width:calc(100vw - 486px - var(--safe-l) - var(--safe-r))}
+}
+@media(max-width:560px){
+  #hud{--chart-w:clamp(82px,24vw,110px);--vital-h:46px;--slot-h:44px;--slots:max(224px,56vw)}
+  #match{width:min(246px,100vw - 118px);font-size:clamp(12px,3.58vw,14px)}
+  #match b{font-size:1.86em}
+  #match .timer{font-size:.96em}
+  #match .team{letter-spacing:.02em}
+  #matchTools{max-width:calc(100vw - 2 * (var(--chart-w) + var(--left) + 5px))}
+  #hud.defusal #matchTools,#hud.defusal #award{
+    left:calc(var(--left) + var(--chart-w) + 5px);transform:none;
+    max-width:calc(100vw - var(--left) - var(--right) - var(--chart-w) - 5px)
+  }
+  #hud.defusal #award{top:calc(var(--top) + var(--score-h) + 5px);font-size:21px}
+  .instructions>div{padding:.4em .64em}
+  #hud #feed{width:calc(100vw - var(--left) - var(--right) - var(--chart-w) - 5px);top:calc(var(--top) + 155px)}
+  #right,#left{width:calc((100vw - var(--left) - var(--right) - 2px) / 2);min-width:0;font-size:13px}
+  #right{align-items:flex-end}
+  .health,.weapon{gap:.38em;padding:0 .55em}
+  .health [data-icon=health]{display:none}
+  #hp,#mag{font-size:2.02em}
+  .bars{min-width:0;gap:2px;margin:0}
+  #teamBadge{letter-spacing:0;font-size:11px}
+  .armor{font-size:1.12em}
+  .weapon strong{font-size:1.12em}
+  #mode{font:600 12px/1 Cond,sans-serif}
+  #ammo{gap:.33em}
+  #reserve{padding-left:.42em}
+  #belt{width:var(--slots)}
+  #belt span{font-size:11px}
+  #belt img{height:28px}
+  .purse{font-size:14px;min-height:var(--slot-h)}
+  #left.withBuy .purse{width:calc(100vw - var(--left) - var(--right) - var(--slots) - 2px)}
+  .cash,.purse button{padding:0 .36em;gap:.25em}
+  #inviteBtn .icon{display:none}
+  #comms{width:calc(100vw - var(--left) - var(--right))}
+  #messages div{font-size:13px}
+  #spec{top:auto;max-width:85vw;bottom:calc(var(--bottom) + var(--foot-h) + 5px)}
+  #hud:not([hidden])~#toast{
+    top:calc(max(var(--safe-t),8px) + 122px);left:calc(max(var(--safe-l),8px) + clamp(82px,24vw,110px) + 5px);
+    bottom:auto;transform:none;max-width:calc(100vw - clamp(82px,24vw,110px) - 21px);
+    padding:.41em .62em;font-size:13px
+  }
+  #award{max-width:92vw;width:max-content;font-size:24px;padding:.48em .85em .6em}
+  .replayTop{font-size:14px;gap:.5em;padding:.75em}
+  #replayResult{padding-left:.5em}
+  .replayCard{font-size:14px;gap:.44em;padding:.74em .86em .95em}
+  .replayCard strong{font-size:1.3em}
+  #replayDetail{font-size:1.05em}
+  #board h2{font-size:26px}
+  .teamScore strong{display:none}
+  .teamScore .abbrev{display:block}
+  #table th:first-child,#table td:first-child{width:38%}
+  #table th:nth-last-child(2),#table td:nth-last-child(2){width:15%}
+  #table th,#table td{padding:.5em .2em}
+  #table td:first-child{padding-left:.54em}
+  #board.runners #table th:nth-last-child(2),#board.runners #table td:nth-last-child(2){width:22%}
+}
+@media(max-width:405px){
+  .purse button{padding-inline:.24em;gap:.2em}
+  #hud:not(.parkour) #inviteBtn .icon{display:block;width:1.2em;height:1.2em}
+  #hud:not(.parkour) #inviteBtn span:last-child{display:none}
+  #table th,#table td{font-family:Cond,sans-serif;font-size:15px;font-weight:600}
+  .teamScore{gap:.27em}
+  .teamScore .crest{width:1.16em}
+}
+@media(max-height:620px){
+  #board .panel{font-size:14px;--pad:14px}
+  #table th,#table td{padding-block:.28em}
+  #table table+table,#next{margin-top:.62em}
+  #mvp{padding-block:.5em;margin-bottom:.55em}
+}
+
+/* Touch uses one set of dimensions for both thumb clusters. Controls which
+   appear only on a particular weapon or at a site have reserved places. */
+#pad{display:none}
+.touch #hud {
+  --button:52px;--stick:102px;--trigger:72px;--near:16px;
+  --dock:calc(var(--foot-h) + 15px);--slot-h:44px
+}
+.touch #pad{display:block;position:absolute;inset:var(--top) var(--right) var(--bottom) var(--left)}
+.touch #hud kbd{display:none}
+.touch #menuBtn,.touch #startGame,.touch .purse button,.touch #chat button,#touchChat{min-width:44px;min-height:44px}
+.touch #menuBtn{justify-content:center}
+#touchChat {
+  position:absolute;top:0;right:0;justify-content:center;font:700 15px/1 var(--face);
+  padding:0 10px
+}
+#pad [data-hold],#stick {
+  position:absolute;display:grid;place-items:center;width:var(--button);height:var(--button);
+  border-radius:50%;border:1px solid #fff6df88;touch-action:none;
+  background:#0b192eaa;color:#fff;font:700 14px/1 var(--face);text-shadow:0 1px 2px #071427
+}
+#stick {
+  left:var(--near);bottom:calc(var(--dock) + 4px);width:var(--stick);height:var(--stick);
+  background:#101d3269;border:2px solid #fff6df84
+}
+#stick i{width:42%;height:42%;border-radius:50%;background:#fff6dfae}
+#pad .trigger {
+  bottom:var(--dock);right:var(--near);width:var(--trigger);height:var(--trigger);
+  font-size:19px;background:#932e25cb;border:2px solid #ffddbdad
+}
+#pad .jump{right:var(--near);bottom:calc(var(--dock) + var(--trigger) + 8px)}
+#pad .duck,#pad .aim,#pad .dropBomb{right:calc(var(--near) + var(--trigger) + 8px)}
+#pad .duck,#pad .inspect{bottom:var(--dock)}
+#pad .aim,#pad .reload{bottom:calc(var(--dock) + var(--button) + 8px)}
+#pad .inspect,#pad .reload{left:calc(var(--near) + var(--stick) + 10px)}
+#pad .inspect{font-size:13px}
+#pad .useBomb,#pad .dropBomb{bottom:calc(var(--dock) + var(--trigger) + var(--button) + 16px)}
+#pad .useBomb{right:var(--near);background:#8a5318eb;border:2px solid var(--gold)}
+#pad .held,#pad [data-hold]:active{background:var(--gold);color:var(--ink);text-shadow:none}
+.touch #feed{top:calc(var(--top) + var(--score-h) + 4px)}
+.touch #comms{bottom:calc(var(--bottom) + var(--dock) + var(--stick) + 20px)}
+.touch #messages{max-height:18vh;justify-content:flex-end;overflow:hidden}
+.touch #messages div{font-size:14px}
+.touch #spec{max-width:55vw}
+.touch .spectating #stick,.touch .spectating #pad .duck,.touch .spectating #pad .reload,
+.touch .spectating #pad .aim,.touch .spectating #pad .inspect{display:none}
+@media(max-width:730px),(max-height:560px) {
+  .touch #hud{--button:44px;--stick:90px;--trigger:62px;--near:8px;--dock:calc(var(--foot-h) + 10px)}
+  #pad .inspect{font-size:12px}
+  #touchChat{padding:0 8px}
+  .touch #matchTools{font-size:13px}
+  .touch #messages div{font-size:13px}
+  .touch #spec{font-size:13px;max-width:47vw}
+}
+@media(max-height:560px) {
+  #hud{--edge:8px;--vital-h:40px;--chart-w:min(92px,22vh)}
+  #feed>div{font-size:12px;padding:.21em .45em}
+  #award{top:30%;font-size:24px}
+  #stats{font-size:11px}
+  #hp,#mag{font-size:2.1em}
+  .touch #comms{left:50%;bottom:calc(var(--bottom) + var(--dock));transform:translateX(-50%);width:min(36vw,300px)}
+  .touch .inRound #comms{
+    left:calc(var(--left) + 82px);bottom:calc(var(--bottom) + var(--vital-h) + 2px);transform:none;
+    width:min(360px,100vw - var(--left) - var(--right) - 330px)
+  }
+  .touch .inRound #coinCredit:not([hidden])~#comms{
+    left:calc(var(--left) + 164px);width:min(360px,100vw - var(--left) - var(--right) - 412px)
+  }
+  .touch .inRound #messages{max-height:var(--slot-h)}
+  .touch .inRound #messages div{font-size:12px;line-height:1.16;padding:3px 6px}
+  .touch #spec{bottom:var(--bottom);top:auto;left:auto;right:var(--right);transform:none}
+  .touch #pad .useBomb,.touch #pad .dropBomb{right:calc(var(--near) + var(--trigger) + var(--button) + 16px)}
+  .touch #pad .useBomb{bottom:calc(var(--dock) + var(--button) + 8px)}
+  .touch #pad .dropBomb{bottom:var(--dock)}
+  #hud #coinCredit{font-size:13px}
+  #toast{font-size:13px;padding:.42em .78em}
+  .replayTop,.replayCard{font-size:14px}
+  .replayCard{padding:.48em .8em .66em}
+}
+@media(min-width:561px) and (max-width:730px) and (max-height:450px){
+  #readout{display:grid;grid-template-columns:auto auto}
+  #stats{border-left:1px solid var(--rule);max-width:88px}
+  #right{width:224px}
+  #left{min-width:182px}
+  .health,.weapon{padding-inline:.55em}
+}
+@media(min-width:561px) and (max-height:450px){
+  .touch #hud{--chart-w:min(92px,20vh);--stick:80px;--near:5px}
+  .touch #stick{bottom:var(--dock)}
+  .touch #touchChat{right:auto;left:46px}
+  .touch #stats{margin-left:46px;max-width:min(116px,50vw - var(--left) - 221px)}
+  .touch #feed{top:var(--top);width:min(30vw,50vw - var(--right) - 157px)}
+  .touch #feed>div{gap:.26em;padding:.16em .44em}
+  .touch #feed img{height:1.34em}
+  #matchTools{max-width:calc(100vw - 2 * (var(--left) + 142px));gap:3px}
+  #hud #matchTools{font:600 14px/1.1 var(--face)}
+  .instructions>div{padding:.19em .52em}
+  #award{top:calc(var(--top) + var(--score-h) + 6px);max-width:calc(100vw - 2 * (var(--left) + 142px));padding:.42em .66em}
+  #award small{margin-top:.28em}
+}
+@media(min-width:561px) and (max-width:730px) and (max-height:450px){
+  .touch #feed{width:calc(50vw - var(--right) - 130px);gap:2px}
+  .touch #feed>div{padding-block:1px;line-height:1.05}
+  .touch #feed img{height:1.2em}
+  .touch #stats{max-width:min(95px,50vw - var(--left) - 221px)}
+  #hud:not([hidden])~#toast{font:600 13px/1.08 Cond,sans-serif;max-width:calc(100vw - 462px - var(--safe-l) - var(--safe-r))}
+}
+@media(max-width:560px){
+  .touch #spec{max-width:88vw;bottom:calc(var(--bottom) + var(--foot-h) + 15px)}
+  .touch #hud.spectating #spec{top:auto;left:var(--left);transform:none;max-width:calc(100vw - var(--left) - var(--right) - var(--trigger) - 20px)}
+  .touch #comms{bottom:calc(var(--bottom) + var(--dock) + var(--trigger) + var(--button) + 20px)}
+  .touch #messages{max-height:14vh}
+  .touch #hud.defusal #comms{width:calc(100vw - var(--left) - var(--right) - 118px)}
+  #hud #coinCredit{font-size:12px;left:calc(var(--left) + 64px);padding-inline:.43em}
+  #hud.parkour #left{width:auto}
+}
+@media(max-width:374px){
+  #hud:not(.parkour){--slots:calc(100vw - var(--left) - var(--right));--foot-h:calc(var(--vital-h) + var(--slot-h) * 2 + 4px)}
+  #hud:not(.parkour) .purse{margin-bottom:calc(var(--slot-h) + 2px)}
+  #left.withBuy .purse{width:max-content}
+  #hud:not(.parkour) #inviteBtn span:last-child{display:block}
+  #hud #coinCredit{bottom:calc(var(--bottom) + var(--vital-h) + var(--slot-h) + 8px)}
+  .touch #hud{--stick:80px;--trigger:56px;--near:3px}
+  .health{gap:.23em;padding:0 .3em}
+  .armor{font-size:1.05em}
+  .bars{margin-inline:2px}
+  #matchTools{max-width:calc(100vw - 2 * (var(--chart-w) + var(--left)))}
+  #match .tide{padding-inline:1em .38em}
+  #match .ember{padding-inline:.38em 1em}
+  #match .team small{font-size:10px}
+  .parkour #match{grid-template-columns:1fr 6.5em 1fr}
+  .parkour #match .team{font-size:11px}
+  .replayTop{font-size:13px;padding:.8em .5em}
+}
+@media(max-width:374px) and (max-height:660px) {
+  #damage,#load{font-size:14px}
+  #damage{top:calc(50% + 26px)}
+  #load{top:auto;bottom:calc(var(--bottom) + var(--vital-h) + var(--slot-h) + 7px);left:auto;right:var(--right);transform:none}
+  .touch #hud.defusal #comms{width:calc(100vw - var(--left) - var(--right) - 122px)}
+  .touch #messages{max-height:8vh}
+  .touch #hud #feed{top:calc(var(--top) + 151px);gap:2px}
+  .touch #feed>div{padding-block:1px;line-height:1.05}
+  .touch #feed img{height:1.2em}
+}
+/* Entering chat pauses local input. The form takes over the lower edge,
+   where it can stay above the software keyboard without covering controls. */
+.touch #hud.typing :is(#pad,#left,#right,#runSpeed){display:none}
+.touch #hud.typing #comms{
+  bottom:var(--bottom);left:var(--left);right:var(--right);width:auto;transform:none;max-width:480px
+}
+.touch #hud.typing #messages{max-height:29vh}

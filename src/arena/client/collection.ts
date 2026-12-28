@@ -64,7 +64,7 @@ export function collection(account: Account, showLoadout: (equipped?: Loadout) =
     } catch (e) {
       if (seq !== read) return
       if (code(e) === 401) void account.refresh()
-      else if (!active) menu.sync(username, undefined)
+      else if (!active) menu.sync(username, undefined, 'unavailable')
     }
   }
   async function act(op: SkinAction) {

@@ -1,99 +1,271 @@
-/* Private trade window. Both sides stay visible, even in portrait. */
+/* The invitation opens in the same folio as the account menu. A live trade
+   expands into two offer columns that stay side by side through final review. */
 #tradeDialog {
-  color:var(--text);background:radial-gradient(ellipse at 80% -50%,#17546588,transparent 70%),#09232f;
-  padding:clamp(17px,3vw,32px);width:min(460px,94vw);max-width:none;max-height:93dvh;
-  border:1px solid #56808c99;border-top:3px solid var(--gold);border-radius:7px;
-  box-shadow:0 30px 120px #0009;overscroll-behavior:contain;scrollbar-width:thin
+  --width:480px;
+  width:min(var(--width),100vw - 2 * max(var(--outer),var(--safe-l),var(--safe-r)));
+  max-width:none;max-height:calc(100dvh - 2 * max(var(--outer),var(--safe-t),var(--safe-b)));
+  padding:0 var(--pad) var(--pad);overflow:auto;
+  scrollbar-width:thin;scrollbar-color:var(--soft) var(--ink)
 }
-#tradeDialog::backdrop {background:#02131cc7;backdrop-filter:blur(6px)}
-#tradeDialog.negotiating {width:min(920px,96vw)}
-#tradeDialog :is(input,button:not(.primary)) {border:1px solid var(--rule);border-radius:4px;background:#123847}
-#tradeDialog button {display:flex;align-items:center;justify-content:center;font:600 18px/1.12 Cond,sans-serif;min-height:42px;padding:9px 17px;gap:8px}
-#tradeDialog button:enabled:hover {border-color:var(--tide)}
-#tradeDialog button.primary {font-weight:700}
-#tradeDialog input {min-width:0;flex:1;background:var(--slab);padding:8px 12px;font-weight:600}
-#tradeDialog input:focus {border-color:var(--gold);outline:none}
-#tradeDialog :is(small,label) {display:block;font:600 14px/1.25 Cond,sans-serif;text-transform:uppercase;letter-spacing:.11em;color:var(--soft)}
-#tradeDialog .trHead,#tradeDialog .trBar,#tradeDialog form>div,#tradeDialog .trActions,.trBalance,.trItem,.trCoins {display:flex;align-items:center;gap:10px}
-.trHead {padding-bottom:18px;border-bottom:1px solid var(--rule)}
-.trHead div {min-width:0;flex:1}
-.trHead h2 {font-size:clamp(24px,3.1vw,34px);line-height:1.1;overflow-wrap:anywhere}
-#tradeDialog .trHead small {color:var(--gold)}
-.trHead time {font-size:18px;color:var(--soft)}
-.trBadge {color:var(--gold);background:#ffc75414;border-radius:50%;padding:10px;font-size:19px}
-#tradeDialog #tradeClose {width:40px;height:40px;min-height:0;padding:0;background:none}
-#tradeIntro {padding-top:18px}
-#tradeIntro p {color:var(--soft);line-height:1.45;overflow-wrap:anywhere}
-#tradeFind {margin-top:24px}
-#tradeDialog label {margin-bottom:6px}
-#tradeDialog form>div {align-items:stretch;gap:7px}
-.trActions {margin-top:20px;justify-content:flex-end}
-#tradeEdit {margin-left:auto}
+#tradeDialog[open] {display:flex;flex-direction:column}
+#tradeIntro,#tradeDesk {min-height:0;overflow:auto;scrollbar-width:thin}
+#tradeDialog.negotiating {--width:960px}
+.trHead {
+  flex:none;gap:14px;
+  background:var(--ink);padding:18px var(--pad);margin:0 calc(-1 * var(--pad)) 20px
+}
+.trHead>div {flex:1;min-width:0}
+.trHead h2 {overflow-wrap:anywhere}
+#tradeDialog.negotiating h2 {text-transform:none}
+#tradeClock {color:var(--gold);font-size:21px;font-variant-numeric:tabular-nums}
+#tradeIntro p,#tradeStatus,#tradeWarning {font-size:16px;line-height:1.4;color:var(--soft);overflow-wrap:anywhere}
+#tradeFind {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:18px}
+#tradeDialog label {font-weight:600}
+#tradeDialog form>div,.trActions,.trBar,.trScroll,.trBalance,.trCoins,.trItem {
+  display:flex;align-items:center;gap:10px
+}
+#tradeDialog form>div {align-items:stretch;gap:6px}
+#tradeDialog input {
+  flex:1;min-width:0;min-height:46px;background:var(--ink);color:var(--text);
+  padding:8px 12px;border-bottom:2px solid #91a6b680;font-size:16px;font-weight:600
+}
+#tradeDialog input:focus {outline:none;border-bottom-color:var(--gold)}
+#tradeDialog .primary {min-height:46px}
+#tradeInvite .icon {width:1.05em;height:1.05em}
+.trActions {justify-content:flex-end}
+#tradeInvitation {margin-top:18px}
+.trFoot {flex:none;display:flex;align-items:center;gap:20px}
+.trFoot:has(#tradeStatus:not(:empty),#tradeCommit:not([hidden])) {margin-top:16px}
+#tradeCommit {margin-left:auto;flex:none}
 #tradeCancel {margin-right:auto}
-#tradeStatus {margin-top:12px;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
-#tradeStatus:empty {display:none}
-.trPanes {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
-.trPanes section {min-width:0;display:flex;flex-direction:column;background:#061c27;border:1px solid var(--rule);border-radius:6px}
-.trBar {justify-content:space-between;flex-wrap:wrap;padding:11px 15px}
-.trBar h3 {letter-spacing:.045em;font-size:20px}
-.trPanes .trBar {background:#ffc7540b;border-bottom:1px solid var(--rule);color:var(--gold)}
-.trPanes section+section .trBar {background:#5aebdc08;color:var(--tide)}
-.trPanes .trBar span {font-size:14px}
-.trTerms {min-height:120px;max-height:clamp(150px,30dvh,310px);overflow:auto;padding:4px 15px;scrollbar-width:thin}
-.trTerms p {font-size:14px;color:var(--soft);padding:.6em 0}
-.trCoins,.trBalance {color:var(--gold);font:600 18px/1.2 Cond,sans-serif;gap:6px}
-.trBalance {margin-left:auto;flex-wrap:wrap}
-.trScroll {display:flex;gap:4px}
-#tradeDialog .trScroll button {min-height:32px;width:34px;padding:4px;font-size:16px}
-#tradePrev svg {transform:rotate(180deg)}
-.trCoins {padding:10px 0;border-bottom:1px solid var(--rule)}
-.trItem {padding:9px 0;font-size:17px}
-.trItem+.trItem {border-top:1px solid var(--rule)}
-.trItem img {width:clamp(64px,9.5vw,114px);height:auto;display:block}
-.trItem div {min-width:0;flex:1;overflow-wrap:anywhere}
-#tradeDialog .trItem small {font-size:12px;color:var(--rarity);letter-spacing:.055em}
-#tradeDialog .trItem button {min-height:0;padding:0;width:30px;height:30px;font-size:21px;flex:none}
-#tradeFund {padding:12px 15px 15px;margin-top:auto}
-#tradeFund button {min-height:38px}
-#tradePicker .trBar {padding:19px 0 9px}
-#tradeItems {display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin;color:var(--soft);font-size:15px}
-#tradeItems button {min-width:135px;border-top:2px solid var(--rarity);position:relative;padding:9px;flex-direction:column;align-items:stretch;gap:3px;text-align:left;
-  background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--rarity) 16%,transparent),transparent 95%),#081e29}
-#tradeItems img {width:116px;display:block;margin:6px auto 0}
-#tradeItems b {color:var(--text);font-size:16px}
-#tradeItems small {color:var(--rarity);font-size:12px}
-#tradeItems span {position:absolute;right:7px;top:5px;font-size:14px;color:var(--text)}
-#tradeWarning {padding-top:12px;color:var(--gold);font-size:14px}
-@media (max-width:670px) {
-  #tradeDialog.negotiating {padding:14px}
-  #tradeDialog .trHead {padding-bottom:11px}
-  #tradeDialog .trBadge {display:none}
-  #tradeDialog .trPanes {gap:7px;margin-top:10px}
-  #tradeDialog .trBar {gap:3px;padding:8px}
-  #tradeDialog .trBar h3 {font-size:16px}
-  #tradeDialog .trPanes .trBar {display:block}
-  #tradeDialog .trPanes .trBar span {font-size:13px}
-  #tradeDialog .trTerms {padding:0 8px}
-  #tradeDialog .trItem {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;font-size:15px}
-  #tradeDialog .trItem img {grid-column:1/-1;width:80px;max-width:100%;margin:auto}
-  #tradeDialog .trItem div {grid-column:1/-1}
-  #tradeDialog #tradeFund {padding:8px}
-  #tradeDialog #tradeFund>div {gap:4px}
-  #tradeDialog #tradeFund :is(button,input) {padding:6px;min-height:36px}
-  #tradeDialog .trActions {gap:6px;margin-top:12px}
-  #tradeDialog .trActions button {padding:8px;font-size:16px}
-  #tradeDialog #tradePicker .trBar {padding:12px 0 5px}
-  #tradeDialog .trCoins {overflow-wrap:anywhere;font-size:16px}
-  #tradeDialog .trScroll {display:none}
-  .trBalance {font-size:15px}
+#tradeDialog .trActions button:not(.primary),#tradeSet,#tradeDialog .trItem button,.trScroll button {
+  min-height:44px;padding:9px 17px;display:flex;align-items:center;justify-content:center;
+  background:var(--raised);font:700 17px/1.1 Cond,sans-serif;letter-spacing:.035em;text-transform:uppercase
 }
-@media(pointer:coarse) {#tradeDialog .trScroll {display:none}}
-@media(max-height:550px) and (orientation:landscape) {
-  #tradeDialog.negotiating {padding:12px 16px}
-  #tradeDialog .trHead {padding:0 0 5px}
-  #tradeDialog .trHead h2 {font-size:22px}
-  #tradeDialog .trPanes {margin-top:8px}
-  #tradeDialog .trTerms {min-height:65px;max-height:120px}
-  #tradeDialog .trBar,#tradeDialog #tradeFund {padding:5px 10px}
-  #tradeDialog .trActions {margin-top:8px}
+#tradeDialog #tradeCancel {color:var(--soft);background:none;padding-inline:0}
+#tradeDialog #tradeCancel:hover {color:var(--ember)}
+#tradeDialog button:enabled:not(.primary,.close,.trStock,#tradeCancel):hover {background:#31506c}
+#tradeStatus:not(:empty) {font-size:15px}
+#tradeStatus.warning,#tradeWarning:not([hidden]) {
+  padding:8px 12px;background:var(--ink);
+  color:#ffab87;border-left:3px solid var(--signal);font-size:15px
+}
+#tradeWarning:not([hidden]) {margin-top:12px}
+.reviewing #tradeDesk {display:flex;flex-direction:column}
+.reviewing .trPanes {flex:none}
+.reviewing #tradeWarning:not([hidden]) {order:-1;margin:0 0 10px}
+
+.trPanes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.trPanes section {background:var(--ink);min-width:0}
+.trBar {justify-content:space-between;flex-wrap:wrap}
+.trBar h3 {font:700 20px/1.05 Cond,sans-serif;letter-spacing:.035em;text-transform:uppercase}
+.trPanes .trBar {
+  position:relative;isolation:isolate;padding:13px 15px;color:var(--text);
+  background:#284761;font:600 16px/1.2 Barlow,sans-serif;overflow:hidden
+}
+.trPanes .trBar::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:url(/bearings.svg) 50% 38% / 65% auto no-repeat;opacity:.17;filter:invert(1)
+}
+.trPanes section+section .trBar::before {background-position:50% 62%}
+.trPanes .confirmed {color:var(--tide);font-weight:700}
+.trPanes .confirmed::before {
+  content:"";display:inline-block;width:.45em;height:.8em;margin-right:.5em;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(42deg)
+}
+.trTerms {
+  min-height:116px;max-height:clamp(150px,28dvh,305px);overflow:auto;
+  scroll-padding-top:48px;padding:0 15px 6px;scrollbar-width:thin
+}
+.reviewing .trTerms {max-height:min(440px,46dvh)}
+.trTerms p {padding:.8em 0;color:var(--soft)}
+.trCoins,.trBalance {color:var(--gold);font:700 20px/1.2 Cond,sans-serif;gap:6px;font-variant-numeric:tabular-nums}
+.trCoins {
+  position:sticky;top:0;z-index:1;padding:10px 0;background:var(--ink);
+  border-bottom:1px solid var(--rule);overflow-wrap:anywhere
+}
+.trCoins .icon,.trBalance .icon {width:1em;height:1em}
+.trItem {padding:8px 0;gap:9px}
+.trItem+.trItem {border-top:1px solid var(--rule)}
+.trItem img {width:clamp(68px,8vw,110px);display:block}
+.trItem div {min-width:0;flex:1;overflow-wrap:anywhere}
+.trItem small,#tradeItems small {display:block;font:600 13px/1.25 Barlow,sans-serif;color:var(--rarity)}
+.trItem strong,.trItem b,#tradeItems b {font:700 19px/1.15 Cond,sans-serif}
+.trItem b {max-width:29%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#tradeDialog .trItem button {flex:none;padding:0;width:42px;min-height:42px;font-size:21px}
+
+#tradeFund {display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--rule)}
+#tradeFund>div {min-width:0;flex:1;max-width:238px}
+#tradeSet {color:var(--tide)}
+.trBalance {margin-left:auto;color:var(--soft);font:500 15px/1.2 Barlow,sans-serif}
+.trBalance .icon,.trBalance b {color:var(--gold);font-size:17px}
+#tradePicker .trBar {min-height:42px;gap:5px;margin:8px 0}
+.trScroll {gap:3px}
+.trScroll button {width:42px;min-height:42px;padding:5px}
+#tradePrev .icon {transform:rotate(180deg)}
+#tradeItems {
+  display:flex;align-items:stretch;gap:2px;overflow-x:auto;
+  scrollbar-color:var(--soft) var(--ink);scrollbar-width:thin;
+  scroll-snap-type:x proximity;overscroll-behavior-x:contain;
+  color:var(--soft);font-size:15px
+}
+#tradeItems button {
+  flex:0 0 155px;min-width:0;display:grid;align-content:start;gap:2px;padding:12px;
+  text-align:left;position:relative;background:var(--ink);scroll-snap-align:start
+}
+#tradeItems button:enabled:hover {background:var(--raised)}
+#tradeItems img {width:100%;height:58px;object-fit:contain;display:block;margin-bottom:4px}
+#tradeItems b {color:var(--text);overflow-wrap:anywhere}
+#tradeItems span {
+  position:absolute;top:6px;right:8px;color:var(--text);
+  font:700 15px/1 Cond,sans-serif;font-variant-numeric:tabular-nums
+}
+
+@media(max-width:760px) {
+  #tradeDialog.negotiating {--pad:14px}
+  .trPanes .trBar {padding:10px}
+  .trTerms {padding-inline:10px}
+  .trItem {gap:6px}
+  .trItem img {width:60px}
+  .trBar h3 {font-size:18px}
+  .trPanes .trBar span {font-size:14px}
+  .trItem strong,.trItem b,#tradeItems b {font-size:17px}
+  #tradeItems button {flex-basis:135px;padding:10px}
+}
+@media(max-width:620px) {
+  #tradeDialog.negotiating {--outer:0px}
+  .trHead {gap:10px;padding-block:13px;margin-bottom:14px}
+  .trHead h2 {font-size:26px}
+  #tradeClock {font-size:17px}
+  #tradeDialog .trPanes .trBar {align-items:start;flex-direction:column;gap:3px}
+  .trTerms {min-height:90px;max-height:max(140px,24dvh);scroll-padding-top:40px}
+  .trTerms p,#tradeStatus:not(:empty),#tradeWarning:not([hidden]) {font-size:14px}
+  .trCoins {font-size:17px;gap:5px;padding:8px 0}
+  .trItem {display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 0;gap:4px}
+  .trItem img,.trItem div {grid-column:1/-1}
+  .trItem img {width:min(100%,108px);margin:auto}
+  .trItem b {max-width:none}
+  .trItem small,#tradeItems small {font-size:13px}
+  #tradeFund {
+    display:grid;grid-template-columns:auto auto;gap:7px;
+    padding-block:10px;border-bottom:0
+  }
+  #tradeFund>div {grid-row:2;grid-column:1 / -1;max-width:none}
+  .trBalance {gap:4px;font-size:14px}
+  .trBalance b {font-size:15px}
+  #tradePicker .trBar {margin:0 0 5px}
+  .trActions {gap:6px}
+  .trFoot {flex-direction:column;align-items:stretch;gap:8px}
+  .trFoot:has(#tradeStatus:not(:empty),#tradeCommit:not([hidden])) {margin-top:12px}
+  #tradeCommit {margin-left:0}
+  #tradeDialog .primary,#tradeDialog .trActions button:not(.primary) {padding:9px 12px;font-size:17px}
+  #tradeDialog #tradeCancel {padding-inline:0}
+  #tradeItems button {flex-basis:128px}
+  #tradeItems img {height:48px}
+  #tradeIntro p {font-size:15px}
+}
+@media(max-width:355px) {
+  #tradeDialog.negotiating {--pad:9px}
+  #tradeDialog .trActions button,#tradeDialog .trActions button:not(.primary) {font-size:16px;padding-inline:7px}
+  #tradeDialog #tradeCancel {padding-inline:0}
+  .trPanes .trBar,.trTerms {padding-inline:7px}
+}
+@media(max-height:590px) and (min-width:560px) {
+  #tradeDialog.negotiating {--pad:12px;--outer:0px}
+  .trHead {padding-block:3px;gap:10px;margin-bottom:8px}
+  .trHead>div {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .trHead #tradeKicker {margin-bottom:0}
+  .trHead h2 {font-size:24px}
+  .trPanes .trBar {padding-block:7px}
+  .trTerms {min-height:78px;max-height:120px}
+  .trItem {padding-block:4px}
+  .trCoins {padding-block:6px;font-size:17px}
+  #tradeFund {padding-block:8px}
+  #tradePicker .trBar {margin:3px 0}
+  #tradeItems button {padding-block:7px}
+  #tradeItems img {height:40px}
+  .trFoot {flex-direction:row;align-items:center}
+  #tradeCommit {margin-left:auto}
+  .trFoot:has(#tradeStatus:not(:empty),#tradeCommit:not([hidden])) {margin-top:9px}
+  #tradeStatus:not(:empty),#tradeWarning:not([hidden]) {font-size:14px;line-height:1.25}
+  #tradeDialog:not(.reviewing) #tradeDesk {
+    display:grid;grid-template-columns:minmax(0,1.8fr) minmax(232px,1fr);column-gap:10px
+  }
+  .trPanes {grid-row:1/3}
+  .trTerms {max-height:158px}
+  .trItem {gap:5px}
+  .trItem img {width:clamp(46px,7vw,80px)}
+  .trItem strong,.trItem b {font-size:16px}
+  .trPanes .trBar,.trTerms {padding-inline:9px}
+  #tradeFund {display:grid;grid-template-columns:auto auto;gap:5px;border:0;padding:0;font-size:14px}
+  #tradeFund>div {grid-column:1/-1;grid-row:2;max-width:none}
+  .trBalance {font-size:14px;gap:4px}
+  .trBalance b {font-size:15px}
+  #tradePicker h3 {font-size:17px}
+  #tradeItems button {flex-basis:49.5%;padding:6px 8px}
+  #tradeItems img {height:35px}
+  #tradeItems span {font-size:13px;top:2px;right:4px}
+  #tradeItems b {font-size:16px}
+  #tradeWarning:not([hidden]) {grid-column:1 / -1;margin-top:8px}
+}
+@media(max-height:590px) and (min-width:560px) and (max-width:720px) {
+  #tradeDialog .trPanes .trBar {flex-direction:row;align-items:center;padding:6px;gap:3px}
+  .trPanes .trBar h3 {font-size:16px}
+  .trPanes .trBar span {font-size:13px}
+  .trTerms {padding-inline:6px}
+  .trItem {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .trItem b {grid-column:2;grid-row:1;max-width:none}
+  .trItem div {grid-column:1}
+  .trItem img {grid-column:1;grid-row:1;width:72px;margin:0}
+  .trItem:not(:has(button)) div {grid-column:1 / -1}
+  .trItem small {font-size:12px}
+  #tradePicker h3 {font-size:16px}
+}
+
+/* Sealed stacks use an absolute quantity rather than one click per crate. */
+#tradeKinds{display:flex;gap:2px;margin-right:auto}
+#tradeAdd{margin-right:12px}
+#tradeKinds button,#tradeMax,#tradeSetCrate{
+  min-height:44px;padding:8px 16px;background:var(--ink);color:var(--soft);
+  font:700 17px/1 Cond,sans-serif;text-transform:uppercase;letter-spacing:.04em;
+}
+#tradeKinds button[aria-pressed=true]{color:var(--gold);background:var(--raised);box-shadow:inset 0 -3px}
+#tradeDialog #tradeStack{
+  display:grid;grid-template-columns:1.2fr 2fr 1fr auto auto;gap:8px;align-items:end;
+}
+#tradeCrateForm{display:flex;flex-direction:column;gap:10px;background:var(--ink);padding:14px}
+#tradeCrateNote{order:1;color:var(--soft);font-size:15px;line-height:1.3}
+#tradeStack label{display:grid;gap:5px;min-width:0;font-size:14px;color:var(--soft)}
+#tradeCollection,#tradeStack input{
+  height:46px;width:100%;min-width:0;flex:none;color:var(--text);background:var(--panel);
+  font:600 16px Barlow,sans-serif;padding-inline:10px;border-bottom:2px solid var(--rule);
+}
+#tradeStack input:focus{border-bottom-color:var(--gold)}
+#tradeChest{align-self:center;width:100%;max-height:78px;object-fit:contain}
+#tradeMax,#tradeSetCrate{height:46px;color:var(--tide);background:var(--raised)}
+#tradeSetCrate{min-width:94px}
+.trTerms img[data-crate]{height:46px;object-fit:contain}
+@media(max-width:620px),(max-height:590px){
+  #tradeAdd{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #tradeKinds button,#tradeMax,#tradeSetCrate{font-size:16px;padding-inline:12px}
+  #tradeCrateForm{padding:10px;gap:6px}
+  #tradeDialog #tradeStack{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+  #tradeChest{height:54px;grid-column:1;grid-row:1}
+  #tradeStack label:first-of-type{grid-column:2/4;grid-row:1}
+  #tradeStack label{font-size:13px;gap:2px}
+  #tradeStack label:first-of-type select{min-width:125px}
+  #tradeCollection,#tradeStack input,#tradeMax,#tradeSetCrate{height:42px;min-height:42px;padding-inline:8px}
+  #tradeSetCrate{min-width:75px}
+  #tradeCrateNote{font-size:14px}
+  .trTerms img[data-crate]{height:36px}
+}
+@media(max-height:590px) and (min-width:560px){
+  #tradeKinds button{padding-inline:8px;min-height:40px}
+  #tradeCrateForm{padding:5px 8px}
+  #tradeCrateNote{font-size:13px}
+  #tradeChest{height:42px}
+  #tradeStack label{display:flex;flex-direction:column;align-items:stretch}
+  #tradeCollection,#tradeStack input,#tradeMax,#tradeSetCrate{height:38px;min-height:38px}
+  #tradeSetCrate{min-width:62px;font-size:14px}
+  #tradeDialog #tradeStack{gap:4px}
 }

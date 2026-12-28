@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 178" fill="none" stroke="#142841" stroke-width="2">
+  <defs>
+    <g id="breaker">
+      <path d="M0 116C59 110 80 38 127 38q38-1 39 32-12-16-27-7 23 0 21 30-8-15-23-13-19 3-11 15 8 10 22 6-16 14-29 9 15 11 53 5"/>
+      <path d="M-8 125q41 2 82-41 46-49 79-34M-15 136C64 140 97 51 133 60M11 141q29 1 75-40t33-20M42 139q37-16 60-41-12 32 30 26M64 143q34-19 31-22 15 18 61 8M113 88q-9 24 11 25M137 86q7 10 15 4"/>
+      <path stroke-width="1.4" d="M21 135q39-6 74-51M56 137l28-21 12-11M104 101q-3 13 10 16M155 62q-9-7-21-3M104 39q13-12 27-10M157 37q8 4 9 13M120 126q32 0 54-5"/>
+      <path d="m129 69 4 1m42-13 4 4M87 41l4-5m-15 14-2 3m55-35 8 3"/>
+    </g>
+    <g id="row"><use href="#breaker"/><use href="#breaker" x="149"/><use href="#breaker" x="298"/><use href="#breaker" x="447"/><use href="#breaker" x="596"/></g>
+  </defs>
+  <g opacity=".64" transform="translate(-13 0) scale(.85 .66)"><use href="#row"/></g>
+  <g transform="translate(-112 22)"><use href="#row"/><use href="#breaker" x="745"/></g>
+  <g transform="translate(-30 75) scale(1.14 1)"><use href="#row"/></g>
+</svg>

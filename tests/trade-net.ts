@@ -9,6 +9,7 @@ import type { TradeOrder, TradeUpdate } from '../src/arena/trade.ts'
 const base = new URL(process.env.GAME_URL ?? 'http://127.0.0.1:8787')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Use local Wrangler only')
 const url = new URL('/api/account/trade-socket', base)
+url.searchParams.set('crates', '1')
 url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
 const sockets: WebSocket[] = []
 
@@ -94,8 +95,11 @@ try {
   const late = await connect(second)
   assert.deepEqual(await late.receive('invite'), incoming)
   b.send({ t: 'accept', id })
-  const { revision } = await a.receive('state')
+  const { revision, canTradeCrates } = await a.receive('state')
+  assert.equal(canTradeCrates, true)
   assert.equal((await b.receive('state')).revision, revision)
+  a.send({ t: 'offer', id, revision, offer: { coins: 0, items: { 'crate:foundry': 1 } } })
+  assert.match((await a.receive('error')).message, /crates/)
   for (const tab of [mirror, late]) {
     assert.deepEqual(await tab.receive('cancelled'), { t: 'cancelled', id, message: 'Trade accepted in another tab.' })
     tab.send({ t: 'sync' })

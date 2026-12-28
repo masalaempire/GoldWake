@@ -28,7 +28,7 @@ cpSync('public',web,{recursive:true,filter:src=>!edge||path.basename(src)!=='fps
 copyFileSync('LICENSE',web+'/LICENSE.txt')
 const fonts=[
  ['barlow',500],['barlow',600],['barlow',700],['barlow-condensed',600],['barlow-condensed',700],
- ['pirata-one',400]
+ ['barlow-condensed',800],['pirata-one',400]
 ]
 mkdirSync(web+'/fonts',{recursive:true})
 for(const [font,w] of fonts){

@@ -20,7 +20,7 @@ export function adminPanel(dialog: HTMLDialogElement, owner: string, post: Post,
       <input id="adminIdentity" name="username" autocomplete="username" readonly hidden>
       <label>Current password<input type="password" id="adminPassword" name="password"
         autocomplete="current-password" maxlength="${MAX_PASSWORD * 2}" required></label>
-      <button class="adminPrimary" type="submit">Unlock panel</button>
+      <button class="adminPrimary primary" type="submit">Unlock panel</button>
     </form>
     <div id="adminWorkspace" hidden>
       <form id="adminSearch" method="post" autocomplete="off">
@@ -39,12 +39,12 @@ export function adminPanel(dialog: HTMLDialogElement, owner: string, post: Post,
         </div>
         <div class="adminStats">${counters.slice(1).map(k => `<label>${labels[k]}${amount(k)}</label>`).join('')}</div>
         <div id="adminRatios"></div>
-        <button class="adminPrimary" type="submit" id="adminReview">Review changes</button>
+        <button class="adminPrimary primary" type="submit" id="adminReview">Review changes</button>
       </form>
       <section id="adminConfirm" hidden>
         <p>Review these changes before saving.</p>
         <ul id="adminDiff"></ul>
-        <div><button id="adminCancel">Back to editing</button><button id="adminSave" class="adminPrimary">Save changes</button></div>
+        <div><button id="adminCancel">Back to editing</button><button id="adminSave" class="adminPrimary primary">Save changes</button></div>
       </section>
       <details id="adminHistory"><summary>Recent edits</summary><div id="adminLog"></div></details>
     </div>

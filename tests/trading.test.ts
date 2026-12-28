@@ -3,8 +3,8 @@ import test, { type TestContext } from 'node:test'
 import { database } from './account-db.ts'
 import { TradeHall } from '../src/accounts/trading.ts'
 import { changeLocker, readLocker } from '../src/accounts/locker.ts'
-import type { TradeOrder, TradeState, TradeUpdate } from '../src/arena/trade.ts'
-import { SKINS, type Offer } from '../src/arena/skins.ts'
+import { crateId, type TradeOrder, type TradeState, type TradeUpdate } from '../src/arena/trade.ts'
+import { COLLECTIONS, SKINS, type Offer } from '../src/arena/skins.ts'
 
 const knife = 'breakwater-knife'
 const pistol = 'foundry-mako'
@@ -26,7 +26,7 @@ class Tab {
   }
 }
 
-function game(t: TestContext) {
+function game(t: TestContext, peerCrates = true) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
   const { db, sql } = database()
   t.after(() => sql.close())
@@ -37,7 +37,7 @@ function game(t: TestContext) {
     sql.prepare("INSERT OR IGNORE INTO accounts(id, username, username_key, password_hash, created_at, coins) VALUES (?,?,?,'test',1,700)")
       .run(username, username, username.toLowerCase())
     sql.prepare('INSERT OR IGNORE INTO sessions(digest, account_id, expires_at) VALUES (?,?,999999)').run(session, username)
-    hall.open(tab, { username, session })
+    hall.open(tab, { username, session, crates: username !== 'Ada' || peerCrates })
     assert.deepEqual(tab.messages[0], { t: 'ready', username })
     return tab
   }
@@ -68,8 +68,9 @@ function game(t: TestContext) {
 test('a full catalog fits in one offer and oversized messages still close the socket', async t => {
   const { a, b, start, offer, sql, hall } = game(t)
   const grant = sql.prepare("INSERT OR REPLACE INTO skin_inventory VALUES ('Blackfin',?,2147483647)")
-  for (const { id } of SKINS) grant.run(id)
-  const items = Object.fromEntries(SKINS.map(s => [s.id, 2147483647]))
+  const ids = [...SKINS.map(s => s.id), ...COLLECTIONS.map(crateId)]
+  for (const id of ids) grant.run(id)
+  const items = Object.fromEntries(ids.map(id => [id, 2147483647]))
   await start()
   await offer(a, { coins:0, items })
   assert.deepEqual(b.state.receive.items, items)
@@ -438,4 +439,81 @@ test('logout revokes all matching tabs and a coordinator restart drops pending c
   assert.equal(a.readyState, 3)
   assert.equal(b.last.t, 'cancelled')
   assert.equal(receipts(), 0)
+})
+
+test('sealed crates transfer in mixed offers after both confirm the final stack size', async t => {
+  const { a, b, start, offer, confirm, locker, receipts, sql, issue } = game(t)
+  sql.exec("INSERT INTO skin_inventory VALUES ('Blackfin','crate:reef',7),('Ada','crate:relic',2)")
+  const id = await start()
+  assert.equal(a.state.canTradeCrates, true)
+  const bad: Offer['items'][] = [{ 'crate:reef': 8 }, { 'crate:reef': 1.5 }, { 'crate:reef': 0 },
+    { 'crate:relic': 1 }, { 'crate:unknown': 1 }, { 'crate:__proto__': 1 }]
+  for (const items of bad) {
+    await offer(a, { coins: 0, items })
+    assert.equal(a.last.t, 'error')
+    assert.equal(b.state.revision, 0)
+  }
+  await offer(a, { coins: 0, items: { 'crate:reef': 1 } })
+  await offer(b, { coins: 10, items: { 'crate:relic': 2, [pistol]: 1 } })
+  await confirm(b)
+  const old = b.state.revision
+  await offer(a, { coins: 0, items: { 'crate:reef': 5 } })
+  assert.equal(b.state.confirmed, false)
+  assert.equal(a.state.peerConfirmed, false)
+  assert.deepEqual(b.state.receive, { coins: 0, items: { 'crate:reef': 5 } })
+  await confirm(b, old)
+  assert.equal(b.last.t, 'error')
+  await confirm(a)
+  assert.equal(receipts(), 0)
+  await confirm(b)
+  assert.deepEqual(a.last, { t: 'done', id })
+  await issue(b, { t: 'recover', id })
+  assert.deepEqual(b.last, { t: 'done', id })
+  assert.equal(receipts(), 2)
+  const [left, right] = await Promise.all([locker(a), locker(b)])
+  assert.deepEqual([left.coins, right.coins], [710,690])
+  assert.deepEqual([left.crates.reef, right.crates.reef, left.crates.relic, right.crates.relic], [2,5,2,0])
+  assert.deepEqual(left.owned, { [knife]: 1, [pistol]: 1 })
+  assert.deepEqual(right.owned, { [pistol]: 2 })
+  assert.equal(left.last?.drops, undefined)
+})
+
+test('one old lobby prevents crate offers in either direction and still permits a skin trade', async t => {
+  const { a, b, start, offer, confirm, sql, receipts } = game(t, false)
+  sql.exec("INSERT INTO skin_inventory VALUES ('Blackfin','crate:reef',1),('Ada','crate:reef',1)")
+  await start()
+  for (const sender of [a, b]) {
+    assert.equal(sender.state.canTradeCrates, false)
+    await offer(sender, { coins: 0, items: { 'crate:reef': 1 } })
+    assert.equal(sender.last.t, 'error')
+    assert.equal(sender.state.revision, 0)
+  }
+  await offer(a, blade)
+  await offer(b, pay)
+  await confirm(a)
+  await confirm(b)
+  assert.equal(a.last.t, 'done')
+  assert.equal(receipts(), 2)
+})
+
+test('opening the last offered crate in another tab cancels both legs at settlement', async t => {
+  const { a, b, db, sql, start, offer, confirm, receipts, locker } = game(t)
+  sql.exec("INSERT INTO skin_inventory VALUES ('Ada','crate:foundry',1)")
+  await start()
+  await offer(a, pay)
+  await offer(b, { coins: 0, items: { 'crate:foundry': 1 } })
+  await confirm(a)
+  await changeLocker(db, b.attachment.session, {
+    id: crypto.randomUUID(), username: 'Ada', kind: 'open', collection: 'foundry', quantity: 1,
+  })
+  await confirm(b)
+  assert.equal(a.last.t, 'cancelled')
+  assert.equal(b.last.t, 'cancelled')
+  assert.equal(receipts(), 1)
+  const left = await locker(a), right = await locker(b)
+  assert.equal(left.coins, 700)
+  assert.equal(right.coins, 700)
+  assert.equal(left.crates.foundry, 0)
+  assert.equal(right.crates.foundry, 0)
+  assert.equal(right.last?.kind, 'open')
 })

@@ -89,7 +89,7 @@ For consistently high ping, compare fresh race links created from your group’s
 
 ## FPS Mode
 
-[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Mode** from the main menu. The arena is for human players only. **Elimination** defaults to Breakwater, **Bomb Defusal** defaults to Foundry and [**Parkour**](#parkour-on-highwater) runs on Highwater.
+[Play FPS Arena](https://goldwakeseas.simonlm.one/fps/) or select **FPS Arena** from the main menu. The arena is for human players only. **Elimination** defaults to Breakwater, **Bomb Defusal** defaults to Foundry and [**Parkour**](#parkour-on-highwater) runs on Highwater.
 
 - **[Local Wi-Fi](https://goldwakeseas.simonlm.one/fps/?mode=local)** works on a shared hotspot or Wi-Fi network. One player leaves the code blank and selects **Host local game**. Friends enter the displayed room code, paste the whole invite link or open it. Include the **D** prefix for Bomb Defusal and **K** for Parkour. Allow local network access if prompted. Keep the host tab visible. Closing or reloading that tab ends the match. Share codes only with trusted friends.
 - On the live site, **Private** and **Public** default to **Beijing**. **Auto** compares connection times to available servers. **NEA** requests Northeast Asia from Cloudflare, which decides the exact location.
@@ -165,8 +165,9 @@ Each crate has one finish for every gun, plus the Boarding knife. The two crate 
 ### Live trading
 
 1. Both players sign in and stay in the online FPS lobby. Open **Trade**, enter the other player's username and choose **Invite**. The invitation lasts 30 seconds and appears in all the recipient's signed-in lobby tabs. Open **Trade** to see a pending invitation again. The first tab to accept continues the trade. Players can have different match regions selected.
-2. After the other player accepts, select skins from your inventory. Select a skin again to add another copy, or use **−** to remove one. Enter an amount and choose **Set** to offer coins. Each player offers something and at least one side includes a skin. You can pay entirely in coins for a skin.
-3. Check **You give** and **You receive**, then choose **Review trade** and **Confirm trade**. Both people must confirm the same offer. An edit clears both confirmations. Only the offered items and amounts are shared.
+2. Under **Skins**, select a finish to add a copy. Use **−** to take one back. To offer unopened crates, choose **Crates**, select a collection, enter the total quantity or choose **Max**, then press **Set**. Repeat for other collections. Set the quantity to zero to remove a stack.
+3. To offer account coins, enter an amount and press **Set** next to it. Both players must offer something. At least one side must include a skin or a sealed crate. A crate stays sealed until its new owner opens it in **Inventory**.
+4. Check **You give** and **You receive**, then choose **Review trade** and **Confirm trade**. Both people must confirm the same offer. An edit clears both confirmations. Only the offered items and amounts are shared.
 
 You can cancel before the trade settles. Leaving the lobby, disconnecting or two minutes of inactivity ends an unfinished trade. If you lost connection after both confirmations, reconnect to check your saved result before offering again. New arrivals stay unequipped.
 
@@ -221,7 +222,7 @@ Select **Parkour** in the FPS lobby. Play solo or share a Public, Private or Loc
 
 ### FPS controls
 
-Open **Settings → Keybinds** from the lobby, or press **Esc** during a match and select **Keybinds**. Choose a primary or alternate slot, then press a key, click a mouse button or scroll the wheel. Occupied bindings swap places. Press **Backspace** or **Delete** to clear a slot and **Esc** to cancel. **Undo** also reverses **Restore defaults**. Changes apply immediately and are saved in this browser for this site.
+Open **Settings → General → Keybinds** from the lobby, or press **Esc** during a match and select **General → Keybinds**. Choose a primary or alternate slot, then press a key, click a mouse button or scroll the wheel. Occupied bindings swap places. Press **Backspace** or **Delete** to clear a slot and **Esc** to cancel. **Undo** also reverses **Restore defaults**. Changes apply immediately and are saved in this browser for this site.
 
 | Action | Default control |
 | --- | --- |
@@ -288,7 +289,7 @@ If a guest sees **Direct** with high ping or **Relay**, have them rejoin with th
 
 On a direct connection, the guest sends movement without waiting for older packets to arrive. Each packet repeats recent unconfirmed inputs within a size limit and a 350 ms recovery window. The host checks each command once, using its own clock. A longer interruption or a congested connection can still cause corrections.
 
-Open the arena menu with **Esc**, **P** or the gear. **Show LAN log** displays the timeline and **Copy LAN log** copies it. If clipboard access fails, the game selects the text for manual copying. Collect the host’s report and one affected guest’s report from the same attempt. Match the guest number in the two logs. If joining fails, the last log remains under Local Wi-Fi → Settings until you refresh or start another session.
+Open the arena menu with **Esc**, **P** or the gear. **Show LAN log** displays the timeline and **Copy LAN log** copies it. If clipboard access fails, the game selects the text for manual copying. Collect the host’s report and one affected guest’s report from the same attempt. Match the guest number in the two logs. If joining fails, the last log remains under Local Wi-Fi → Settings → LAN log until you refresh or start another session.
 
 - The guest reports when the host was found, when addresses arrived, whether the supplied IPv4 was tried, and how far the browser got before fallback. The host receives a fixed reason code for each relayed guest. The full log stays in memory on each device and omits names, addresses, room codes, invite links, credentials and chat.
 - **ICE RTT** is the browser’s measured round trip on the selected WebRTC path when available. **Game ping** includes the game’s message processing. **Peak input wait** tracks how long the oldest unconfirmed command waited. **Update gap p95** measures spacing between host updates. **Max correction** is the largest change to the guest’s predicted position after an update, excluding respawns.

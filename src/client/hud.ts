@@ -14,16 +14,120 @@ import {absPos,angle,atBase,BANK_RADIUS,bearing,clamp,CRESTS,dist,home,interact,
 import type {Pirate,Point,Ship} from '../shared/world.ts'
 
 export const gold=(v:number)=>Math.round(v).toLocaleString('en-US')
+const goal=gold(TARGET)
 const key=(s:string)=>'<kbd>'+s+'</kbd>'
 const compassNames=['N','NE','E','SE','S','SW','W','NW']
 const projected=new T.Vector3()
 export function shipColor(s:Ship|undefined){return colorCss(CRESTS[s?.flag??0].color)}
-const ag=(k:string,x:number)=>el(k).style.width=clamp(x,0,100)+'%'
-const coin=icon('coin')
+const ag=(k:string,x:number)=>{
+  const bar=el(k),width=clamp(x,0,100)+'%'
+  if(bar.style.width!==width)bar.style.width=width
+}
+function select(button:HTMLElement,active:boolean){
+  if(button.classList.contains('active')!==active)button.classList.toggle('active',active)
+  if(button.ariaPressed!==String(active))button.ariaPressed=String(active)
+}
 export {safe}
 const steer='<strong>W</strong> Ahead &nbsp; <strong>S</strong> Reverse &nbsp; <strong>A D</strong> Turn &nbsp; <strong>Space</strong> Stop'
 const height=(n:number)=>Math.round(n)+' m'
-const directions=(a:number)=>Math.round(((a*180/Math.PI)%360+360)%360)
+type Mark='home'|'route'|'rival'|'crew'
+const inks={home:'#ffc555',route:'#68dcd3',rival:'#ff8c66',crew:'#9ce9df'}
+type Bounds=Pick<DOMRect,'left'|'right'|'top'|'bottom'>
+
+// Keep the same symbols on bearings, shore labels and ships. A separate
+// chevron points off the dial so the symbol stays recognizable at its limits.
+function mark(c:CanvasRenderingContext2D,kind:Mark,x:number,y:number,size:number){
+  c.fillStyle=inks[kind]
+  c.beginPath()
+  if(kind==='home'){
+    c.moveTo(x-size*.6,y+size);c.lineTo(x-size*.6,y-size)
+    c.lineTo(x+size,y-size*.9);c.lineTo(x+size*.55,y-size*.3)
+    c.lineTo(x+size,y+size*.2);c.lineTo(x-size*.28,y+size*.2);c.lineTo(x-size*.28,y+size)
+  }else if(kind==='crew'){
+    c.arc(x,y,size*.75,0,Math.PI*2)
+  }else{
+    c.moveTo(x,y-size)
+    c.lineTo(x+size,kind==='rival'?y+size*.75:y)
+    if(kind==='route')c.lineTo(x,y+size)
+    c.lineTo(x-size,kind==='rival'?y+size*.75:y)
+  }
+  c.closePath()
+  c.lineWidth=2.6;c.strokeStyle='#0d192c';c.stroke();c.fill()
+}
+
+function compass(c:CanvasRenderingContext2D,box:DOMRect,yaw:number,loc:Point,base:Point,route?:Point,rival?:Ship){
+  const {left,top,width,height}=box
+  if(width<48)return
+  const mid=left+width/2,line=top+height-10
+  c.save()
+  c.beginPath()
+  c.moveTo(left,top);c.lineTo(left+width,top);c.lineTo(left+width-10,line);c.lineTo(left+10,line);c.closePath()
+  c.fillStyle='#0d192cd9';c.fill()
+  c.fillStyle='#f3e8c980';c.fillRect(left+10,line-1,width-20,1)
+  c.font=height<45?'700 14px Cond':'700 16px Cond'
+  const heading=(yaw*180/Math.PI%360+360)%360
+  const step=(width-26)/165
+  const tick=Math.round(heading/7.5)
+  for(let n=tick-11;n<=tick+11;n++){
+    const diff=n*7.5-heading,px=mid+diff*step
+    if(Math.abs(diff)>81)continue
+    c.globalAlpha=clamp((82-Math.abs(diff))/15,0,1)
+    c.fillStyle=n%3?'#b7c7d2':'#fff6df'
+    if(n%6===0)c.fillText(compassNames[(n/6+8)%8],px,top+14)
+    c.fillRect(px-.7,line,1.4,n%6===0?-9:n%3===0?-7:-4)
+  }
+  c.globalAlpha=1
+  c.fillStyle='#ff785a';c.beginPath();c.moveTo(mid-5,top);c.lineTo(mid+5,top);c.lineTo(mid,top+6);c.fill()
+  const pin=(v:Point)=>{
+    const delta=angle(bearing(loc,v)-yaw)*180/Math.PI
+    return {px:mid+clamp(delta,-76,76)*step,side:Math.abs(delta)>76?Math.sign(delta):0}
+  }
+  const pointer=({px,side}:ReturnType<typeof pin>,kind:Mark,dy:number)=>{
+    const py=line+dy
+    if(side){
+      c.beginPath();c.moveTo(px+side*8,py-4);c.lineTo(px+side*12,py);c.lineTo(px+side*8,py+4)
+      c.lineWidth=4;c.strokeStyle='#0d192c';c.stroke()
+      c.lineWidth=2;c.strokeStyle=inks[kind];c.stroke()
+    }
+    mark(c,kind,px,py,6.5)
+  }
+  if(rival)pointer(pin(rival),'rival',-12)
+  const home=pin(base),target=route&&pin(route)
+  if(target&&Math.abs(home.px-target.px)<16){
+    // Keep the waypoint aligned to its true bearing. Move only the flag,
+    // inwards at the tape ends, so all three marks can share a bearing.
+    const side=target.side||home.side
+    home.px=target.px+16*(side?-side:home.px<target.px?-1:1)
+    if(home.side===target.side)home.side=0
+  }
+  pointer(home,'home',1)
+  if(target)pointer(target,'route',1)
+  c.restore()
+}
+
+// Pack overlapping names vertically above their subjects. Farther ships
+// yield to near ships, the interaction cue, the sights and the thumb zones.
+function place(used:Bounds[],cx:number,anchor:number,width:number,height:number,top:number,bottom:number){
+  const left=cx-width/2,right=cx+width/2,half=height/2
+  for(const side of [-1,1]){
+    let cy=clamp(anchor,top,bottom)
+    while(cy>=top&&cy<=bottom){
+      const block=used.find(b=>left<b.right+3&&right>b.left-3&&cy-half<b.bottom+3&&cy+half>b.top-3)
+      if(!block){
+        used.push({left,right,top:cy-half,bottom:cy+half+5})
+        return cy
+      }
+      cy=side<0?block.top-half-9:block.bottom+half+4
+    }
+  }
+}
+function tag(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,kind:Mark){
+  const bottom=y+h/2
+  c.fillStyle='#0d192ce8';c.fillRect(x-w/2,y-h/2,w,h)
+  c.beginPath();c.moveTo(x-5,bottom);c.lineTo(x+5,bottom);c.lineTo(x,bottom+5);c.fill()
+  mark(c,kind,x-w/2+11,y,5.3)
+  c.fillStyle=kind==='route'?'#fff6df':inks[kind]
+}
 export class HUD{
   v:Voyage
   controls:Controls
@@ -41,11 +145,24 @@ export class HUD{
   private gameStart=0
   private seenShip=0
   private roster=''
+  private compassBox?:DOMRect
+  private occupied:Bounds[]=[]
+  private chatBox?:DOMRect
   constructor(view:Voyage,c:Controls){
     this.v=view;this.controls=c
+    // Read geometry only when the HUD reflows, never in the frame loop.
+    const fixed=['shipStatus','score','course','playerbar','quick','chatForm','log','orders']
+    if(isTouch)fixed.push('stick','hop','fireTouch','aimTouch','useTouch')
+    const frames=fixed.map(id=>el(id))
+    const layout=new ResizeObserver(()=>{
+      this.compassBox=el('compass').getBoundingClientRect()
+      this.chatBox=el('chatLines').getBoundingClientRect()
+      this.occupied=frames.map(n=>n.getBoundingClientRect()).filter(rect=>rect.width>0)
+    })
+    for(const instrument of [el('hud'),el('compass'),el('chatLines'),...frames])layout.observe(instrument)
     html('belt',BELT.map((item,k)=>'<button id="tool'+(k+1)+'" aria-label="'+ROLES[item]+'" title="'+ROLES[item]+' ['+(k+1)+']"><small>'+(k+1)+'</small>'+icon(tools[item])+'</button>').join('')+
       ROUNDS.map(({name,icon:mark},j)=>'<button hidden class="round" id="round'+j+'" aria-label="'+name+'"><small>'+(j+1)+'</small>'+icon(mark)+'<span>'+(j?name:'Round')+'</span></button>').join(''))
-    label('target','/ '+gold(TARGET))
+    label('target','/ '+goal)
     BELT.forEach((item,k)=>el('tool'+(k+1)).onclick=()=>c.act('select',item))
     ROUNDS.forEach((_,j)=>el('round'+j).onclick=()=>c.act('ammo',j))
   }
@@ -69,6 +186,7 @@ export class HUD{
     }
     if(!e.text||e.type==='toast')return
     const row=document.createElement('div')
+    row.classList.toggle('alert',e.type==='hurt'||e.type==='ram'||e.type==='impact'||e.type==='sink')
     row.textContent=e.text
     const log=el('log');log.prepend(row)
     if(log.children.length>3)log.lastElementChild?.remove()
@@ -91,13 +209,21 @@ export class HUD{
     }
     el('score').classList.toggle('docked',docked&&p.wallet>=250)
     el('score').classList.toggle('atSea',!docked)
+    el('shipStatus').classList.toggle('loaded',load>=1000)
     el('score').title=docked?'Upgrades [B]':'Upgrades [B] · Buy at your lighthouse'
     label('shipName',SHIPS[s.slot]);label('count',String(localCount))
     ag('hull',s.hp/HULL_HP*100);ag('health',p.hp);ag('progress',s.score/TARGET*100)
-    label('hpShip',Math.ceil(s.hp)+'/'+HULL_HP);label('hp',String(Math.ceil(p.hp)))
-    label('cargo',gold(load));label('bank',gold(s.score));label('wallet',gold(p.wallet))
-    const left=raceSecondsLeft(f.t,f.since)
-    label('timeLeft',raceClock(left))
+    el('hp').parentElement!.classList.toggle('low',p.hp<25)
+    el('hpShip').parentElement!.classList.toggle('low',s.hp<HULL_HP*.25)
+    const hull=Math.ceil(s.hp),onboard=gold(load),banked=gold(s.score),wallet=gold(p.wallet)
+    label('hpShip',hull+'/'+HULL_HP);label('hp',String(Math.ceil(p.hp)))
+    label('cargo',onboard);label('bank',banked);label('wallet',wallet)
+    const left=raceSecondsLeft(f.t,f.since),time=raceClock(left)
+    label('timeLeft',time)
+    const status='Standings, '+SHIPS[s.slot]+', crew of '+localCount+', hull '+hull+' of '+HULL_HP+', '+onboard+' gold on deck, '+time+' left'
+    const score='Upgrades, '+wallet+' gold to spend, '+banked+' of '+goal+' banked'
+    if(el('shipStatus').ariaLabel!==status)el('shipStatus').ariaLabel=status
+    if(el('score').ariaLabel!==score)el('score').ariaLabel=score
     el('raceTimer').classList.toggle('urgent',left<=60)
     const weapon=!!p.station||!!p.held
     const cannon=p.station>=4
@@ -105,14 +231,14 @@ export class HUD{
     el('belt').classList.toggle('off',weapon&&!cannon)
     for(let j=1;j<=BELT.length;j++){
       el('tool'+j).hidden=cannon
-      el('tool'+j).classList.toggle('active',!weapon&&p.item===BELT[j-1])
+      select(el('tool'+j),!weapon&&p.item===BELT[j-1])
     }
     ROUNDS.forEach(({name,cost},j)=>{
       const button=el('round'+j)
       button.hidden=!cannon
       if(!cannon)return
       const owned=hasRound(s,j)
-      button.classList.toggle('active',p.ammo===j)
+      select(button,p.ammo===j)
       button.classList.toggle('locked',!owned)
       button.title=name+(owned?' ['+(j+1)+']':' · '+gold(cost)+' gold at your lighthouse')
     })
@@ -132,13 +258,13 @@ export class HUD{
       this.seenShip=1
       const motion=s.throttle===0?'Stopped':s.throttle<0?'Astern':'Ahead'
       role=icon('wheel')+motion+' <b>'+Math.abs(s.speed).toFixed(1)+' m/s</b> · Sail '+Math.round(s.sail*100)+'%'
-      control=isTouch?'Use the stick to steer · Tap Stop to anchor':steer
+      control=isTouch?'Stick to steer · Tap Stop to anchor':steer
     }else if(p.station>=2&&p.station<4){
-      role=icon('flag')+'Canvas '+Math.round(s.sail*100)+'%'
+      role=icon('flag')+'Sail <b>'+Math.round(s.sail*100)+'%</b>'
       control=isTouch?'Move stick up or down':'<strong>W</strong> Open &nbsp; <strong>S</strong> Shorten'
     }else if(p.station>=4){
       const left=s.cannons[p.station-4]
-      role=icon(ROUNDS[p.ammo].icon)+ROUNDS[p.ammo].name+' · '+(left?left.toFixed(1)+' s':'Ready')
+      role=icon(ROUNDS[p.ammo].icon)+ROUNDS[p.ammo].name+' <b>'+(left?left.toFixed(1)+' s':'Ready')+'</b>'
       cue=''
       control=isTouch?'Tap a round · Drag to aim · Use to leave':'<strong>1–3</strong> Rounds &nbsp; <strong>Click</strong> Fire &nbsp; <strong>E</strong> Leave'
     }else if(!p.held){
@@ -147,7 +273,7 @@ export class HUD{
         const delay=this.v.gunDelay(p)
         info=ROLES[p.item]+(delay?' · Reloading '+delay.toFixed(1)+' s':!isTouch&&!p.deck?' · Hold Q or right click to aim':'')
       }
-      if(p.item===4)info=isTouch?'Binoculars · Tap Look':'Binoculars · F to toggle 4× · Hold Q to look'
+      if(p.item===4)info=isTouch?'Binoculars · Tap Look':'Binoculars · F toggles 4× · Hold Q'
       if(isSearchTool(p.item)){
         info+=' · '+(p.deck||shore>0?'Go ashore':f.hint===3?'Right here':f.hint===2?'Strong signal':f.hint===1?'Faint signal':'No signal')
       }
@@ -155,9 +281,11 @@ export class HUD{
     if(p.dead){info=role=cue=control=''}
     html('station',role?'<div>'+role+'</div><small>'+control+'</small>':'')
     html('prompt',cue?(isTouch||a?.kind==='board'?'':key('E'))+'<span>'+safe(cue)+'</span>':'')
-    label('toolInfo',info)
+    el('orders').classList.toggle('actionable',!!cue&&a?.kind!=='board')
+    const [tool,...detail]=info.split(' · ')
+    html('toolInfo',safe(tool)+(detail.length?'<small>'+safe(detail.join(' · '))+'</small>':''))
     el('death').hidden=!p.dead
-    if(p.dead)html('death','<div>'+icon(s.sunk?'ship':'skull')+'<h2>'+(s.sunk?'Ship lost':p.hp===0?'Overboard':'Returning to ship')+'</h2><p>Respawning in '+Math.ceil(p.dead)+' s</p></div>')
+    if(p.dead)html('death','<div>'+icon(s.sunk?'ship':'skull')+'<h2>'+(s.sunk?'Ship lost':p.hp===0?'Overboard':'Returning to ship')+'</h2><p>Respawning in <b>'+Math.ceil(p.dead)+' s</b></p></div>')
     let hint=''
     if(!p.dead){
       if(!p.station&&this.controls.fallback&&f.t-this.gameStart<8)hint='Drag to look · F to act'
@@ -166,14 +294,14 @@ export class HUD{
         hint=pilot?playerLabel(pilot)+' is steering':'Take the helm to sail for '+island.name
       }
       else if(p.station===1){
-        if(load&&portDistance>BANK_RADIUS)hint='Follow the gold marker home · '+height(Math.max(0,portDistance-BANK_RADIUS))+' to bank'
+        if(load&&portDistance>BANK_RADIUS)hint='Follow the gold flag home · '+height(Math.max(0,portDistance-BANK_RADIUS))+' to bank'
         else if(docked&&p.wallet>=250)hint=isTouch?'Tap Upgrades at your base':'At home · B to upgrade'
         else if(shore<14)hint='Go ashore for gold or guard the ship'
-        else if(f.t-this.gameStart<15)hint=isTouch?'Follow the turquoise marker':'Follow the turquoise marker · M for the chart'
+        else if(f.t-this.gameStart<15)hint=isTouch?'Follow the turquoise diamond':'Follow the turquoise diamond · M for chart'
       }else if(!p.deck&&p.held)hint='Return to '+SHIPS[s.slot]+' · '+height(dist(position,s))
       else if(!p.deck&&shore<=0&&(isGun(p.item)||p.item===2)&&!this.v.aim)hint=isTouch?'Explore the jungle · Scan for gold':'Search the jungle · 5 to equip the scanner'
       else if(!p.deck&&shore<=0&&isSearchTool(p.item)&&f.hint)hint=f.hint===1?'Signal nearby · Keep moving':'Scan now'
-      else if(!p.deck&&dist(position,s)>25&&shore>=6)hint='Swim to your ship · R to return'
+      else if(!p.deck&&dist(position,s)>25&&shore>=6)hint=isTouch?'Swim back or use Menu to return':'Swim to your ship · R to return'
       else if(own&&p.held)hint='Set the treasure down before taking a station'
       else if(ship&&!own)hint='Aboard '+SHIPS[ship.slot]+' · '+gold(this.cargo.get(ship.id)??0)+' gold'
       if(isTouch){
@@ -209,30 +337,35 @@ export class HUD{
     if(this.pin?.home&&!ships.has(this.pin.home))this.pin=null
     const target=this.pin
     const waypoint=p.held&&p.deck!==s.id?s:target||(!p.deck?s:this.cargo.get(s.id)?selfHome:ISLANDS[f.near])
-    const show=(p:Point,alt:number,text:string,ink:string,small=false)=>{
+    const used=this.occupied.slice()
+    if(this.chatBox?.width&&el('chatLines').classList.contains('visible'))used.push(this.chatBox)
+    used.push({left:x-32,right:x+32,top:y-38,bottom:y+38})
+    const show=(p:Point,alt:number,text:string,kind:Mark,small=false)=>{
       if(!small&&this.v.aim>.35)return
       projected.set(p.x,alt,p.z).project(camera)
       if(projected.z<0||projected.z>1||Math.abs(projected.x)>.94||projected.y>.72||projected.y<-.8)return
-      const cx=x+projected.x*x,cy=y-projected.y*y
-      c.font=small?'600 14px Barlow':'600 17px Cond'
-      const width=c.measureText(text).width+20
+      const anchor=y-projected.y*y
+      c.font=small?'600 14px Barlow':'700 16px Cond'
+      const width=Math.min(w-16,c.measureText(text).width+30)
+      const cx=clamp(x+projected.x*x,width/2+6,w-width/2-6)
       // The compass still gives directions when a marker crosses the reticle.
-      if(Math.abs(cx-x)<width/2+28&&Math.abs(cy-y)<45)return
-      c.fillStyle='#061a29bc';c.beginPath();c.roundRect(cx-width/2,cy-13,width,25,5);c.fill()
-      c.fillStyle=ink;c.fillText(text,cx,cy-1)
-      c.beginPath();c.moveTo(cx-4,cy+15);c.lineTo(cx+4,cy+15);c.lineTo(cx,cy+19);c.fill()
+      if(Math.abs(cx-x)<width/2+28&&Math.abs(anchor-y)<45)return
+      const cy=place(used,cx,anchor,width,24,Math.max(18,anchor-72),Math.min(h-20,anchor+38))
+      if(cy===undefined)return
+      tag(c,cx,cy,width,24,kind)
+      c.fillText(text,cx+6,cy-1,width-25)
     }
-    if(dist(loc,selfHome)>38)show(selfHome,23,'Home · '+height(dist(loc,selfHome)),'#ffdd88')
+    if(dist(loc,selfHome)>38)show(selfHome,23,'Home · '+height(dist(loc,selfHome)),'home')
     if(target&&waypoint===target&&target.home!==s.id&&dist(loc,target)>6){
-      show(target,Math.max(4,Math.min(17,dist(loc,target)*.17)),target.name+' · '+height(dist(loc,target)),'#96ffec')
+      show(target,Math.max(4,Math.min(17,dist(loc,target)*.17)),target.name+' · '+height(dist(loc,target)),'route')
     }else if(waypoint===GOLDHEART){
       const toShore=shoreDistance(GOLDHEART,loc)
-      if(toShore>18)show(GOLDHEART,45,'Goldheart · '+height(toShore)+' to shore','#fff6df')
+      if(toShore>18)show(GOLDHEART,45,'Goldheart · '+height(toShore)+' to shore','route')
     }
     for(const [id,u] of this.v.crew){
       if(p.id===id||!u.obj.root.visible)continue
       const pos=u.obj.root.position
-      if(dist(loc,pos)<(u.pose.team===p.team?42:12))show(pos,pos.y+2.53,playerLabel(u.pose),u.pose.team===p.team?'#86ffde':'#ffc4a7',true)
+      if(dist(loc,pos)<(u.pose.team===p.team?42:12))show(pos,pos.y+2.53,playerLabel(u.pose),u.pose.team===p.team?'crew':'rival',true)
     }
     let rival:Ship|undefined,range=155
     const tags:{ship:Ship;d:number}[]=[]
@@ -242,70 +375,24 @@ export class HUD{
       if(vessel.id===p.team||d<=180)tags.push({ship:vessel,d})
       if(d<range&&vessel.id!==p.team){rival=vessel;range=d}
     }
-    // Pack tags around each mast, reserving the centre for the sights.
-    // In landscape on phones the compass fits between the two status cards.
-    const compact=w<820&&!(h<=580&&w>=490)
     const bottom=Math.max(66,y-Math.min(67,h*.14))
-    const top=Math.min(bottom,h<=580?84:compact?193:130)
-    const placed:{cx:number;cy:number;w:number}[]=[]
     for(const {ship,d} of tags.sort((a,b)=>a.d-b.d)){
       projected.set(ship.x,Math.min(24,loc.y+d*.31),ship.z).project(camera)
       if(projected.z<0||projected.z>1||Math.abs(projected.x)>1||projected.y<-.8)continue
       const text=SHIPS[ship.slot]+' · '+height(d)
       const value=this.cargo.get(ship.id)??0
-      c.font='600 15px Cond'
-      const width=Math.max(92,c.measureText(text).width+22)
+      c.font='700 16px Cond'
+      const width=Math.max(104,c.measureText(text).width+32)
       const cx=clamp(x+projected.x*x,width/2+6,w-width/2-6)
-      const anchor=clamp(y-projected.y*y-18,top,bottom)
-      const overlaps=(at:number)=>placed.some(b=>Math.abs(cx-b.cx)<(width+b.w)/2+3&&Math.abs(at-b.cy)<45)
-      let cy=anchor
-      while(cy>=top&&overlaps(cy))cy-=46
-      if(cy<top){
-        cy=anchor+46
-        while(cy<=bottom&&overlaps(cy))cy+=46
-        if(cy>bottom)continue
-      }
-      placed.push({cx,cy,w:width})
-      c.fillStyle='#051b2be0';c.beginPath();c.roundRect(cx-width/2,cy-21,width,42,6);c.fill()
-      c.fillStyle=ship.id===p.team?'#89ffe0':'#ffd1b7';c.fillText(text,cx,cy-10)
-      c.fillStyle=value?'#ffda79':'#bfd0d3';c.font='700 15px Cond'
-      c.fillText(gold(value)+' gold',cx,cy+8)
-      c.beginPath();c.moveTo(cx-4,cy+22);c.lineTo(cx+4,cy+22);c.lineTo(cx,cy+26);c.fill()
+      const cy=place(used,cx,y-projected.y*y-18,width,42,30,bottom)
+      if(cy===undefined)continue
+      tag(c,cx,cy,width,42,ship.id===p.team?'crew':'rival')
+      c.fillText(text,cx+6,cy-10)
+      c.fillStyle=value?'#ffc555':'#b7c7d2';c.font='600 15px Cond'
+      c.fillText(gold(value)+' gold',cx+6,cy+8)
     }
-    const span=Math.min(378,Math.max(132,w-530)),cy=compact?107:39
-    const heading=directions(yaw)%360
-    const gradient=c.createLinearGradient(x-span/2,0,x+span/2,0)
-    gradient.addColorStop(0,'#061b2800');gradient.addColorStop(.14,'#061b28b9');gradient.addColorStop(.86,'#061b28b9');gradient.addColorStop(1,'#061b2800')
-    c.fillStyle=gradient;c.fillRect(x-span/2,cy-21,span,40)
-    c.save();c.beginPath();c.rect(x-span/2,cy-21,span,45);c.clip()
-    c.shadowColor='#061925';c.shadowBlur=3
-    for(let n=-24;n<72;n++){
-      const diff=n*7.5-heading
-      if(Math.abs(diff)>87)continue
-      const px=x+diff*(span/165)
-      c.globalAlpha=clamp(1.5-1.51*Math.abs(diff)/87,0,1)
-      c.fillStyle='#fff3d0'
-      if(n%6===0){
-        c.font='700 16px Cond'
-        c.fillText(compassNames[(n/6+16)%8],px,cy-5)
-      }
-      c.fillRect(px-.6,cy+12,1.25,n%3===0?-8:-4)
-    }
-    c.restore()
-    const pointer=(v:Point,color:string,base:number)=>{
-      const delta=angle(bearing(loc,v)-yaw)*180/Math.PI
-      const px=x+clamp(delta/165,-.46,.46)*span
-      c.save();c.fillStyle=color;c.strokeStyle='#10232e';c.lineWidth=1.5
-      c.translate(px,base)
-      c.rotate(Math.abs(delta)>76?Math.sign(delta)*Math.PI/2:0)
-      c.beginPath();c.moveTo(0,-6);c.lineTo(6,2);c.lineTo(0,6);c.lineTo(-6,2);c.closePath()
-      c.stroke();c.fill();c.restore()
-    }
-    if(rival)pointer(rival,'#ff7762',cy+1)
-    pointer(selfHome,'#ffc754',cy+15)
     const markedHome=waypoint===this.pin&&this.pin?.home===s.id
-    if(waypoint!==selfHome&&!markedHome)pointer(waypoint,'#6afce4',cy+15)
-    c.fillStyle='#fff1b5';c.beginPath();c.moveTo(x-5,cy-24);c.lineTo(x+5,cy-24);c.lineTo(x,cy-17);c.fill()
+    if(this.compassBox)compass(c,this.compassBox,yaw,loc,selfHome,waypoint===selfHome||markedHome?undefined:waypoint,rival)
     const firing=p.station>=4&&s.cannons[p.station-4]>0&&f.shots.some(o=>o.player===p.id)
     if(!firing){
       c.strokeStyle='#071826b7';c.lineWidth=2
