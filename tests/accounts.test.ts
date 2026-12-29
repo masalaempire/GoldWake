@@ -199,7 +199,7 @@ test('course targets count for public ranks, personal ranks and the single highe
   const { db, sql } = database(), call = client(db)
   const tokens = await Promise.all(['Finch', 'Gull', 'Swift'].map(async username =>
     cookie(await call('register', { username, password }))))
-  for (const [course, target] of [['redwash', 24170], ['mossfall', 22550]] as const) {
+  for (const [course, target] of [['redwash', 24670], ['mossfall', 23050]] as const) {
     const board = async (i: number) => (await accountApi(new Request(
       CUSTOM_GAME_SITE + '/api/arena/parkour/leaderboard?course=' + course,
       { headers: { Cookie: tokens[i] } }), db, derive)).json()
@@ -239,7 +239,7 @@ test('global standings isolate courses, show tied ranks, and include private pla
   await recordFinish(db, { ...run, id: crypto.randomUUID(), elapsedMs: 39000 })
   const best = { username: 'Sandpiper', rank: 1, bestMs: 37560 }
   assert.deepEqual(await (await board()).json(), { leaders: [best] })
-  assert.deepEqual(await (await board('redwash')).json(), { leaders: [{ username: 'Course target', rank: 1, bestMs: 24170 }] })
+  assert.deepEqual(await (await board('redwash')).json(), { leaders: [{ username: 'Course target', rank: 1, bestMs: 24670 }] })
   for (let i = 0; i < 11; i++) {
     const name = 'runner' + i
     sql.prepare("INSERT INTO accounts (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, 'unused', 0)").run(name, name, name)

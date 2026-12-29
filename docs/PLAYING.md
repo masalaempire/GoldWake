@@ -217,7 +217,7 @@ Select **Parkour** in the FPS lobby and choose a course. Cross the docks on **Hi
 
 **Podium bonuses** add **2,000** coins for a world record, **1,000** for second or **500** for third. A new personal best must beat the previous time at that place or fill an empty place. Only the highest qualifying bonus pays. Times tied to the hundredth share a rank and earn the regular finish reward.
 
-**Course target** is a built-in time on Redwash (24.17 s) and Mossfall (22.55 s). It takes a place in the rankings and earns no coins. Beat it and every other runner to claim the world record.
+**Course target** is a built-in time on Redwash (24.67 s) and Mossfall (23.05 s). It takes a place in the rankings and earns no coins. Beat it and every other runner to claim the world record.
 
 | Finish time | Coins |
 | --- | ---: |

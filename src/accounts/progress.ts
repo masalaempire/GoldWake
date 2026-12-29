@@ -72,9 +72,9 @@ export function readReport(secret: string, body: string, signature: string, now 
 }
 
 // Non-player records. The ideal 64 Hz route bounds (23.672 s and 22.047 s)
-// get half a second of slack, rounded to the nearest displayed hundredth.
+// get one second of slack, rounded to the nearest displayed hundredth.
 // Keep them out of accounts, finish receipts and wallet triggers.
-const courseTargets: Partial<Record<Course, number>> = { redwash: 24170, mossfall: 22550 }
+const courseTargets: Partial<Record<Course, number>> = { redwash: 24670, mossfall: 23050 }
 
 // Check the active session on the write and when confirming a retry. The
 // host supplies the finish time. The wallet chooses the reward and returns
