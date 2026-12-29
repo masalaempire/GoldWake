@@ -57,6 +57,8 @@ test('the dedicated HTTP upgrade accepts Beijing rooms on both exact game origin
     await attempt('https://goldwakeseas.simonlm.one', 'BJ-AABCDEFGHID', true)
     await attempt(GAME_SITE, 'OPEN', false)
     await attempt(GAME_SITE, 'BJ-OPEN-D', true)
+    await attempt(GAME_SITE, 'BJ-OPEN-M', true)
+    await attempt(GAME_SITE, 'BJ-AABCDEFGHIR', true)
     await attempt(GAME_SITE, 'BJ-AABCDEFGHI', true)
   } finally { server.close() }
 })

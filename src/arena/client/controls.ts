@@ -1,5 +1,5 @@
 import { hasSpray, kick } from '../recoil.ts'
-import { TICK, WEAPONS, canScope, clip, isGun, wrap } from '../catalog.ts'
+import { TICK, WEAPONS, canScope, clip, isCourse, isGun, wrap } from '../catalog.ts'
 import { AIM, DROP, DUCK, FIRE, JUMP, RELOAD, RUN, USE, live, move, type Body, type Input, type Shot } from '../sim.ts'
 import type { Connection } from './connection.ts'
 import { Bindings, KEYBINDS, slotActions, type Action } from './bindings.ts'
@@ -11,6 +11,10 @@ export type MenuAction = 'escape' | 'pause' | 'buy' | 'invite' | 'chat' | 'team'
 const button: Partial<Record<Action, number>> = {
   scope: AIM, sprint: RUN, crouch: DUCK, jump: JUMP, fire: FIRE, reload: RELOAD, use: USE, dropCharge: DROP,
 }
+const flightActions = new Set<Action>([
+  'forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint', 'turnLeft', 'turnRight', 'lookUp', 'lookDown',
+  'pause', 'score', 'invite', 'start',
+])
 export const touch = matchMedia('(pointer: coarse)').matches
 export class Controls {
   prediction = new Prediction()
@@ -148,6 +152,7 @@ export class Controls {
   }
   private press(source: string, action: Action) {
     if (this.pressed.has(source)) return
+    if (this.body?.ghost && !flightActions.has(action)) return
     if (action === 'pause' || action === 'buy') { this.menu(action); return }
     if (this.paused || !this.active || !this.body) return
     if (action === 'inspect') {
@@ -156,13 +161,17 @@ export class Controls {
     }
     if (action === 'fire' || action === 'reload' || action === 'scope' || action === 'use' || action === 'dropCharge')
       this.inspection.cancel()
+    if (action === 'reload' && isCourse(this.prediction.map.id)) {
+      this.net.send({ t: 'restart', life: this.body.life })
+      return
+    }
     if (action === 'start' || action === 'invite' || action === 'team' || action === 'chat') {
       this.menu(action)
       return
     }
     if ((action === 'jump' || action === 'fire') && !this.body.alive) { this.menu('spectate'); return }
     if ((action === 'use' || action === 'dropCharge') && !this.prediction.map.sites.length &&
-        !(action === 'use' && this.prediction.map.id === 'highwater')) return
+        !(action === 'use' && isCourse(this.prediction.map.id))) return
     if (action === 'scope' && (!this.body.alive || !canScope(this.body.gun))) return
     if (action === 'previous' || action === 'next') {
       const slots = Object.keys(this.body.belt).map(Number)
@@ -187,9 +196,9 @@ export class Controls {
     else this.send(performance.now())
   }
   private syncWeapon(p: Body) {
-    const usable = p.alive && canScope(p.gun)
+    const usable = p.alive && !p.ghost && canScope(p.gun)
     if (touch) {
-      const inspectable = p.alive && (isGun(p.gun) || p.gun === 'knife')
+      const inspectable = p.alive && !p.ghost && (isGun(p.gun) || p.gun === 'knife')
       if (this.inspectButton.hidden === inspectable) this.inspectButton.hidden = !inspectable
     }
     if (touch && this.scopeButton.hidden === usable) this.scopeButton.hidden = !usable
@@ -200,7 +209,7 @@ export class Controls {
     this.scopeButton.classList.remove('held')
   }
   select(slot: number) {
-    if (this.paused || !this.active) return
+    if (this.paused || !this.active || this.body?.ghost) return
     this.inspection.cancel()
     this.slot = slot
     this.send(performance.now())
@@ -229,7 +238,8 @@ export class Controls {
       const action = b.dataset.hold as Action, source = 'touch-' + action
       b.onpointerdown = e => {
         e.preventDefault()
-        if (action === 'scope' || action === 'crouch') {
+        // Flight uses matching hold-to-rise and hold-to-descend controls.
+        if (action === 'scope' || (action === 'crouch' && !this.body?.ghost)) {
           if (this.pressed.has(source)) this.release(source)
           else this.press(source, action)
           b.classList.toggle('held', this.pressed.has(source))
@@ -238,7 +248,9 @@ export class Controls {
         b.setPointerCapture(e.pointerId)
         this.press(source, action)
       }
-      if (action !== 'scope' && action !== 'crouch') b.onlostpointercapture = () => this.release(source)
+      if (action !== 'scope') b.onlostpointercapture = () => {
+        if (action !== 'crouch' || this.body?.ghost) this.release(source)
+      }
     }
     for (const node of [this.canvas, document.querySelector<HTMLElement>('[data-hold="fire"]')!]) {
       let x = 0, y = 0

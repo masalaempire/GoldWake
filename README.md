@@ -2,7 +2,7 @@
 
 [**Play Pirate Gold Race**](https://goldwakeseas.simonlm.one/) · [**Play FPS Arena**](https://goldwakeseas.simonlm.one/fps/) · [Player guide](docs/PLAYING.md) · [Run locally](#run-locally)
 
-Goldwake is a multiplayer browser game built with TypeScript and Three.js. Take the helm with friends, race other crews for treasure, play Elimination or Bomb Defusal on shore, or race across the harbour in Parkour.
+Goldwake is a multiplayer browser game built with TypeScript and Three.js. Take the helm with friends, race other crews for treasure, play Elimination or Bomb Defusal on shore, or sprint through three Parkour courses.
 
 [![Goldwake harbor with a red-sailed ship off Goldheart](docs/harbor.jpg)](https://goldwakeseas.simonlm.one/)
 
@@ -21,7 +21,7 @@ Sail to Goldheart, hunt for buried chests and carry them back to your ship. Riva
 
 Choose Public, Private or Local Wi-Fi. Press **I** to copy an invite. Team matches range from **1v1 to 5v5**. Private hosts can press **G** once both sides have a player. Parkour starts immediately for 1–10 runners.
 
-On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill. Signed-in players earn **5–50 account coins** per online Parkour finish. A time under 30 seconds earns the full 50.
+On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill. Signed-in players earn **5–50 account coins** per online Parkour finish. A time under 30 seconds earns the full 50. A new podium time adds up to 10,000 coins.
 
 Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-crates). The 16 collections include 272 finishes, with a Legendary for every gun and 16 Boarding knife designs. Inspect a weapon with **V** or the touch button, equip a finish for your next match, or [trade live](docs/PLAYING.md#live-trading) with another player in the lobby. Finishes have no effect on combat.
 
@@ -29,7 +29,7 @@ Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-
 | --- | --- | --- |
 | [Elimination](https://goldwakeseas.simonlm.one/fps/) | Breakwater | One life per round. Win five rounds to take the match. |
 | [Bomb Defusal](https://goldwakeseas.simonlm.one/fps/?game=defusal) | Foundry | Plant or defuse the charge at A or B. Swap sides after 12 rounds. First to 13 wins, with a draw at 12–12. |
-| [Parkour](docs/PLAYING.md#parkour-on-highwater) | Highwater | Land 32 jumps in order, with three checkpoints. Everyone carries a knife and nobody takes damage. |
+| [Parkour](docs/PLAYING.md#parkour) | Highwater, Redwash, Mossfall | Land 32 jumps in order, with three checkpoints. Hold Tab for scores, R to reset and G to spectate. |
 
 For Elimination and Bomb Defusal, open **Lobby settings** in Private or Local Wi-Fi to play either combat map, set the round count and speed, or mix weapon and damage rules. Try **Knife rush** for five rounds at double speed. Watch the winning play from the player's perspective after each round and see the match MVP on the final scoreboard.
 

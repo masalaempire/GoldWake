@@ -1,6 +1,6 @@
 import { candidate, fastest } from '../../cloudflare/routes.ts'
 import { ConnectionTiming } from '../../cloudflare/timing.ts'
-import { arenaMode, beijingRoom, localCode, localRoom, newLocalRoom, northeastRoom, quickRoom, withMode, type ArenaMode, type ArenaRegion, type Size } from '../catalog.ts'
+import { arenaMode, beijingRoom, courseForRoom, localCode, localRoom, newLocalRoom, northeastRoom, quickRoom, withMode, type ArenaMode, type ArenaRegion, type Course, type Size } from '../catalog.ts'
 import { decode, FPS_VERSION, type Effect, type Order, type Score, type Snapshot } from '../protocol.ts'
 import { LanLog } from './lan-log.ts'
 import { LocalLink, unavailable, type GameSocket } from './local.ts'
@@ -11,7 +11,7 @@ import { readLoadout, type Loadout } from '../skins.ts'
 
 declare const ARENA_REGIONS: boolean
 export const cloud = ARENA_REGIONS
-type Selection = { mode?: ArenaMode; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string; rules?: Rules; ticket?: string }
+type Selection = { mode?: ArenaMode; course?: Course; code: string; name: string; size: Size; side?: number; region?: ArenaRegion; hosting?: boolean; hostIP?: string; rules?: Rules; ticket?: string }
 
 export function invite(code: string, size: Size) {
   const u = new URL('/fps/', location.href)
@@ -121,11 +121,11 @@ export class Connection {
   }
   async join(params: Selection) {
     this.leave()
-    const { size, mode = 'elimination' } = params
+    const { size, mode = arenaMode(params.code), course = courseForRoom(params.code) } = params
     const attempt = this.attempt = new AbortController()
     let code = params.code, socket: WebSocket | undefined
     this.hosting = params.hosting = code === 'LOCAL'
-    if (this.hosting) code = newLocalRoom(mode)
+    if (this.hosting) code = newLocalRoom(mode, course)
     this.lanLog = cloud && localRoom(code) ? new LanLog(this.hosting) : undefined
     if (this.lanLog) {
       const visibility = () => this.lanLog?.add(document.hidden ? 'Game tab hidden' : 'Game tab visible')
@@ -133,7 +133,7 @@ export class Connection {
       document.addEventListener('visibilitychange', visibility, { signal: attempt.signal })
     }
     if (ARENA_REGIONS && (!code || (quickRoom(code) && params.region))) {
-      const rooms = regionRooms(params.region ?? 'BJ', mode, !!code)
+      const rooms = regionRooms(params.region ?? 'BJ', mode, !!code, course)
       code = rooms[0]
       if (rooms.length > 1) {
         this.onStatus('Measuring routes…', false)
@@ -143,7 +143,7 @@ export class Connection {
         socket = winner.socket
       }
     }
-    code ||= withMode(candidate('P'), mode)
+    code ||= withMode(candidate('P'), mode, course)
     this.room = code
     this.url = invite(code, size)
     let ticket: string | undefined
@@ -265,6 +265,7 @@ export class Connection {
       if (m.t === 'hello') {
         if (local && m.room !== code) return fail('The local room changed. Rejoin by code.')
         if (arenaMode(m.room) !== arenaMode(code)) return fail('The game mode changed. Rejoin the original room.')
+        if (courseForRoom(m.room) !== courseForRoom(code)) return fail('The course changed. Rejoin the original room.')
         if (beijingRoom(m.room) !== beijingRoom(code) || northeastRoom(m.room) !== northeastRoom(code))
           return fail('Server region changed. Rejoin the original room.')
         params.code = m.room

@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { isCourse } from '../arena/catalog.ts'
 import { AccountError, profile, sessionCookie, sessionDigest, signIn, type Derive } from './auth.ts'
-import { bridgeReady, playTicket, readFinish, readIdentity, readReport, recordFinish, recordKill } from './progress.ts'
+import { bridgeReady, parkourLeaderboard, playTicket, readFinish, readIdentity, readReport, recordFinish, recordKill } from './progress.ts'
 import { manageAccount } from './admin.ts'
 import { arenaIdentity, changeLocker, readLocker } from './locker.ts'
 
@@ -63,6 +64,11 @@ export async function accountApi(req: Request, db: D1Database, derive: Derive, s
     if ((origin && origin !== url.origin) || (req.method === 'POST' && !origin) ||
         req.headers.get('Sec-Fetch-Site') === 'cross-site') throw new AccountError(403, 'Wrong origin.')
     const session = sessionDigest(req), beijing = bridgeReady(secret)
+    if (path === '/api/arena/parkour/leaderboard' && req.method === 'GET') {
+      const course = url.searchParams.get('course') ?? 'highwater'
+      if (!isCourse(course)) throw new AccountError(400, 'Unknown course.')
+      return json(await parkourLeaderboard(db, course, session))
+    }
     if (path === '/api/account' && req.method === 'GET') {
       // A stale profile read from another tab must not clear a newer login.
       return json({ profile: await profile(db, session), beijing })

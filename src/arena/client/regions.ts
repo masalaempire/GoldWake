@@ -1,15 +1,15 @@
 import { candidate } from '../../cloudflare/routes.ts'
-import { beijingRoom, withMode, type ArenaMode, type ArenaRegion, type Size } from '../catalog.ts'
+import { beijingRoom, withMode, type ArenaMode, type ArenaRegion, type Course, type Size } from '../catalog.ts'
 import { BEIJING_IP } from '../beijing.ts'
 
 // Public probes use the real matchmaking directories, but a player is only
 // created after the winning WebSocket sends its join. Room links skip probes.
-export function regionRooms(region: ArenaRegion, mode: ArenaMode, open: boolean) {
+export function regionRooms(region: ArenaRegion, mode: ArenaMode, open: boolean, course?: Course) {
   const bj = () => open ? 'BJ-OPEN' : 'BJ-' + candidate('A')
   const nea = () => open ? 'NEA-OPEN' : candidate('N')
   const rooms = region === 'BJ' ? [bj()] : region === 'NEA' ? [nea()] :
     open ? ['OPEN', nea(), bj()] : [nea(), candidate('A'), candidate('P'), candidate('S'), bj()]
-  return rooms.map(code => withMode(code, mode))
+  return rooms.map(code => withMode(code, mode, course))
 }
 
 export function arenaSocketUrl(page: string, cloud: boolean, code: string, size: Size, create = false, viaSite = false) {

@@ -2,14 +2,39 @@ import * as T from 'three'
 import { Batch, cached, shadow } from './batch.ts'
 import { TEAM, isGun, type Side, type WeaponId } from '../catalog.ts'
 import { BREAKWATER, ground } from '../map.ts'
-import type { Pose } from '../sim.ts'
+import { eyeHeight, type Pose } from '../sim.ts'
 import { cutCenter, cutEnd, cutStart, KnifeSwing } from './knife-motion.ts'
 import { remoteModel } from './arms.ts'
+
+// Keep the raider's knotted scarf and hoop earring in a single translucent
+// silhouette. It tests against scenery but never writes into the depth buffer.
+function ghostHead() {
+  const b = new Batch(), scarf = 0x147f9a, gold = 0xffda83
+  b.rock([0, -.01, 0], [.242, .24, .235], 0x83f9eb, [0, 0, 0], 1)
+  b.tube([0, .062, 0], [0, .177, 0], .253, scarf, 14, .206)
+  b.tube([0, .175, 0], [0, .238, 0], .206, 0x2acabf, 14, .092)
+  const trim = new T.CylinderGeometry(.248, .255, .019, 14, 1, true).toNonIndexed()
+  b.primitive(trim, [0, .074, 0], [1, 1, 1], gold)
+  b.rock([.17, .113, .155], [.075, .066, .064], scarf)
+  b.gem([.242, .041, .215], [.054, .164, .042], 0x39edda, [-.51, 0, .71])
+  b.gem([.191, .003, .218], [.05, .137, .035], scarf, [-.52, 0, .21])
+  b.hoop([-.228, -.08, 0], .05, .012, gold)
+  // One-sided eyes let runners see which way the spectator is looking.
+  const eye = new T.CircleGeometry(1, 12).toNonIndexed()
+  for (const s of [-1, 1]) {
+    const yaw = Math.PI - s * .36
+    b.primitive(eye, [s * .09, -.015, -.218], [.054, .069, 1], 0x032643, [0, yaw, 0])
+    b.primitive(eye, [s * .09, -.012, -.218], [.018, .035, 1], 0xf3fffd, [0, yaw, 0])
+  }
+  return b.mesh(new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .57, depthWrite: false }), false)
+}
 
 // The neck, head and crouch offset match the shared hit volumes. A compact
 // headscarf keeps the visible silhouette close to the headshot boundary.
 export class Raider {
   root = new T.Group()
+  private body = new T.Group()
+  private ghost?: T.Object3D
   private torso = new T.Group()
   private arms = new T.Group()
   private weaponArm = new T.Group()
@@ -35,7 +60,8 @@ export class Raider {
     const color = TEAM[side].paint, trim = 0xffc259, ink = 0x202737, leather = 0x4d2f29, shirt = 0xffefc6
     const skin = [0xb36d44, 0xe2a371, 0x8f543f, 0xd48c54][id % 4]
     const key = 'fps' + side + '-' + id % 4
-    this.root.add(this.torso, this.shade)
+    this.root.add(this.body)
+    this.body.add(this.torso, this.shade)
     this.torso.add(cached(key, () => {
       const b = new Batch()
       b.tube([0, .711, 0], [0, 1.359, 0], .248, color, 10, .312)
@@ -76,7 +102,7 @@ export class Raider {
         return b.mesh(undefined, false)
       })
       leg.position.x = .134 * s
-      this.root.add(leg)
+      this.body.add(leg)
       this.legs.push(leg)
       const arm = cached(key + 'arm' + s, () => {
         const b = new Batch()
@@ -105,6 +131,19 @@ export class Raider {
     this.root.visible = p.alive
     if (!p.alive || p.gun !== 'knife' || (this.last && this.last.life !== p.life)) this.swing.reset()
     if (!p.alive) { this.last = undefined; return false }
+    this.root.position.set(p.x, p.y, p.z)
+    this.root.rotation.y = -p.yaw
+    this.body.visible = !p.ghost
+    if (p.ghost) {
+      if (!this.ghost) this.root.add(this.ghost = cached('fps-ghost', ghostHead))
+      this.ghost.visible = true
+      this.ghost.position.y = eyeHeight(p) + .04 * Math.sin(now * .0028 + p.id)
+      this.ghost.rotation.x = p.pitch
+      this.last = undefined
+      this.footstep = 0
+      return false
+    }
+    if (this.ghost) this.ghost.visible = false
     if (this.gun !== p.gun || this.finish !== p.skin) {
       this.gun = p.gun
       this.finish = p.skin
@@ -116,8 +155,6 @@ export class Raider {
     this.last = p
     this.walk += step * 2.22
     this.footstep += air ? 0 : step
-    this.root.position.set(p.x, p.y, p.z)
-    this.root.rotation.y = -p.yaw
     this.shade.position.y = floor - p.y + .016
     this.shade.scale.setScalar(1 / (1 + (p.y - floor) * .45))
     this.torso.position.y = -.54 * p.duck

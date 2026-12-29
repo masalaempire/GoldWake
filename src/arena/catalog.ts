@@ -5,31 +5,43 @@ export const DEFUSE_HALF = 12, DEFUSE_WIN = 13
 export const DEFUSE_ROUND_TIME = 115000, FUSE_TIME = 40000
 export const PLANT_TIME = 3200, DEFUSE_TIME = 10000
 export type ArenaMode = 'elimination' | 'defusal' | 'parkour'
-export type MapId = 'breakwater' | 'foundry' | 'highwater'
+export const COURSES = ['highwater', 'redwash', 'mossfall'] as const
+export type Course = typeof COURSES[number]
+export const isCourse = (value: unknown): value is Course => COURSES.some(course => course === value)
+export type MapId = 'breakwater' | 'foundry' | Course
 export type ArenaRegion = 'auto' | 'NEA' | 'BJ'
 // Keep the server identity in the room code. Even a copied URL without
 // any preferences has to return to the same host, queue and mode.
 export const beijingRoom = (code: string) => code.startsWith('BJ-')
 export const northeastRoom = (code: string) => code.startsWith('N')
 const unprefixed = (code: string) => code.replace(/^(BJ|NEA)-/, '')
-const marker = { elimination: '', defusal: 'D', parkour: 'K' } as const
-const quickCode = /^(?:(?:BJ|NEA)-)?OPEN(?:-([DK]))?$/
-const onlineCode = /^(?:[PNSAQ]|BJ-[AQ]|NEA-Q)[A-Z2-7]{9}([DK])?$/
+const courseTags: Record<Course, string> = { highwater: 'K', redwash: 'R', mossfall: 'M' }
+const marker = (mode: ArenaMode, course: Course = 'highwater') =>
+  mode === 'parkour' ? courseTags[course] : mode === 'defusal' ? 'D' : ''
+const quickCode = /^(?:(?:BJ|NEA)-)?OPEN(?:-([DKRM]))?$/
+const onlineCode = /^(?:[PNSAQ]|BJ-[AQ]|NEA-Q)[A-Z2-7]{9}([DKRM])?$/
 export const quickRoom = (code: string) => quickCode.test(code)
 export const CT = 0, TERRORIST = 1
 export const defaultMap = (mode: ArenaMode): MapId =>
   mode === 'parkour' ? 'highwater' : mode === 'defusal' ? 'foundry' : 'breakwater'
-export const mapName = (mode: ArenaMode, map = defaultMap(mode)) =>
-  map === 'highwater' ? 'Highwater' : map === 'foundry' ? 'Foundry' : 'Breakwater'
+const mapNames: Record<MapId, string> = {
+  highwater: 'Highwater', redwash: 'Redwash', mossfall: 'Mossfall', foundry: 'Foundry', breakwater: 'Breakwater',
+}
+export const mapName = (mode: ArenaMode, map = defaultMap(mode)) => mapNames[map]
 export const teamName = (mode: ArenaMode, side: number) =>
   mode === 'parkour' ? 'Runners' : mode === 'defusal' ? (side === CT ? 'Counter-Terrorists' : 'Terrorists') : TEAM[side as Side].name
+// Check the full format. An ordinary elimination code may end with any marker.
+const roomTag = (code: string) => localRoom(code) ? code[0] : (quickCode.exec(code) ?? onlineCode.exec(code))?.[1]
 export function arenaMode(code: string): ArenaMode {
-  // Check the full format. Ordinary elimination codes can end in D or K.
-  const tag = localRoom(code) ? code[0] : (quickCode.exec(code) ?? onlineCode.exec(code))?.[1]
-  return tag === 'K' ? 'parkour' : tag === 'D' ? 'defusal' : 'elimination'
+  const tag = roomTag(code)
+  return tag === 'D' ? 'defusal' : !tag || tag === 'L' ? 'elimination' : 'parkour'
 }
-export const withMode = (code: string, mode: ArenaMode) =>
-  mode === 'elimination' ? code : code + (quickRoom(code) ? '-' : '') + marker[mode]
+export function courseForRoom(code: string): Course {
+  const tag = roomTag(code)
+  return COURSES.find(course => courseTags[course] === tag) ?? 'highwater'
+}
+export const withMode = (code: string, mode: ArenaMode, course?: Course) =>
+  mode === 'elimination' ? code : code + (quickRoom(code) ? '-' : '') + marker(mode, course)
 export const BUY_TIME = 13000
 export const ROUND_TIME = 75000
 export const START_CASH = 1000
@@ -44,7 +56,7 @@ export const SIZES = [1, 2, 3, 4, 5] as const
 export type Size = typeof SIZES[number]
 export const isSize = (n: number): n is Size => SIZES.some(s => s === n)
 // Local invites put the mode first. Only the original L prefix is implicit.
-export const localRoom = (code: string) => /^[LDK][A-Z2-7]{8}$/.test(code)
+export const localRoom = (code: string) => /^[LDKRM][A-Z2-7]{8}$/.test(code)
 export const localCode = (room: string) => (room.startsWith('L') ? '' : room[0] + '-') + room.slice(1, 5) + '-' + room.slice(5)
 export function readLocalCode(value: string) {
   let s = value.normalize('NFKC').trim()
@@ -52,15 +64,15 @@ export function readLocalCode(value: string) {
   if (/^https?:\/\//i.test(s)) {
     try { s = new URL(s).searchParams.get('room') ?? '' } catch { return '' }
   }
-  // NEA-OPEN-K and NEA-OPEN-D would look like short codes without dashes.
+  // Regional queues such as NEA-OPEN-M would look like short codes without dashes.
   if (quickRoom(s.toUpperCase())) return ''
   const code = s.toUpperCase().replace(/[\p{Dash_Punctuation}\s\u200b]/gu, '')
   return localRoom(code) ? code : 'L' + code
 }
-export function newLocalRoom(mode: ArenaMode = 'elimination') {
+export function newLocalRoom(mode: ArenaMode = 'elimination', course?: Course) {
   // Avoid I, O and L when players read the code aloud.
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ234567'
-  let result = marker[mode] || 'L'
+  let result = marker(mode, course) || 'L'
   while (result.length < 9) {
     for (const b of crypto.getRandomValues(new Uint8Array(12))) {
       if (b < 256 - 256 % alphabet.length) result += alphabet[b % alphabet.length]
@@ -71,8 +83,8 @@ export function newLocalRoom(mode: ArenaMode = 'elimination') {
 }
 export const publicRoom = (code: string) => quickRoom(code) || unprefixed(code).startsWith('Q')
 // Existing Cloudflare directories must keep their identities across releases.
-export const queueKey = (size: Size, mode: ArenaMode, nea: boolean) =>
-  'queue:' + size + (marker[mode] ? ':' + marker[mode] : '') + (nea ? ':NEA' : '')
+export const queueKey = (size: Size, mode: ArenaMode, nea: boolean, course?: Course) =>
+  'queue:' + size + (mode === 'elimination' ? '' : ':' + marker(mode, course)) + (nea ? ':NEA' : '')
 export function roomKey(code: string, size: number) {
   if (!isSize(size)) return ''
   const valid = localRoom(code) ? size === 5 : quickRoom(code) || onlineCode.test(code)

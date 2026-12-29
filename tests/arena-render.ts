@@ -81,6 +81,20 @@ function run() {
   }
   raider.update(fresh(2, 1, 0, 0), 2000)
   check(raider.swing.progress(2000) === 1 && !raider.swing.backhand, 'switch left remote swing active')
+  const ghost = { ...fighter, life: 2, ghost: true as const, pitch: .42 }
+  check(!raider.update(ghost, 2100), 'flying spectator produced a footstep')
+  const visible = () => {
+    const meshes: T.Mesh[] = []
+    raider.root.traverseVisible(o => { if (o instanceof T.Mesh) meshes.push(o) })
+    return meshes
+  }
+  const [head, ...otherParts] = visible()
+  check(!otherParts.length && !Array.isArray(head.material) && head.material.transparent && head.material.opacity < 1 &&
+    !head.material.depthWrite && !head.castShadow && !head.layers.isEnabled(REFLECTED),
+    'spectator must render only a translucent head')
+  check(head.rotation.x === ghost.pitch && Math.abs(head.position.y - 1.62) < .05, 'ghost head lost camera alignment')
+  raider.update({ ...fighter, life: 3 }, 2200)
+  check(!visible().includes(head) && visible().length > 1, 'returning to play did not restore the runner')
 
   let inGame = true
   const settings = { ...startup }, before = sheet()

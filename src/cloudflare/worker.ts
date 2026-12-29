@@ -7,7 +7,7 @@ import { CAPACITY, TICK, neutral } from '../shared/world.ts'
 import { roomCode, type Join } from '../shared/protocol.ts'
 import { actions, publicRooms, roomLocation, VERSION, type Command, type Message } from '../shared/socket.ts'
 import { publicRace, type Reservation } from './harbor.ts'
-import { arenaMode, beijingRoom, isSize, localRoom, northeastRoom, queueKey, quickRoom, roomKey, type ArenaMode, type Size } from '../arena/catalog.ts'
+import { arenaMode, beijingRoom, courseForRoom, isSize, localRoom, northeastRoom, queueKey, quickRoom, roomKey, type ArenaMode, type Course, type Size } from '../arena/catalog.ts'
 import { Introductions } from '../arena/introductions.ts'
 import { fill, type Filling } from '../arena/queue.ts'
 import { ArenaHost } from '../arena/host.ts'
@@ -174,10 +174,10 @@ export default {
         return new Response('Invalid arena', { status: 400 })
       if (beijingRoom(code)) return relayBeijing(origin, code, size)
       if (quickRoom(code)) {
-        const mode = arenaMode(code), nea = northeastRoom(code)
-        const queue = queueKey(size, mode, nea)
+        const mode = arenaMode(code), nea = northeastRoom(code), course = courseForRoom(code)
+        const queue = queueKey(size, mode, nea, course)
         const directory = env.ARENAS.get(env.ARENAS.idFromName(queue), { locationHint: 'apac-ne' })
-        code = await directory.nextRoom(size, mode, nea)
+        code = await directory.nextRoom(size, mode, nea, course)
         url.searchParams.set('room', code)
         request = new Request(url, request)
       }
@@ -200,11 +200,11 @@ export class GoldwakeArena extends DurableObject<Env> {
   private host?: ArenaHost
   private introductions?: Introductions
   seats() { return this.host?.seats ?? 0 }
-  nextRoom(size: Size, mode: ArenaMode = 'elimination', nea = false): Promise<string> {
+  nextRoom(size: Size, mode: ArenaMode = 'elimination', nea = false, course?: Course): Promise<string> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const last = await this.ctx.storage.get<Filling>('filling')
       const seats = last ? await this.env.ARENAS.get(this.env.ARENAS.idFromName(roomKey(last.code, size))).seats() : 0
-      const picked = fill(last, seats, size, Date.now(), mode, nea ? 'NEA-' : '')
+      const picked = fill(last, seats, size, Date.now(), mode, nea ? 'NEA-' : '', course)
       if (picked !== last) await this.ctx.storage.put('filling', picked)
       return picked.code
     })

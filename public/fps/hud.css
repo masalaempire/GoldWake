@@ -186,6 +186,9 @@
 .parkour #match #alive0{grid-area:2/2;align-self:end;color:var(--soft);margin-bottom:.14em;font-size:1em}
 .parkour #match #alive1{display:none}
 .parkour #clock{font-size:1.85em}
+#hud.ghost #match{grid-template-columns:1fr}
+#hud.ghost #match>span:not(.timer),#hud.ghost #touchFire,#hud.ghost #touchChat,#hud.ghost .cash{display:none}
+#hud.ghost #clock{font-size:1.45em;color:var(--tide)}
 .parkour #tip.checkpoint{color:var(--gold)}
 .parkour #left{min-width:0}
 #courseTrack{position:absolute;inset:auto 12px 0;height:5px;background:var(--raised)}
@@ -416,7 +419,22 @@
   #table th:nth-last-child(2),#table td:nth-last-child(2){width:15%}
   #table th,#table td{padding:.5em .2em}
   #table td:first-child{padding-left:.54em}
-  #board.runners #table th:nth-last-child(2),#board.runners #table td:nth-last-child(2){width:22%}
+}
+#board.runners .panel:has(#globalRecords:not([hidden])){width:min(100%,1040px)}
+#board.runners #table:has(#globalRecords:not([hidden])){
+  display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1.3em;align-items:start
+}
+#board.runners h3{color:var(--tide);margin-bottom:.45em;font-size:1.15em;text-transform:uppercase;letter-spacing:.06em}
+#board #globalRecords h3,#records tbody tr:first-child,#bonuses b{color:var(--gold)}
+#bonuses{display:flex;justify-content:space-between;gap:.3em;flex-wrap:wrap;margin:0 0 .65em;font:600 1em/1.2 Cond,sans-serif;color:var(--soft)}
+#table #records :is(th,td):first-child{width:22%;white-space:nowrap}
+#table #records :is(th,td):nth-child(2){width:auto;text-align:left;overflow-wrap:anywhere}
+#table #records :is(th,td):last-child{width:28%;white-space:nowrap}
+#board.runners #roomScores :is(th,td):first-child{width:36%}
+#board.runners #roomScores :is(th,td):nth-last-child(2){width:20%;white-space:nowrap}
+#board.runners #roomScores :is(th,td){padding-inline:.32em}
+@media(max-width:860px){
+  #board.runners #table:has(#globalRecords:not([hidden])){grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:405px){
   .purse button{padding-inline:.24em;gap:.2em}

@@ -147,16 +147,16 @@ test('each verified Parkour finish pays its own tier once, leaves combat stats a
   const other = session(cookie(await call('register', { username: 'Tern', password })))
   const run = { id: crypto.randomUUID(), session: runner, elapsedMs: 29999 }
   const before = await profile(db, runner)
-  assert.deepEqual(await Promise.all([recordFinish(db, run), recordFinish(db, run)]), [50, 50])
-  assert.equal(await recordFinish(db, { ...run, elapsedMs: 61000 }), 50, 'retries return the original receipt')
+  assert.deepEqual(await Promise.all([recordFinish(db, run), recordFinish(db, run)]), [10050, 10050])
+  assert.equal(await recordFinish(db, { ...run, elapsedMs: 61000 }), 10050, 'retries return the original receipt')
   assert.equal(await recordFinish(db, { ...run, session: other }), 0)
   assert.equal((await profile(db, other))?.coins, 0)
-  assert.deepEqual(await profile(db, runner), { ...before, coins: 50 })
+  assert.deepEqual(await profile(db, runner), { ...before, coins: 10050 })
   for (const [elapsedMs, coins] of [[30000, 20], [40000, 10], [60000, 5]])
     assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID(), elapsedMs }), coins)
   const expired = Date.now() + SESSION_SECONDS * 1000
   assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID() }, expired), 0)
-  assert.deepEqual(await profile(db, runner), { ...before, coins: 85 })
+  assert.deepEqual(await profile(db, runner), { ...before, coins: 10085 })
   sql.prepare('UPDATE accounts SET coins = ? WHERE username = ?').run(MAX_TOTAL - 5, 'Tern')
   const last = { id: crypto.randomUUID(), session: other, elapsedMs: 75000 }
   assert.equal(await recordFinish(db, last), 5)
@@ -167,6 +167,63 @@ test('each verified Parkour finish pays its own tier once, leaves combat stats a
   assert.equal(await recordFinish(db, { ...run, id: crypto.randomUUID() }), 0)
   assert.equal(sql.prepare('SELECT count(*) AS n FROM parkour_finishes').get()?.n, 5)
   assert.equal(sql.prepare('SELECT count(*) AS n FROM arena_kills').get()?.n, 0)
+  sql.close()
+})
+
+test('a faster personal best beats the previous podium once, including improvements in place', async () => {
+  const { db, sql } = database(), call = client(db)
+  const sessions: string[] = []
+  for (const username of ['Finch', 'Gull', 'Swift', 'Wren'])
+    sessions.push(session(cookie(await call('register', { username, password }))))
+  const finish = (i: number, elapsedMs: number, course: 'highwater' | 'redwash' = 'highwater') =>
+    recordFinish(db, { session: sessions[i], id: crypto.randomUUID(), elapsedMs, course })
+  assert.equal(await finish(0, 23950), 10050)
+  assert.equal(await finish(1, 26000), 7050)
+  assert.equal(await finish(2, 33000), 3020)
+  assert.equal(await finish(3, 34000), 20)
+  assert.equal(await finish(2, 31000), 3020)
+  assert.equal(await finish(1, 25000), 7050)
+  assert.equal(await finish(0, 24000), 50, 'a slower repeat cannot take the second-place bonus')
+  assert.equal(await finish(0, 23959), 50, 'same displayed hundredth')
+  assert.equal(await finish(3, 23951), 50, 'matching the record is not beating it')
+  assert.equal(await finish(3, 23949), 10050)
+  assert.equal(await finish(3, 23930), 10050)
+  assert.equal(await finish(2, 24500), 3050)
+  assert.equal(await finish(2, 23940), 7050)
+  assert.equal(await finish(2, 41000, 'redwash'), 10010)
+  assert.equal((await profile(db, sessions[2]))?.coins, 26150)
+  sql.close()
+})
+
+test('global standings isolate courses, show tied ranks, and include private placement outside the top ten', async () => {
+  const { db, sql } = database(), call = client(db)
+  const token = cookie(await call('register', { username: 'Sandpiper', password }))
+  const url = CUSTOM_GAME_SITE + '/api/arena/parkour/leaderboard'
+  const board = (course = 'highwater', auth = '', method = 'GET') =>
+    accountApi(new Request(url + '?course=' + course, { method, headers: { Origin: CUSTOM_GAME_SITE, Cookie: auth } }), db, derive)
+  assert.equal((await board('unknown')).status, 400)
+  assert.equal((await board('highwater', token, 'POST')).status, 404)
+  const run = { id: crypto.randomUUID(), session: session(token), elapsedMs: 37563.45 }
+  await recordFinish(db, run)
+  await recordFinish(db, { ...run, elapsedMs: 21000 })
+  await recordFinish(db, { ...run, id: crypto.randomUUID(), elapsedMs: 39000 })
+  const best = { username: 'Sandpiper', rank: 1, bestMs: 37560 }
+  assert.deepEqual(await (await board()).json(), { leaders: [best] })
+  assert.deepEqual(await (await board('redwash')).json(), { leaders: [] })
+  for (let i = 0; i < 11; i++) {
+    const name = 'runner' + i
+    sql.prepare("INSERT INTO accounts (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, 'unused', 0)").run(name, name, name)
+    sql.prepare("INSERT INTO parkour_bests VALUES ('highwater', ?, ?)").run(name, 25000 + Math.max(1, i) * 100)
+  }
+  const { leaders, personal } = await (await board('highwater', token)).json()
+  assert.equal(leaders.length, 10)
+  assert.deepEqual(leaders.slice(0, 3).map((r: { rank: number }) => r.rank), [1, 1, 3])
+  assert.deepEqual(personal, { ...best, rank: 12 })
+  assert.deepEqual(await (await board()).json(), { leaders })
+  await recordFinish(db, { ...run, id: crypto.randomUUID(), elapsedMs: 23001 })
+  assert.equal((await (await board('highwater', token)).json()).personal.rank, 1)
+  sql.prepare("DELETE FROM accounts WHERE username='Sandpiper'").run()
+  assert.deepEqual(await (await board('highwater', token)).json(), { leaders })
   sql.close()
 })
 
@@ -184,7 +241,7 @@ test('Beijing Parkour awards require dedicated signatures and a lost response ca
     assert.equal((await send(body, signature)).status, 403)
   assert.equal((await send(body, signFinish(secret, body), CUSTOM_GAME_SITE)).status, 403)
   for (const patch of [{ time: time - 180000 }, { time: time + 180000 }, { id: '' }, { session: undefined }, { session: token },
-    { elapsedMs: undefined }, { elapsedMs: -1 }, { elapsedMs: 0 }, { elapsedMs: '10000' }])
+    { elapsedMs: undefined }, { elapsedMs: -1 }, { elapsedMs: 0 }, { elapsedMs: '10000' }, { course: 'breakwater' }])
     assert.equal((await send(JSON.stringify({ ...run, time, ...patch }))).status, 403)
   assert.equal((await profile(db, run.session))?.coins, 0)
   let calls = 0
@@ -195,12 +252,12 @@ test('Beijing Parkour awards require dedicated signatures and a lost response ca
     if (++calls === 1) throw Error('response lost')
     return response
   })
-  assert.equal(await bridge.finish!(run), 20)
+  assert.equal(await bridge.finish!(run), 10020)
   assert.equal(calls, 2)
-  assert.equal((await profile(db, run.session))?.coins, 20)
+  assert.equal((await profile(db, run.session))?.coins, 10020)
   const extra = JSON.stringify({ ...run, id: crypto.randomUUID(), elapsedMs: 65000, coins: 10000, time })
   assert.deepEqual(await (await send(extra)).json(), { coins: 5 })
-  assert.equal((await profile(db, run.session))?.coins, 25)
+  assert.equal((await profile(db, run.session))?.coins, 10025)
   sql.close()
 })
 

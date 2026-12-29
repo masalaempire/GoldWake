@@ -9,7 +9,10 @@ export type AdminAccess = { proof: string; validFor: number; target: AdminTarget
 export const MAX_TOTAL = 2_147_483_647
 export type AccountState = { profile: Profile | null; beijing: boolean }
 export const COINS_PER_KILL = 1
+export type ParkourRecord = { username: string; bestMs: number; rank: number }
+export type ParkourLeaderboard = { leaders: ParkourRecord[]; personal?: ParkourRecord }
 // Compare the host clock in milliseconds, before formatting it for display.
+export const PODIUM_BONUSES = [10000, 7000, 3000] as const
 export const PARKOUR_TIERS = [
   { underMs: 30_000, coins: 50 },
   { underMs: 40_000, coins: 20 },

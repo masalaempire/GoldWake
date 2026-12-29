@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { ArenaHost } from '../arena/host.ts'
-import { arenaMode, beijingRoom, isSize, localRoom, quickRoom, roomKey } from '../arena/catalog.ts'
+import { arenaMode, beijingRoom, courseForRoom, isSize, localRoom, quickRoom, roomKey } from '../arena/catalog.ts'
 import { fill, type Filling } from '../arena/queue.ts'
 import { BEIJING_UPGRADE, isGameSite } from '../arena/beijing.ts'
 import { attachRelay } from './beijing-relay.ts'
@@ -35,7 +35,7 @@ export function attachArena(server: Server, region: 'local' | 'beijing' = 'local
         const mode = arenaMode(code), queue = code + ':' + size
         const last = publicRooms.get(queue)
         const seats = last ? rooms.get(roomKey(last.code, size))?.seats ?? 0 : 0
-        const picked = fill(last, seats, size, Date.now(), mode, beijing ? 'BJ-' : '')
+        const picked = fill(last, seats, size, Date.now(), mode, beijing ? 'BJ-' : '', courseForRoom(code))
         publicRooms.set(queue, picked)
         code = picked.code
       }

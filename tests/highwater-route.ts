@@ -1,17 +1,18 @@
 // A reproducible run using just look, forward, sprint and jump. Read the
 // simulated feet after each input; never assign to a pose or checkpoint.
 import { TICK, wrap } from '../src/arena/catalog.ts'
-import { HIGHWATER } from '../src/arena/parkour.ts'
+import type { ArenaMap } from '../src/arena/map.ts'
+import { FINISH, HIGHWATER } from '../src/arena/parkour.ts'
 import { JUMP, RUN, type Body, type Input } from '../src/arena/sim.ts'
 
-export function* highwaterRoute(read: () => Readonly<Body>, ms = TICK, early = 0, start = 0): Generator<Input> {
+export function* highwaterRoute(read: () => Readonly<Body>, ms = TICK, early = 0, start = 0, map: ArenaMap = HIGHWATER): Generator<Input> {
   const life = read().life
   let n = 0
   const cmd = (yaw: number, pitch: number, keys = 0): Input => ({
     life, n: ++n, ms, yaw, pitch, f: keys ? 1 : 0, x: 0, keys, slot: 0, seen: 0,
   })
-  const decks = HIGHWATER.solids
-  for (let j = start + 1; j < decks.length; j++) {
+  const decks = map.solids
+  for (let j = start + 1; j <= FINISH; j++) {
     const a = decks[j - 1], b = decks[j]
     const body = read()
     const from = body.yaw, angle = wrap(Math.atan2(b.x - body.x, body.z - b.z) - from)

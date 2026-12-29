@@ -1,5 +1,7 @@
 import { defaultMap, type ArenaMode, type MapId, type Side } from './catalog.ts'
 import { HIGHWATER } from './parkour.ts'
+import { MOSSFALL } from './mossfall.ts'
+import { REDWASH } from './redwash.ts'
 
 // Breakwater. Units are meters. The same solids drive the renderer, player
 // collision, visibility, grenade bounces and bullet tests, including each step.
@@ -166,7 +168,7 @@ export const harborSites: Site[] = [
 const harborDefusal = { ...BREAKWATER, sites: harborSites }
 const foundryElimination = { ...FOUNDRY, sites: [] }
 export function arenaMap(mode: ArenaMode, map = defaultMap(mode)) {
-  if (mode === 'parkour') return HIGHWATER
+  if (mode === 'parkour') return map === 'mossfall' ? MOSSFALL : map === 'redwash' ? REDWASH : HIGHWATER
   if (mode === 'defusal') return map === 'breakwater' ? harborDefusal : FOUNDRY
   return map === 'foundry' ? foundryElimination : BREAKWATER
 }

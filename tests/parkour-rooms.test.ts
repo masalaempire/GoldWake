@@ -5,10 +5,11 @@ import test from 'node:test'
 import { WebSocket } from 'ws'
 import { GAME_SITE } from '../src/arena/beijing.ts'
 import {
-  arenaMode, defaultMap, localCode, localRoom, mapName, newLocalRoom, publicRoom,
+  arenaMode, courseForRoom, defaultMap, isCourse, localCode, localRoom, mapName, newLocalRoom, publicRoom,
   queueKey, quickRoom, readLocalCode, roomKey, withMode,
 } from '../src/arena/catalog.ts'
 import { arenaSocketUrl, regionRooms } from '../src/arena/client/regions.ts'
+import { arenaMap } from '../src/arena/map.ts'
 import { decode, FPS_VERSION, type Update } from '../src/arena/protocol.ts'
 import { fill } from '../src/arena/queue.ts'
 import { attachArena } from '../src/server/arena.ts'
@@ -26,13 +27,41 @@ test('Parkour LAN invitations keep their mode when typed, pasted or shared as li
   assert.equal(publicRoom(code), false)
   assert.equal(roomKey(code, 5), '5:' + code)
   assert.equal(roomKey(code, 2), '')
-  for (const tag of ['D', 'K']) {
+  for (const tag of ['D', 'K', 'R', 'M']) {
     assert.equal(localRoom(readLocalCode('NEA-OPEN-' + tag)), false)
     assert.equal(arenaMode('NABCDEFGH' + tag), 'elimination')
     assert.equal(arenaMode('LABCD234' + tag), 'elimination')
   }
   for (const bad of ['OPEN-K-D', 'KABCD23456', 'NABCDEFGHIKD', 'BJ-KABCD2345', 'NEA-AABCDEFGHIK'])
     assert.equal(roomKey(bad, 5), '')
+})
+
+test('course markers survive matchmaking, regional probes, and LAN invite formatting', () => {
+  assert.equal(isCourse('foundry'), false)
+  for (const [course, tag] of [['highwater', 'K'], ['redwash', 'R'], ['mossfall', 'M']] as const) {
+    assert.equal(isCourse(course), true)
+    assert.equal(queueKey(5, 'parkour', false, course), 'queue:5:' + tag)
+    assert.equal(queueKey(5, 'parkour', true, course), 'queue:5:' + tag + ':NEA')
+    const local = newLocalRoom('parkour', course)
+    assert.equal(local[0], tag)
+    assert.equal(readLocalCode(localCode(local)), local)
+    assert.equal(courseForRoom(local), course)
+    assert.equal(arenaMode(local), 'parkour')
+    for (const prefix of ['', 'NEA-', 'BJ-'] as const) {
+      const request = withMode(prefix + 'OPEN', 'parkour', course)
+      assert.equal(request, prefix + 'OPEN-' + tag)
+      const filled = fill(undefined, 0, 5, 0, arenaMode(request), prefix, courseForRoom(request))
+      assert.equal(arenaMode(filled.code), 'parkour')
+      assert.equal(courseForRoom(filled.code), course)
+      assert.ok(roomKey(filled.code, 5))
+    }
+    for (const open of [false, true]) for (const code of regionRooms('auto', 'parkour', open, course)) {
+      assert.equal(quickRoom(code), open)
+      assert.equal(arenaMode(code), 'parkour')
+      assert.equal(courseForRoom(code), course)
+      assert.ok(roomKey(code, 5))
+    }
+  }
 })
 
 test('regional probes, assigned queues and private Parkour invites preserve mode and host', () => {
@@ -84,8 +113,13 @@ for (const region of ['local', 'beijing'] as const) test(region + ' serves live 
       if (msg.t === 'hello') hello = msg
       if (msg.t !== 'frame') continue
       assert.ok(hello)
+      assert.equal(courseForRoom(hello.room), courseForRoom(room))
       assert.equal(msg.mode ?? 'elimination', arenaMode(room))
       if (msg.mode === 'parkour') {
+        assert.equal(msg.course, courseForRoom(room))
+        const start = arenaMap('parkour', msg.course).solids[0]
+        const { x, y, z } = msg.self.body
+        assert.deepEqual([x, y, z], [start.x, start.h, start.z])
         assert.equal(msg.phase, 'live')
         assert.equal(msg.until, 0)
         assert.equal(msg.run?.step, 0)
@@ -106,6 +140,20 @@ for (const region of ['local', 'beijing'] as const) test(region + ' serves live 
     assert.ok(first.room.startsWith(prefix + 'Q'))
     assert.equal((await join(prefix + 'OPEN')).id, 1)
     assert.equal((await join(prefix + 'OPEN-D')).id, 1)
+    for (const course of ['redwash', 'mossfall'] as const) {
+      const request = withMode(prefix + 'OPEN', 'parkour', course)
+      const other = await join(request)
+      assert.equal(other.id, 1)
+      assert.equal((await join(request)).room, other.room)
+      assert.equal((await join(other.room)).id, 3)
+      const privateRoom = withMode(beijing ? 'BJ-AABCDEFGHI' : 'PABCDEFGHI', 'parkour', course)
+      assert.equal((await join(privateRoom)).room, privateRoom)
+      if (!beijing) {
+        const lan = newLocalRoom('parkour', course)
+        assert.equal((await join(lan, true)).id, 1)
+        assert.equal((await join(readLocalCode(localCode(lan)))).id, 2)
+      }
+    }
     assert.equal((await join(quick)).room, first.room)
     for (let i = 3; i <= 10; i++) assert.equal((await join(first.room)).id, i)
     assert.notEqual((await join(quick)).room, first.room)

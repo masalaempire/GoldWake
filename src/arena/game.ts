@@ -4,7 +4,7 @@ import { History, MAX_REWIND, trace } from './aim.ts'
 import { RECOVERY_MS } from './inputs.ts'
 import {
   BUY_TIME, CT, TERRORIST, DEFUSE_HALF, DEFUSE_WIN, DEFUSE_ROUND_TIME, FUSE_TIME, PLANT_TIME, DEFUSE_TIME, LIMIT_CASH, PRIMARY, ROUND_TIME, START_CASH, WEAPONS, WIN_SCORE, clip, isItem,
-  type ArenaMode, type Item, type Side, type Size, type WeaponId,
+  type ArenaMode, type Course, type Item, type Side, type Size, type WeaponId,
 } from './catalog.ts'
 import { FOOT_RADIUS, arenaMap, blocked, distance, overlaps, siteAt, type ArenaMap, type Vec } from './map.ts'
 import { FINISH, checkpoint, newRun, startingPose, type Run } from './parkour.ts'
@@ -22,6 +22,7 @@ type Player = Self & {
   equipped?: Loadout
   payout?: Snapshot['payout']
   courseCoins?: number
+  podiumBonus?: number
   score: Score; base: Body; budget: number; direct: boolean; respawn: number; lastChat: number
   wounds: Map<number, number>; objectives: number; roundDamage: number
 }
@@ -63,11 +64,11 @@ export class Arena {
   revision = 0
   private serial = 0
   private friends: boolean
-  constructor(size: Size, friends = false, mode: ArenaMode = 'elimination') {
+  constructor(size: Size, friends = false, mode: ArenaMode = 'elimination', course?: Course) {
     this.size = size
     this.friends = friends
     this.mode = mode
-    this.map = arenaMap(mode)
+    this.map = arenaMap(mode, mode === 'parkour' ? course : undefined)
     // Runners join immediately. Each has an independent clock and finish.
     if (mode === 'parkour') this.board.phase = 'live'
   }
@@ -101,7 +102,7 @@ export class Arena {
     const old = p.body, b = fresh(old.id, ++this.serial, side, index, this.map)
     b.spray.seed = Math.floor(Math.random() * 4294967296)
     const weapon = this.mode === 'parkour' ? 'knife' : this.rules?.loadout
-    if (p.score.run) Object.assign(b, startingPose(p.score.run.step))
+    if (p.score.run) Object.assign(b, startingPose(p.score.run.step, this.map.solids))
     if (weapon && weapon !== 'shop') {
       b.belt = { [WEAPONS[weapon].slot]: load(weapon) }
       b.gun = weapon
@@ -169,7 +170,8 @@ export class Arena {
     p.body.aim = false
     // A reserved seat is stationary until it receives input again. Killing
     // the velocity of a jump here would shorten its range on reconnect.
-    if (!p.score.run || p.body.grounded) p.body.vx = p.body.vz = 0
+    if (p.body.ghost) p.body.vx = p.body.vy = p.body.vz = 0
+    else if (!p.score.run || p.body.grounded) p.body.vx = p.body.vz = 0
     this.revision++
     this.ready()
   }
@@ -261,7 +263,7 @@ export class Arena {
   }
   chat(id: number, raw: string, team: boolean) {
     const p = this.players.get(id)
-    if (!p || typeof raw !== 'string' || typeof team !== 'boolean' || p.lastChat + 650 > this.now) return
+    if (!p || p.body.ghost || typeof raw !== 'string' || typeof team !== 'boolean' || p.lastChat + 650 > this.now) return
     const text = Array.from(raw.replace(/\s+/g, ' ').trim()).slice(0, 140).join('')
     if (!text) return
     p.lastChat = this.now
@@ -270,9 +272,27 @@ export class Arena {
 
   restart(id: number, life: number) {
     const p = this.players.get(id)
-    if (!p?.score.run || p.body.life !== life) return
-    p.score.run = newRun(p.score.run)
+    if (!p?.score.run || p.body.life !== life || p.body.ghost) return
+    this.resetRun(p, p.score.run)
+  }
+
+  spectate(id: number, life: number, enabled: boolean) {
+    const p = this.players.get(id)
+    if (!p?.score.run || p.body.life !== life || typeof enabled !== 'boolean' || !!p.body.ghost === enabled) return
+    // Both transitions invalidate stale input. A spectator can enter at
+    // their current location but can only rejoin as a runner at the start.
+    const { x, y, z, yaw, pitch } = p.body
+    this.resetRun(p, p.score.run)
+    if (enabled) {
+      p.score.ghost = p.body.ghost = true
+      Object.assign(p.body, { x, y, z, yaw, pitch, grounded: false })
+    } else delete p.score.ghost
+  }
+
+  private resetRun(p: Player, run: Run) {
+    p.score.run = newRun(run)
     delete p.payout
+    delete p.podiumBonus
     this.reset(p)
     this.revision++
   }
@@ -318,6 +338,7 @@ export class Arena {
     const command = ms === i.ms ? i : { ...i, ms }
     const edge = i.keys & ~p.body.keys
     const shot = drive(p.body, command, this.board.phase, this.map, this.rules)
+    if (p.body.ghost) return
     if (p.score.run) {
       // Knife swings are cosmetic. Never trace hits, spawn hazards or resolve a wipe.
       if (shot) this.events.push({ t: 'shot', id, gun: 'knife', origin: eyes(p.body), impacts: [], n: i.n, at: this.now })
@@ -571,9 +592,9 @@ export class Arena {
     const host = this.board.phase === 'warmup' ? this.host : undefined
     const hazards: Hazard[] = this.hazards.map(({ id, kind, x, y, z, until }) => ({ id, kind, x, y, z, until }))
     return (id: number, full: boolean): Snapshot => {
-      const { body, ack, cash, purchases, score, payout, courseCoins } = this.players.get(id)!
+      const { body, ack, cash, purchases, score, payout, courseCoins, podiumBonus } = this.players.get(id)!
       return { t: 'frame', at: this.now, ...this.board, ...(this.mode === 'defusal' && { mode: this.mode, bomb: this.bomb }), ...(host !== undefined && { host }),
-        ...(score.run && { mode: this.mode, run: score.run, courseCoins: courseCoins ?? 0 }), ...(payout && { payout }),
+        ...(score.run && { mode: this.mode, course: this.map.id as Course, run: score.run, courseCoins: courseCoins ?? 0 }), ...(payout && { payout }), ...(podiumBonus && { podiumBonus }),
         ...(this.rules && { rules: this.rules }), self: { body, ack, cash, purchases },
         poses, hazards, ...(full && { roster }) }
     }

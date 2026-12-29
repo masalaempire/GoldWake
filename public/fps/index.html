@@ -83,6 +83,11 @@
       </div>
       <div id="invited" hidden><strong id="roomTitle"></strong><button type="button" id="fresh">Change room</button></div>
       <label class="handle" id="hostIPRow" hidden><strong>Host IPv4</strong><input id="hostIP" placeholder="Optional · Wi-Fi address" maxlength="15" autocomplete="off" spellcheck="false"></label>
+      <label class="sideChoice" id="courseRow" hidden>Course<select id="course">
+        <option value="highwater">Highwater</option>
+        <option value="redwash">Redwash</option>
+        <option value="mossfall">Mossfall</option>
+      </select></label>
       <label class="sideChoice" id="teamRow">Team<select id="side" aria-label="Team">
         <option value="">Auto-balance</option><option value="0" id="team0">Tide</option><option value="1" id="team1">Ember</option>
       </select></label>
@@ -162,7 +167,7 @@
   <div id="pad">
     <div id="stick"><i></i></div>
     <button id="touchFire" class="trigger" data-hold="fire">Fire</button><button id="touchScope" class="aim" data-hold="scope" hidden>Scope</button>
-    <button class="jump" data-hold="jump">Jump</button><button class="duck" data-hold="crouch">Duck</button>
+    <button id="touchJump" class="jump" data-hold="jump">Jump</button><button id="touchDuck" class="duck" data-hold="crouch">Duck</button>
     <button class="reload" data-hold="reload" data-icon="reload" aria-label="Reload"></button>
     <button class="inspect" id="touchInspect" data-hold="inspect" aria-label="Inspect weapon" hidden>Inspect</button>
     <button class="useBomb" id="touchUse" data-hold="use" hidden>Use</button><button class="dropBomb" id="touchDrop" data-hold="dropCharge" hidden>Drop</button>
@@ -177,7 +182,10 @@
       <div><small>Match MVP · <span id="mvpTeam"></span></small><strong id="mvpName"></strong></div>
       <span id="mvpStats"></span>
     </div>
-    <div id="table"></div><div id="next"></div>
+    <div id="table">
+      <div id="globalRecords" hidden><h3>Global top 10</h3><div id="bonuses" aria-label="Podium bonuses"></div><div id="records"></div></div>
+      <div><h3 id="roomHeading" hidden>This room</h3><div id="roomScores"></div></div>
+    </div><div id="next"></div>
   </div>
 </section>
 <section id="shop" class="layer" role="dialog" aria-modal="true" aria-label="Armory" hidden>
@@ -224,6 +232,7 @@
     <div id="group">
       <div class="share"><input id="link" readonly aria-label="Arena invitation"><button id="copy">Copy invite</button></div>
       <div class="row"><span id="onTeam"></span><button id="swap">Switch team</button></div>
+      <button id="spectateRun" hidden>Spectate</button>
       <button id="restartRun" hidden>Restart from the beginning</button>
       <div id="hostRow" hidden><span id="startHint"></span><button class="primary" id="menuStart">Start game</button></div>
     </div>
@@ -265,7 +274,7 @@
       <div class="row">Display<button id="screen">Fullscreen</button></div>
     </div>
     <div id="guide" hidden><h3>Controls &amp; rules</h3><div id="keys"></div>
-      <p id="parkourRules" hidden>Sprint and jump from the edge of each deck. Land on the numbered platforms in order. A fall returns you to the last checkpoint and the clock keeps running. Everyone carries a knife. You can pass through other runners and swings do no damage.</p>
+      <p id="parkourRules" hidden>Sprint and jump from the edge. Follow the numbered route in order. A fall returns you to the last checkpoint and the clock keeps running. Everyone carries a knife. You can pass through other runners and swings do no damage. Spectating ends your attempt. Return to the start to race again.</p>
       <div id="combatRules">
       <p>Run fastest with your knife, powder bomb or smoke flask. Pistols are slightly slower and primaries are slowest.</p>
       <p>Every gun spreads shots from the hip. Crouch to tighten the crosshair. Use the 2× scope on Ada or Harrier, 3× on Kite or 4× on the Long rifle.</p>

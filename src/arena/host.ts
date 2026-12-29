@@ -1,10 +1,10 @@
 import { Arena } from './game.ts'
 import { readInputs } from './inputs.ts'
 import { encode, FPS_VERSION, type Order, type Update } from './protocol.ts'
-import { TICK, arenaMode, localRoom, publicRoom, type Size } from './catalog.ts'
+import { TICK, arenaMode, courseForRoom, localRoom, publicRoom, type Size } from './catalog.ts'
 import type { Progress } from './progress.ts'
 import { readLoadout, type Loadout } from './skins.ts'
-import { NAME_UNAVAILABLE, parkourCoins } from '../shared/account.ts'
+import { NAME_UNAVAILABLE, PODIUM_BONUSES, parkourCoins } from '../shared/account.ts'
 
 export interface Peer {
   readyState: number
@@ -37,7 +37,7 @@ export class ArenaHost {
   private onEmpty: () => void
   private room: string
   constructor(size: Size, room: string, onEmpty = () => {}, progress?: Progress) {
-    this.game = new Arena(size, !publicRoom(room), arenaMode(room))
+    this.game = new Arena(size, !publicRoom(room), arenaMode(room), courseForRoom(room))
     this.room = room
     this.onEmpty = onEmpty
     if (progress && !localRoom(room)) {
@@ -54,14 +54,19 @@ export class ArenaHost {
     if (!player || !run || run.time === undefined || !session) return
     const elapsedMs = run.time, coins = parkourCoins(elapsedMs)
     player.payout = 'saving'
-    let saved = false
+    let paid = 0
     try {
-      saved = await progress.finish?.({ id: crypto.randomUUID(), session, elapsedMs }) === coins
+      paid = await progress.finish?.({ id: crypto.randomUUID(), session, elapsedMs, course: courseForRoom(this.room) }) ?? 0
     } catch { /* The write may have committed even if its reply never arrived. */ }
     // The runner can start again, disconnect or reconnect while a write is in flight.
-    if (player.score.run === run) player.payout = saved ? 'saved' : 'unconfirmed'
+    const bonus = paid - coins
+    const saved = bonus === 0 || PODIUM_BONUSES.some(value => value === bonus)
+    if (player.score.run === run) {
+      player.payout = saved ? 'saved' : 'unconfirmed'
+      if (saved && bonus) player.podiumBonus = bonus
+    }
     for (const [peer, seat] of this.peers) if (seat.id === id) {
-      if (saved) this.send(peer, { t: 'credit', coins })
+      if (saved) this.send(peer, { t: 'credit', coins: paid })
       else this.refuse(peer, 'Could not confirm your Parkour reward. Check your account balance.')
     }
   }
@@ -204,6 +209,7 @@ export class ArenaHost {
       }
       case 'input': game.input(id, m.i); break
       case 'restart': game.restart(id, m.life); break
+      case 'spectate': game.spectate(id, m.life, m.enabled); break
       case 'inputs': {
         if (!ws.direct) return
         const inputs = readInputs(m)

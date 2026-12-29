@@ -58,8 +58,8 @@ export function newRun(previous?: Run): Run {
     ...(previous?.best !== undefined && { best: previous.best }) }
 }
 
-export function startingPose(step: number) {
-  const { x, z, h } = decks[step], next = decks[step + 1]
+export function startingPose(step: number, route = decks) {
+  const { x, z, h } = route[step], next = step < FINISH ? route[step + 1] : undefined
   const yaw = next ? Math.atan2(next.x - x, z - next.z) : 0
   return { x, y: h, z, yaw, pitch: -.2 }
 }

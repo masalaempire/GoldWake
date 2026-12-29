@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { arenaMode, roomKey } from '../src/arena/catalog.ts'
+import { arenaMode, courseForRoom, roomKey, withMode } from '../src/arena/catalog.ts'
 
 const page = 'https://goldwakeseas.simonlm.one/fps/'
 const calls: FakeSocket[] = []
@@ -25,7 +25,7 @@ class FakeSocket {
 // transport substituted, including quick play, invite pinning and cleanup.
 Object.assign(globalThis, { ARENA_REGIONS: true, WebSocket: FakeSocket, window: globalThis, location: new URL(page) })
 const { Connection } = await import('../src/arena/client/connection.ts')
-for (const code of ['OPEN', 'OPEN-D', '', 'BJ-AABCDEFGHI', 'BJ-QABCDEFGHID']) {
+for (const code of ['OPEN', 'OPEN-D', 'OPEN-R', 'OPEN-M', '', 'BJ-AABCDEFGHI', 'BJ-QABCDEFGHID', 'BJ-QABCDEFGHIR']) {
   test('an immediate Beijing handshake failure keeps the same room and mode via the site: ' + (code || 'private'), async () => {
     calls.length = 0
     const net = new Connection(), errors: string[] = []
@@ -36,6 +36,7 @@ for (const code of ['OPEN', 'OPEN-D', '', 'BJ-AABCDEFGHI', 'BJ-QABCDEFGHID']) {
       assert.equal(first.url.hostname, '47.94.47.236')
       const room = first.url.searchParams.get('room')!
       assert.ok(roomKey(room, 2))
+      assert.equal(courseForRoom(room), courseForRoom(code))
       first.close()
       assert.deepEqual(errors, [])
       assert.equal(calls.length, 2)
@@ -46,7 +47,7 @@ for (const code of ['OPEN', 'OPEN-D', '', 'BJ-AABCDEFGHI', 'BJ-QABCDEFGHID']) {
       assert.equal(first.sent.length, 0)
       backup.open()
       assert.equal(backup.sent.length, 1)
-      const assigned = room.includes('OPEN') ? 'BJ-QABCDEFGHI' + (code === 'OPEN-D' ? 'D' : '') : room
+      const assigned = room.includes('OPEN') ? withMode('BJ-QABCDEFGHI', arenaMode(code), courseForRoom(code)) : room
       backup.receive({ t: 'hello', id: 2, room: assigned, resume: 'test-seat', size: 2 })
       assert.equal(net.connected, true)
       assert.equal(new URL(net.url).searchParams.get('room'), assigned)
@@ -56,6 +57,19 @@ for (const code of ['OPEN', 'OPEN-D', '', 'BJ-AABCDEFGHI', 'BJ-QABCDEFGHID']) {
     } finally { net.leave() }
   })
 }
+test('a different Parkour course cannot replace the requested room', async () => {
+  calls.length = 0
+  const net = new Connection(), errors: string[] = []
+  net.onStatus = (message, error) => { if (error) errors.push(message) }
+  try {
+    await net.join({ code: '', region: 'BJ', mode: 'parkour', course: 'mossfall', size: 5, name: 'Player' })
+    calls[0].open()
+    assert.equal(courseForRoom(net.room), 'mossfall')
+    calls[0].receive({ t: 'hello', id: 1, room: 'BJ-AABCDEFGHIR', resume: 'test-seat', size: 5 })
+    assert.equal(net.connected, false)
+    assert.match(errors[0], /course changed/)
+  } finally { net.leave() }
+})
 test('a healthy direct join never opens the backup and leaving cancels any fallback', async () => {
   calls.length = 0
   const net = new Connection()

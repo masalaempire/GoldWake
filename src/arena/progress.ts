@@ -1,4 +1,4 @@
-import type { ArenaMode } from './catalog.ts'
+import type { ArenaMode, Course } from './catalog.ts'
 import type { Loadout } from './skins.ts'
 
 // Only a trusted online host installs a writer. Participants are opaque session
@@ -11,7 +11,7 @@ export type ArenaKill = {
   helper?: string
   headshot: boolean
 }
-export type ParkourFinish = { id: string; session: string; elapsedMs: number }
+export type ParkourFinish = { id: string; session: string; elapsedMs: number; course?: Course }
 export type Identity = { name: string; session?: string; equipped?: Loadout } | { error: string }
 export type Progress = {
   ticket?: (value: string) => string | undefined

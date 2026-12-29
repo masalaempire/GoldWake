@@ -1,18 +1,18 @@
 import { icon } from '../../client/icons.ts'
 import { playerHtml } from '../../client/names.ts'
 import { playerLabel } from '../../shared/protocol.ts'
-import { parkourCoins } from '../../shared/account.ts'
+import { parkourCoins, PODIUM_BONUSES, type ParkourLeaderboard } from '../../shared/account.ts'
 import { checkpoint, CHECKPOINTS, FINISH, type Run } from '../parkour.ts'
 import { shotSpread } from '../aim.ts'
 import { ADA_RESET } from '../recoil.ts'
-import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, wrap, type Side, type Slot } from '../catalog.ts'
+import { CT, TERRORIST, DEFUSE_TIME, PLANT_TIME, WEAPONS, mapName, teamName, isGun, wrap, type Course, type Side, type Slot } from '../catalog.ts'
 import { formatRounds, halftime } from '../rules.ts'
 import type { ReplayFrame } from './replay.ts'
 import type { Effect, Entry, Snapshot } from '../protocol.ts'
 import { current, eyes, movementSpread, type Body } from '../sim.ts'
 import { heldSkin, skinById } from '../skins.ts'
 import { illustration } from './arms.ts'
-import type { Connection } from './connection.ts'
+import { cloud, type Connection } from './connection.ts'
 import type { View } from './view.ts'
 import type { Controls } from './controls.ts'
 import { blocked, distance, siteAt } from '../map.ts'
@@ -47,6 +47,8 @@ export class Hud {
   private tags = new Map<number, HTMLElement>()
   private held = false
   private scoreVisible = false
+  private nextRecords = 0
+  private recordsRequest?: AbortController
   constructor(view: View, input: Controls, net: Connection) {
     this.view = view
     this.net = net
@@ -54,6 +56,8 @@ export class Hud {
     for (const side of [0, 1] as const) {
       $('match').querySelector('.' + team(side))!.insertAdjacentHTML('afterbegin', crest(side))
     }
+    $('bonuses').innerHTML = PODIUM_BONUSES.map((amount, i) =>
+      '<span>' + ['WR', '2nd', '3rd'][i] + ' <b>+' + gold(amount) + '</b></span>').join('')
     for (const step of CHECKPOINTS) {
       const marker = document.createElement('span')
       marker.style.left = 100 * step / FINISH + '%'
@@ -67,13 +71,17 @@ export class Hud {
     }
   }
   reset() {
+    this.refreshRecords()
+    $('records').replaceChildren()
     this.held = this.scoreVisible = false
     $('match').setAttribute('aria-expanded', 'false')
     hide('board', true)
     hide('clutch', true)
-    $('hud').classList.remove('replaying', 'parkour', 'defusal', 'spectating', 'typing', 'inRound')
+    $('hud').classList.remove('replaying', 'parkour', 'ghost', 'defusal', 'spectating', 'typing', 'inRound')
     for (const id of ['bombStatus', 'bombProgress', 'tacticalMap', 'touchUse', 'touchDrop', 'award', 'runSpeed', 'courseTrack', 'spec']) hide(id, true)
     text('touchUse', 'Use')
+    text('touchJump', 'Jump')
+    text('touchDuck', 'Duck')
     this.belt = this.lastBoard = this.round = this.oldTip = ''
     this.damageAt = this.hurtAt = this.kill = this.damage = this.lastHit = 0
     this.killer = ''
@@ -86,6 +94,37 @@ export class Hud {
   }
   score(on: boolean) { this.held = on }
   toggle() { this.held = !this.held }
+  refreshRecords() {
+    this.recordsRequest?.abort()
+    this.recordsRequest = undefined
+    this.nextRecords = 0
+  }
+  private async loadRecords(now: number, course: Course) {
+    const request = this.recordsRequest = new AbortController()
+    const timeout = window.setTimeout(() => request.abort(), 8000)
+    this.nextRecords = now + 15000
+    const panel = $('records')
+    if (!panel.querySelector('table')) panel.textContent = 'Loading times…'
+    try {
+      const res = await fetch('/api/arena/parkour/leaderboard?course=' + course, { signal: request.signal })
+      if (!res.ok) throw Error()
+      const { leaders, personal }: ParkourLeaderboard = await res.json()
+      if (request.signal.aborted) return
+      if (!leaders.length) { panel.textContent = 'No recorded finishes yet.'; return }
+      if (personal && !leaders.some(r => r.username === personal.username)) leaders.push(personal)
+      panel.innerHTML = '<table aria-label="Global Parkour times"><thead><tr><th>Rank</th><th>Runner</th><th>Best</th></tr></thead><tbody>' +
+        leaders.map(r => '<tr class="' + (r.username === personal?.username ? 'mine' : '') + '"><td>#' + Number(r.rank) +
+          '</td><td>' + safe(r.username) + '</td><td>' + runTime(r.bestMs) + '</td></tr>').join('') + '</tbody></table>'
+    } catch {
+      if (this.recordsRequest === request) {
+        panel.textContent = 'Global times unavailable.'
+        this.nextRecords = performance.now() + 3000
+      }
+    } finally {
+      clearTimeout(timeout)
+      if (this.recordsRequest === request) this.recordsRequest = undefined
+    }
+  }
   event(e: Effect) {
     const now = performance.now(), view = this.view
     if (e.t === 'hit') {
@@ -133,16 +172,20 @@ export class Hud {
     if (key === this.lastBoard) return
     this.lastBoard = key
     $('board').classList.toggle('runners', !!f.run)
+    hide('globalRecords', !f.run || !cloud)
+    hide('roomHeading', !f.run || !cloud)
     if (f.run) {
-      text('boardTitle', 'Runners')
-      text('boardRound', 'Highwater · Parkour')
+      text('boardTitle', cloud ? 'Leaderboard' : 'Runners')
+      text('boardRound', mapName('parkour', f.course) + ' · Parkour')
       hide('mvp', true)
       const score = this.input.bindings.describe('score')
-      text('next', 'Personal bests for this room · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
+      const note = !cloud || this.net.local ? 'Room times only for local runs' :
+        this.net.tracking ? 'Best time per account' : 'Sign in before joining to rank'
+      text('next', note + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
       const rows = [...this.net.roster].sort((a, b) => (a.run?.best ?? Infinity) - (b.run?.best ?? Infinity) ||
         (b.run?.step ?? 0) - (a.run?.step ?? 0))
-      $('table').innerHTML = '<table class="tide"><thead><tr><th>Runner</th><th>Jumps</th><th>Falls</th><th>Best</th><th>ms</th></tr></thead><tbody>' +
-        rows.map(p => '<tr class="' + (p.id === this.net.id ? 'mine' : '') + '"><td>' + playerHtml(p) + (p.online ? '' : ' · Away') +
+      $('roomScores').innerHTML = '<table class="tide"><thead><tr><th>Runner</th><th>Jumps</th><th>Falls</th><th>Best</th><th>ms</th></tr></thead><tbody>' +
+        rows.map(p => '<tr class="' + (p.id === this.net.id ? 'mine' : '') + '"><td>' + playerHtml(p) + (p.online ? p.ghost ? ' · Ghost' : '' : ' · Away') +
           '</td><td>' + Number(p.run?.step ?? 0) + '/' + FINISH + '</td><td>' + Number(p.run?.falls ?? 0) + '</td><td>' +
           (p.run?.best === undefined ? '–' : runTime(p.run.best)) + '</td><td>' + (Number(p.ping) || '–') + '</td></tr>').join('') + '</tbody></table>'
       return
@@ -162,7 +205,7 @@ export class Hud {
     }
     const score = this.input.bindings.describe('score')
     if (!end) text('next', formatRounds(mode, f.rules?.rounds) + ' · ' + (touch || score === 'Unbound' ? 'Tap × to close' : 'Release ' + score + ' to return'))
-    $('table').innerHTML = ([0, 1] as const).map(s => {
+    $('roomScores').innerHTML = ([0, 1] as const).map(s => {
       const rows = this.net.roster.filter(p => p.side === s).sort((a, b) => b.kills - a.kills || b.damage - a.damage)
       const name = teamName(mode, s)
       const short = mode === 'defusal' ? (s === CT ? 'CT' : 'T') : name
@@ -221,8 +264,8 @@ export class Hud {
     const elapsed = run.time ?? f.at - (run.started ?? f.at)
     const coins = parkourCoins(elapsed)
     const gate = checkpoint(run.step)
-    text('stage', done ? 'Finished' : 'Highwater')
-    text('clock', runTime(elapsed))
+    text('stage', done ? 'Finished' : mapName('parkour', f.course))
+    text('clock', p.ghost ? 'Spectator' : runTime(elapsed))
     $('clock').classList.remove('urgent')
     text('role0', 'Jumps')
     text('alive0', '/ ' + FINISH)
@@ -230,13 +273,30 @@ export class Hud {
     text('role1', 'Falls')
     text('alive1', '')
     text('total1', run.falls)
-    hide('courseTrack', false)
+    hide('shopBtn', true)
+    hide('startGame', true)
+    hide('right', true)
+    hide('touchUse', !touch || !done)
+    hide('award', !done)
+    const ghost = !!p.ghost
+    $('hud').classList.toggle('ghost', ghost)
+    text('touchJump', ghost ? 'Up' : 'Jump')
+    text('touchDuck', ghost ? 'Down' : 'Duck')
+    hide('courseTrack', ghost)
+    hide('runSpeed', done || ghost)
+    if (ghost) {
+      text('tip', touch ? 'Fly with the stick · Hold Up or Down' :
+        keys.label('jump') + ' up · ' + keys.label('crouch') + ' down · ' + keys.label('sprint') + ' boost')
+      text('customTip', touch || keys.label('start') === '—' ? 'Menu → Return to start' : keys.label('start') + ' return to start')
+      $('tip').classList.remove('checkpoint')
+      this.oldTip = ''
+      return
+    }
     $('courseTrack').style.setProperty('--progress', String(run.step / FINISH))
-    hide('runSpeed', done)
     text('velocity', Math.hypot(p.vx, p.vz).toFixed(2))
     const hint = run.step === 0 ? (touch ? 'Stick edge to sprint · Tap Jump' :
-      keys.describe('sprint') + ' sprint · ' + keys.describe('jump') + ' jump') :
-      gate === run.step ? 'Checkpoint saved · Deck ' + gate : ''
+      keys.describe('sprint') + ' sprint · ' + keys.describe('jump') + ' jump · ' + keys.describe('reload') + ' reset · ' + keys.describe('score') + ' scores · ' + keys.label('start') + ' spectate') :
+      gate === run.step ? 'Checkpoint saved · ' + gate : ''
     text('tip', done ? '' : hint)
     $('tip').classList.toggle('checkpoint', run.step > 0 && gate === run.step)
     // A runner standing on the painted arrow can lose sight of the next
@@ -247,24 +307,22 @@ export class Hud {
       const angle = wrap(Math.atan2(next.x - p.x, p.z - next.z) - this.input.yaw)
       const camera = this.view.camera
       const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect)
-      if (Math.abs(angle) > halfFov) turn = angle < 0 ? '← Deck ' + (run.step + 1) : 'Deck ' + (run.step + 1) + ' →'
+      if (Math.abs(angle) > halfFov) turn = angle < 0 ? '← ' + (run.step + 1) : (run.step + 1) + ' →'
     }
     text('customTip', turn || (this.net.local && !run.step ? (this.net.inviteReady ? 'Code ' + this.net.pin : 'Invites offline') : ''))
     hide('inviteBtn', false)
-    hide('shopBtn', true)
-    hide('startGame', true)
-    hide('right', true)
     $('left').classList.remove('fixedKit')
     $('left').classList.remove('withBuy')
     text('money', this.net.tracking ? coins + ' reward' : (f.courseCoins ?? 0) + ' this session')
-    hide('touchUse', !touch || !done)
-    hide('award', !done)
     if (done) {
       text('touchUse', 'Again')
       const credit = f.payout === 'unconfirmed' ? 'Check account balance' : f.payout === 'saving' ? 'Saving reward…' :
         '+' + coins + (f.payout === 'saved' ? ' account coins' : ' session coins')
       const again = touch ? 'Tap Again' : keys.label('use') === '—' ? 'Esc → Run again' : keys.label('use') + ' to run again'
-      const result = 'Course complete<small>' + safe(credit) + ' · ' + safe(again) + '</small>'
+      const place = PODIUM_BONUSES.findIndex(n => n === f.podiumBonus)
+      const title = ['World record!', 'Second place!', 'Third place!'][place] ?? 'Course complete'
+      const bonus = f.podiumBonus ? ' + ' + gold(f.podiumBonus) + ' bonus' : ''
+      const result = title + '<small>' + safe(credit + bonus) + ' · ' + safe(again) + '</small>'
       if (this.oldTip !== result) $('award').innerHTML = this.oldTip = result
     } else this.oldTip = ''
   }
@@ -481,19 +539,23 @@ export class Hud {
     if (this.scoreVisible !== showScore) {
       this.scoreVisible = showScore
       $('match').setAttribute('aria-expanded', String(showScore))
-      if (showScore) this.lastStats = -Infinity
+      if (showScore) {
+        this.lastStats = -Infinity
+        $('table').scrollTop = 0
+      }
       hide('board', !showScore)
     }
     if (now - this.lastStats >= 50 || f.phase + f.round !== this.round) {
       this.lastStats = now
       this.layout(f, body)
+      if (cloud && showScore && f.run && now >= this.nextRecords && !this.recordsRequest) void this.loadRecords(now, f.course ?? 'highwater')
       if (showScore) this.scoreTable(f)
       const label = this.net.local ? this.net.localRoute : this.net.regionLabel
       const route = label ? label + ' ' : ''
       text('stats', fps + ' FPS  ·  ' + route + (this.net.ping || '–') + ' ms')
     }
     hide('optic', !view.scoped)
-    hide('reticle', paused || (!clip && !p.alive && !view.spectator) || showScore)
+    hide('reticle', paused || !!p.ghost || (!clip && !p.alive && !view.spectator) || showScore)
     const sight = clip?.actor ?? view.spectator ?? p
     const movement = movementSpread(sight, f.rules?.speed)
     $('reticle').className = view.scoped ? (movement > 0 && sight.aim ? 'scope moving' : 'scope') : ''

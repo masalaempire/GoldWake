@@ -12,7 +12,7 @@ export const groups = [
   { name: 'Combat', rows: [
     ['fire', 'Fire / use', 'Mouse0', 'KeyF'],
     ['scope', 'Rifle scope', 'Mouse2', 'KeyQ'],
-    ['reload', 'Reload', 'KeyR', ''],
+    ['reload', 'Reload / reset Parkour run', 'KeyR', ''],
     ['use', 'Plant / defuse / pick up charge', 'KeyE', ''],
     ['dropCharge', 'Drop objective charge', 'KeyH', ''],
     ['lookUp', 'Look up', 'ArrowUp', ''],
@@ -36,7 +36,7 @@ export const groups = [
     ['chat', 'All chat', 'Enter', ''],
     ['team', 'Team chat', 'KeyT', ''],
     ['invite', 'Copy invite', 'KeyI', ''],
-    ['start', 'Start game', 'KeyG', ''],
+    ['start', 'Start game / spectate Parkour', 'KeyG', ''],
     ['pause', 'Menu', 'KeyP', ''],
   ] },
 ] as const

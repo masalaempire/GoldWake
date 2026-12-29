@@ -51,7 +51,7 @@ export class Prediction {
   accept(f: Snapshot, now: number, reconnect: boolean) {
     const first = reconnect || !this.body || this.body.life !== f.self.body.life
     this.rules = f.rules
-    this.map = arenaMap(f.mode ?? 'elimination', this.rules?.map)
+    this.map = arenaMap(f.mode ?? 'elimination', f.course ?? this.rules?.map)
     this.body = copyBody(f.self.body)
     this.phase = f.phase
     this.pending = first || !this.body.alive ? [] : this.pending.filter(p => p.i.n > f.self.ack)

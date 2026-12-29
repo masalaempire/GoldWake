@@ -2,7 +2,7 @@ import {
   BOMB, KNIFE, PISTOL, PRIMARY, SMOKE, WEAPONS, canScope, clip, wrap,
   type Phase, type Side, type Slot, type WeaponId,
 } from './catalog.ts'
-import { BREAKWATER, FOOT_RADIUS as R, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
+import { BREAKWATER, FOOT_RADIUS as R, direction, ground, overlaps, type ArenaMap, type Vec } from './map.ts'
 import { clearSpray, hasSpray, recoil, settle, type Spray } from './recoil.ts'
 import type { Rules } from './rules.ts'
 
@@ -19,6 +19,7 @@ export type Input = {
 }
 export type Pose = Vec & {
   id: number; life: number; side: Side; alive: boolean
+  ghost?: true
   yaw: number; pitch: number; duck: number; aim: boolean; gun: WeaponId; skin?: string
   // Remote views only. The local player and host use the simulated body.
   moveSpread?: number
@@ -77,7 +78,26 @@ function slide(p: Body, axis: 'x' | 'z', delta: number, high: number, map: Arena
     else p.vz = 0
   }
 }
+// The camera flies along the view ray. Rise and descend remain vertical
+// regardless of pitch. Only the outer course bounds constrain spectators.
+function flyCamera(p: Body, i: Input, ms: number, map: ArenaMap) {
+  p.yaw = wrap(i.yaw)
+  p.pitch = clip(i.pitch, -1.54, 1.54)
+  const look = direction(p.yaw, p.pitch)
+  const x = look.x * i.f + Math.cos(p.yaw) * i.x
+  const y = look.y * i.f + (i.keys & JUMP ? 1 : 0) - (i.keys & DUCK ? 1 : 0)
+  const z = look.z * i.f + Math.sin(p.yaw) * i.x
+  const speed = (i.keys & RUN ? 18 : 9) / Math.max(1, Math.hypot(x, y, z))
+  p.vx = x * speed
+  p.vy = y * speed
+  p.vz = z * speed
+  const side = map.width / 2 + 8, end = map.length / 2 + 8
+  p.x = clip(p.x + p.vx * ms * .001, -side, side)
+  p.y = clip(p.y + p.vy * ms * .001, -1, 48)
+  p.z = clip(p.z + p.vz * ms * .001, -end, end)
+}
 export function move(p: Body, i: Input, ms: number, map = BREAKWATER, multiplier = 1) {
+  if (p.ghost) return flyCamera(p, i, ms, map)
   const duck = !!(i.keys & DUCK)
   const speed = (duck ? 2.75 : p.aim ? 3.32 : (i.keys & RUN) ? SPRINT_SPEED : WALK_SPEED) * carrySpeed(p.gun)
   const scale = speed * multiplier / Math.max(1, Math.hypot(i.f, i.x))
@@ -160,6 +180,11 @@ function reload(p: Body) {
 export type Shot = { gun: WeaponId; aim: boolean; soft?: boolean }
 export function drive(p: Body, i: Input, phase: Phase, map = BREAKWATER, rules?: Rules): Shot | undefined {
   if (!p.alive || p.life !== i.life || phase === 'end' || phase === 'result') return
+  if (p.ghost) {
+    p.keys = i.keys & (RUN | JUMP | DUCK)
+    move(p, i, i.ms, map)
+    return
+  }
   const edge = i.keys & ~p.keys
   // Preserve the fraction of a held fire cycle that fell between input
   // samples. An idle weapon, draw or reload cannot bank this time.

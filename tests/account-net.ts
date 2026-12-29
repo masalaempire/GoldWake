@@ -8,7 +8,8 @@ import { once } from 'node:events'
 import { candidate } from '../src/cloudflare/routes.ts'
 import { decode, FPS_VERSION, type Order, type Snapshot, type Update } from '../src/arena/protocol.ts'
 import { FIRE } from '../src/arena/sim.ts'
-import { TICK, withMode } from '../src/arena/catalog.ts'
+import { TICK, withMode, courseForRoom } from '../src/arena/catalog.ts'
+import { arenaMap } from '../src/arena/map.ts'
 import { FINISH } from '../src/arena/parkour.ts'
 import { highwaterRoute } from './highwater-route.ts'
 import { COINS_PER_KILL, NAME_RESERVED, parkourCoins, type AccountState } from '../src/shared/account.ts'
@@ -167,8 +168,10 @@ async function parkour(p: Player, code: string) {
   await p.join(undefined, code)
   const body = p.frame!.self.body
   assert.equal(p.frame!.mode, 'parkour')
+  const course = courseForRoom(code)
+  assert.equal(p.frame!.course, course)
   assert.equal(body.gun, 'knife')
-  for (const i of highwaterRoute(() => p.frame!.self.body)) {
+  for (const i of highwaterRoute(() => p.frame!.self.body, TICK, 0, 0, arenaMap('parkour', course))) {
     p.send({ t: 'input', i })
     await until(() => p.frame!.self.ack === i.n, 'parkour input ' + i.n)
     assert.equal(p.frame!.self.body.life, body.life, 'fell before deck ' + (p.frame!.run!.step + 1))
@@ -176,7 +179,13 @@ async function parkour(p: Player, code: string) {
   await until(() => p.frame?.payout === 'saved' && p.credits.length > 0, 'finish receipt')
   assert.equal(p.frame!.run!.step, FINISH)
   assert.equal(p.frame!.run!.falls, 0)
-  const coins = parkourCoins(p.frame!.run!.time!)
+  const coins = parkourCoins(p.frame!.run!.time!) + (p.frame!.podiumBonus ?? 0)
+  const res = await fetch(new URL('/api/arena/parkour/leaderboard?course=' + course, base), { headers: { Cookie: p.cookie } })
+  assert.equal(res.status, 200)
+  const board = await res.json()
+  assert.equal(board.personal.username, p.username)
+  assert.equal(board.personal.bestMs, Math.floor(p.frame!.run!.time! / 10) * 10)
+  assert.ok(board.personal.rank >= 1)
   assert.deepEqual(p.credits, [coins])
   p.send({ t: 'leave' })
   p.ws!.close(1000)
@@ -220,7 +229,7 @@ async function combat() {
 }
 try {
   if (process.argv.includes('--parkour'))
-    await Promise.all([parkour(a, 'NEA-OPEN-K'), parkour(b, withMode(room, 'parkour'))])
+    await Promise.all([parkour(a, 'NEA-OPEN-R'), parkour(b, withMode(room, 'parkour', 'mossfall'))])
   else await combat()
 } finally {
   for (const p of [a,b]) {

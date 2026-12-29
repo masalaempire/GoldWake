@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { D1Database } from '@cloudflare/workers-types'
+import { isCourse, type Course } from '../arena/catalog.ts'
 import type { ArenaKill, ParkourFinish } from '../arena/progress.ts'
-import { COINS_PER_KILL, MAX_TOTAL, parkourCoins } from '../shared/account.ts'
+import { COINS_PER_KILL, MAX_TOTAL, PODIUM_BONUSES, parkourCoins, type ParkourLeaderboard, type ParkourRecord } from '../shared/account.ts'
 
 const digest = /^[a-f0-9]{64}$/
 const mac = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('hex')
@@ -57,7 +58,8 @@ export function readFinish(secret: string, body: string, signature: string, now 
   const data = readEvent(body, signature, signFinish(secret, body), now)
   if (!data || typeof data.session !== 'string' || !digest.test(data.session)) return
   if (!Number.isFinite(data.elapsedMs) || data.elapsedMs <= 0) return
-  return { id: data.id, session: data.session, elapsedMs: data.elapsedMs }
+  if (data.course !== undefined && !isCourse(data.course)) return
+  return { id: data.id, session: data.session, elapsedMs: data.elapsedMs, course: data.course }
 }
 export function readReport(secret: string, body: string, signature: string, now = Date.now()): ArenaKill | undefined {
   const data = readEvent(body, signature, signReport(secret, body), now)
@@ -75,15 +77,43 @@ export function readReport(secret: string, body: string, signature: string, now 
 export async function recordFinish(db: D1Database, run: ParkourFinish, now = Date.now()) {
   const coins = parkourCoins(run.elapsedMs)
   if (!coins || run.elapsedMs === 0) return 0
+  // Compare against the previous podium inside the receipt insert. A tied
+  // time or a repeat below the runner's own best cannot farm a lower prize.
   const [, receipt] = await db.batch<{ coins: number }>([
-    db.prepare(`INSERT INTO parkour_finishes (id, account_id, coins, created_at)
-      SELECT ?1, a.id, ?2, ?3 FROM sessions s JOIN accounts a ON a.id = s.account_id
-      WHERE s.digest = ?4 AND s.expires_at > ?3 AND a.coins <= ?5
-      ON CONFLICT(id) DO NOTHING`).bind(run.id, coins, now, run.session, MAX_TOTAL - coins),
+    db.prepare(`WITH podium AS (
+        SELECT best_ms FROM parkour_bests WHERE course = ?7 ORDER BY best_ms LIMIT 3
+      ), result AS (
+        SELECT a.id, a.coins AS balance, CASE
+          WHEN b.best_ms <= ?8 OR EXISTS (SELECT 1 FROM podium WHERE best_ms = ?8) THEN 0
+          ELSE CASE (SELECT COUNT(*) FROM podium WHERE best_ms < ?8)
+            WHEN 0 THEN ?9 WHEN 1 THEN ?10 WHEN 2 THEN ?11 ELSE 0 END
+          END AS bonus
+        FROM sessions s JOIN accounts a ON a.id = s.account_id
+        LEFT JOIN parkour_bests b ON b.account_id = a.id AND b.course = ?7
+        WHERE s.digest = ?4 AND s.expires_at > ?3 AND a.coins <= ?5
+      )
+      INSERT INTO parkour_finishes (id, account_id, coins, created_at, elapsed_ms, course)
+      SELECT ?1, id, ?2 + CASE WHEN balance + bonus <= ?5 THEN bonus ELSE 0 END, ?3, ?6, ?7
+      FROM result WHERE true ON CONFLICT(id) DO NOTHING`)
+      .bind(run.id, coins, now, run.session, MAX_TOTAL - coins, run.elapsedMs, run.course ?? 'highwater',
+        Math.floor(run.elapsedMs / 10) * 10, ...PODIUM_BONUSES),
     db.prepare(`SELECT f.coins FROM parkour_finishes f JOIN sessions s ON s.account_id = f.account_id
       WHERE f.id = ? AND s.digest = ? AND s.expires_at > ?`).bind(run.id, run.session, now),
   ])
   return receipt.results[0]?.coins ?? 0
+}
+
+export async function parkourLeaderboard(db: D1Database, course: Course, session?: string): Promise<ParkourLeaderboard> {
+  const top = db.prepare(`SELECT a.username, b.best_ms AS bestMs, RANK() OVER (ORDER BY b.best_ms) AS rank
+    FROM (SELECT account_id, best_ms FROM parkour_bests WHERE course = ? ORDER BY best_ms, account_id LIMIT 10) b
+    JOIN accounts a ON a.id = b.account_id ORDER BY b.best_ms, a.username_key`).bind(course)
+  if (!session) return { leaders: (await top.all<ParkourRecord>()).results }
+  const mine = db.prepare(`SELECT a.username, b.best_ms AS bestMs,
+      1 + (SELECT COUNT(*) FROM parkour_bests WHERE course = b.course AND best_ms < b.best_ms) AS rank
+    FROM sessions s JOIN accounts a ON a.id = s.account_id JOIN parkour_bests b ON b.account_id = a.id
+    WHERE b.course = ? AND s.digest = ? AND s.expires_at > ?`).bind(course, session, Date.now())
+  const [leaders, personal] = await db.batch<ParkourRecord>([top, mine])
+  return { leaders: leaders.results, personal: personal.results[0] }
 }
 
 // Resolve active sessions at the point of credit. Multiple tabs or devices
