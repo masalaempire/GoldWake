@@ -83,8 +83,9 @@ export async function recordFinish(db: D1Database, run: ParkourFinish, now = Dat
   const coins = parkourCoins(run.elapsedMs)
   if (!coins || run.elapsedMs === 0) return 0
   const course = run.course ?? 'highwater'
-  // Compare against the previous podium inside the receipt insert. A tied
-  // time or a repeat below the runner's own best cannot farm a lower prize.
+  // Evaluate the previous podium atomically with the receipt. Once ranked,
+  // a runner has to pass a strictly faster time to gain a place. Improving
+  // in place still saves the new best and earns the regular finish coins.
   const [, receipt] = await db.batch<{ coins: number }>([
     db.prepare(`WITH podium AS (
         SELECT best_ms FROM (SELECT best_ms FROM parkour_bests WHERE course = ?7 ORDER BY best_ms LIMIT 3)
@@ -92,7 +93,10 @@ export async function recordFinish(db: D1Database, run: ParkourFinish, now = Dat
         ORDER BY best_ms LIMIT 3
       ), result AS (
         SELECT a.id, a.coins AS balance, CASE
-          WHEN b.best_ms <= ?8 OR EXISTS (SELECT 1 FROM podium WHERE best_ms = ?8) THEN 0
+          WHEN EXISTS (SELECT 1 FROM podium WHERE best_ms = ?8) THEN 0
+          WHEN b.best_ms IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM podium WHERE best_ms > ?8 AND best_ms < b.best_ms
+          ) THEN 0
           ELSE CASE (SELECT COUNT(*) FROM podium WHERE best_ms < ?8)
             WHEN 0 THEN ?9 WHEN 1 THEN ?10 WHEN 2 THEN ?11 ELSE 0 END
           END AS bonus

@@ -170,7 +170,7 @@ test('each verified Parkour finish pays its own tier once, leaves combat stats a
   sql.close()
 })
 
-test('a faster personal best beats the previous podium once, including improvements in place', async () => {
+test('podium bonuses require a rank gain, even when the runner sets a faster personal best', async () => {
   const { db, sql } = database(), call = client(db)
   const sessions: string[] = []
   for (const username of ['Finch', 'Gull', 'Swift', 'Wren'])
@@ -181,17 +181,40 @@ test('a faster personal best beats the previous podium once, including improveme
   assert.equal(await finish(1, 26000), 1050)
   assert.equal(await finish(2, 33000), 520)
   assert.equal(await finish(3, 34000), 20)
-  assert.equal(await finish(2, 31000), 520)
-  assert.equal(await finish(1, 25000), 1050)
+  assert.equal(await finish(2, 31000), 20)
+  assert.equal(await finish(1, 25000), 50)
   assert.equal(await finish(0, 24000), 50, 'a slower repeat cannot take the second-place bonus')
   assert.equal(await finish(0, 23959), 50, 'same displayed hundredth')
   assert.equal(await finish(3, 23951), 50, 'matching the record is not beating it')
-  assert.equal(await finish(3, 23949), 2050)
-  assert.equal(await finish(3, 23930), 2050)
+  assert.equal(await finish(3, 23949), 50, 'already shared first place')
+  assert.equal(await finish(3, 23930), 50)
   assert.equal(await finish(2, 24500), 550)
   assert.equal(await finish(2, 23940), 1050)
   assert.equal(await finish(2, 41000, 'redwash'), 1010)
-  assert.equal((await profile(db, sessions[2]))?.coins, 3650)
+  assert.equal((await profile(db, sessions[2]))?.coins, 3150)
+  sql.close()
+})
+
+test('losing and reclaiming each podium place pays again only once, including concurrent retries', async () => {
+  const { db, sql } = database(), call = client(db)
+  const register = async (username: string) => session(cookie(await call('register', { username, password })))
+  const [a, b, c, challenger] = await Promise.all(['Finch', 'Gull', 'Swift', 'Wren'].map(register))
+  const finish = (session: string, elapsedMs: number, id = crypto.randomUUID()) =>
+    recordFinish(db, { session, id, elapsedMs, course: 'highwater' })
+  assert.equal(await finish(a, 23000), 2050)
+  assert.equal(await finish(b, 25000), 1050)
+  assert.equal(await finish(c, 27000), 550)
+  for (const [runner, time, payout, oneBelow] of [[c, 27000, 550, 50], [b, 25000, 1050, 550], [a, 23000, 2050, 1050]] as const) {
+    assert.equal(await finish(runner, time - 100), 50)
+    assert.equal(await finish(challenger, time - 50), oneBelow, 'unpaid improvement still defends the place')
+    assert.equal(await finish(challenger, time - 200), payout)
+    const before = (await profile(db, runner))!.coins
+    const id = crypto.randomUUID()
+    const reclaim = () => finish(runner, time - 300, id)
+    assert.deepEqual(await Promise.all([reclaim(), reclaim()]), [payout, payout])
+    assert.equal((await profile(db, runner))!.coins, before + payout)
+    assert.equal(await finish(runner, time - 400), 50)
+  }
   sql.close()
 })
 
@@ -212,7 +235,7 @@ test('course targets count for public ranks, personal ranks and the single highe
     assert.equal((await board(2)).personal.rank, 4)
     assert.equal(await finish(2, target + 9), 50)
     assert.equal((await board(2)).personal.rank, 1)
-    assert.equal(await finish(2, target - 10), 2050)
+    assert.equal(await finish(2, target - 10), 50, 'shared first to sole first keeps the same rank')
     const { leaders, personal } = await board(2)
     assert.deepEqual(leaders[0], personal)
     assert.deepEqual(leaders[1], { username: 'Course target', rank: 2, bestMs: target })

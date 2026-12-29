@@ -65,7 +65,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
     <section id="career" hidden>
       <div class="accountWallet"><span>Account balance</span>${icon('coin')}<strong id="accountWallet"></strong></div>
       <dl id="careerStats"></dl>
-      <p>Earn <b>${PARKOUR_TIERS.at(-1)!.coins}–${coinsLabel(PARKOUR_TIERS[0].coins)}</b> based on your Parkour time, plus up to ${count(PODIUM_BONUSES[0])} for a new podium time, or <b>${coinsLabel(COINS_PER_KILL)}</b> per kill in standard online FPS rounds. Public and private rooms count.</p>
+      <p>Earn <b>${PARKOUR_TIERS.at(-1)!.coins}–${coinsLabel(PARKOUR_TIERS[0].coins)}</b> per Parkour finish and up to ${count(PODIUM_BONUSES[0])} more for entering the top three or moving up the podium. Standard online FPS rounds pay <b>${coinsLabel(COINS_PER_KILL)}</b> per kill. Public and private rooms count.</p>
       <div class="accountActions"><button id="changePassword">Change password</button><button id="signOut">Sign out</button></div>
     </section>
     <form id="accountForm" method="post">
