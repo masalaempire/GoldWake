@@ -146,7 +146,7 @@ test('a finish requires ordered grounded landings and pays once per run, across 
     const host = new ArenaHost(5, room, () => {}, {
       identify: (name, session) => ({ name: String(name), session }),
       record: () => assert.fail('Parkour must never pay for kills'),
-      finish: async run => { reports.push(run); return parkourCoins(run.elapsedMs) + (reports.length === 1 ? 10000 : 0) },
+      finish: async run => { reports.push(run); return parkourCoins(run.elapsedMs) + (reports.length === 1 ? 2000 : 0) },
     })
     const tracked = room.startsWith('Q') || room.startsWith('BJ-')
     const peers: Peer[] = []
@@ -201,7 +201,7 @@ test('a finish requires ordered grounded landings and pays once per run, across 
         assert.equal(game.sample()(1, false).courseCoins, attempt === 1 ? 20 : 25)
         if (tracked) assert.equal(reports.at(-1)?.elapsedMs, p.score.run!.time)
         assert.equal(p.payout, tracked ? 'saved' : undefined)
-        assert.equal(game.sample()(1, false).podiumBonus, tracked && attempt === 1 ? 10000 : undefined)
+        assert.equal(game.sample()(1, false).podiumBonus, tracked && attempt === 1 ? 2000 : undefined)
         assert.equal(game.sample()(watcher.hello.id, false).podiumBonus, undefined)
         const finished = p.body.life
         const again = { t: 'input', i: { n: p.ack + 1, life: finished, ms: TICK, f: 0, x: 0,
@@ -216,7 +216,7 @@ test('a finish requires ordered grounded landings and pays once per run, across 
       }
       assert.equal(new Set(reports.map(r => r.id)).size, reports.length)
       assert.ok(reports.every(r => r.session === 'original-session'))
-      assert.deepEqual(active.messages.filter(m => m.t === 'credit'), tracked ? [{ t: 'credit', coins: 10020 }, { t: 'credit', coins: 5 }] : [])
+      assert.deepEqual(active.messages.filter(m => m.t === 'credit'), tracked ? [{ t: 'credit', coins: 2020 }, { t: 'credit', coins: 5 }] : [])
       assert.ok(!watcher.messages.some(m => m.t === 'credit'))
       assert.doesNotMatch(encode(game.sample()(watcher.hello.id, true)), /session|payout/)
     } finally { for (const peer of peers) host.close(peer, true) }

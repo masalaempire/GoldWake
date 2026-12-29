@@ -21,7 +21,7 @@ Sail to Goldheart, hunt for buried chests and carry them back to your ship. Riva
 
 Choose Public, Private or Local Wi-Fi. Press **I** to copy an invite. Team matches range from **1v1 to 5v5**. Private hosts can press **G** once both sides have a player. Parkour starts immediately for 1–10 runners.
 
-On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill. Signed-in players earn **5–50 account coins** per online Parkour finish. A time under 30 seconds earns the full 50. A new podium time adds up to 10,000 coins.
+On the Cloudflare build, you can [create an account](docs/PLAYING.md#accounts-and-coins) with a username and password or keep playing as a guest. Standard online rounds save your FPS stats and award one account coin per kill. Signed-in players earn **5–50 account coins** per online Parkour finish. A time under 30 seconds earns the full 50. A new podium time adds up to 2,000 coins.
 
 Spend coins on [weapon finishes and crates](docs/PLAYING.md#weapon-finishes-and-crates). The 16 collections include 272 finishes, with a Legendary for every gun and 16 Boarding knife designs. Inspect a weapon with **V** or the touch button, equip a finish for your next match, or [trade live](docs/PLAYING.md#live-trading) with another player in the lobby. Finishes have no effect on combat.
 

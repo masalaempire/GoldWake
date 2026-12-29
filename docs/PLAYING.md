@@ -215,7 +215,9 @@ Select **Parkour** in the FPS lobby and choose a course. Cross the docks on **Hi
 - Hold **Tab** or tap the timer for room standings and the course’s global top ten. The online board also shows your own rank below the top ten. Each signed-in account keeps one best time per course.
 - Press **G** or choose **Spectate** in the pause menu to end your attempt and fly as a translucent head. Use **WASD** to fly, **Space** to rise, **C** or **Ctrl** to descend and **Shift** to speed up. On touch, use the stick and hold **Up** or **Down**. Ghosts cannot interact or earn rewards. Press **G** again or select **Return to start** for a fresh run.
 
-**Podium bonuses** add **10,000** coins for a world record, **7,000** for second or **3,000** for third. A new personal best must beat the previous time at that place or fill an empty place. Only the highest qualifying bonus pays. Times tied to the hundredth share a rank and earn the regular finish reward.
+**Podium bonuses** add **2,000** coins for a world record, **1,000** for second or **500** for third. A new personal best must beat the previous time at that place or fill an empty place. Only the highest qualifying bonus pays. Times tied to the hundredth share a rank and earn the regular finish reward.
+
+**Course target** is a built-in time on Redwash (24.17 s) and Mossfall (22.55 s). It takes a place in the rankings and earns no coins. Beat it and every other runner to claim the world record.
 
 | Finish time | Coins |
 | --- | ---: |

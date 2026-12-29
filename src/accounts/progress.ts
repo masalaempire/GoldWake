@@ -71,17 +71,25 @@ export function readReport(secret: string, body: string, signature: string, now 
   return { id, mode, killer, victim, helper, headshot }
 }
 
+// Non-player records. The ideal 64 Hz route bounds (23.672 s and 22.047 s)
+// get half a second of slack, rounded to the nearest displayed hundredth.
+// Keep them out of accounts, finish receipts and wallet triggers.
+const courseTargets: Partial<Record<Course, number>> = { redwash: 24170, mossfall: 22550 }
+
 // Check the active session on the write and when confirming a retry. The
 // host supplies the finish time. The wallet chooses the reward and returns
 // the original receipt even if a retry arrives after a tier boundary.
 export async function recordFinish(db: D1Database, run: ParkourFinish, now = Date.now()) {
   const coins = parkourCoins(run.elapsedMs)
   if (!coins || run.elapsedMs === 0) return 0
+  const course = run.course ?? 'highwater'
   // Compare against the previous podium inside the receipt insert. A tied
   // time or a repeat below the runner's own best cannot farm a lower prize.
   const [, receipt] = await db.batch<{ coins: number }>([
     db.prepare(`WITH podium AS (
-        SELECT best_ms FROM parkour_bests WHERE course = ?7 ORDER BY best_ms LIMIT 3
+        SELECT best_ms FROM (SELECT best_ms FROM parkour_bests WHERE course = ?7 ORDER BY best_ms LIMIT 3)
+        UNION ALL SELECT ?12 WHERE ?12 IS NOT NULL
+        ORDER BY best_ms LIMIT 3
       ), result AS (
         SELECT a.id, a.coins AS balance, CASE
           WHEN b.best_ms <= ?8 OR EXISTS (SELECT 1 FROM podium WHERE best_ms = ?8) THEN 0
@@ -95,8 +103,8 @@ export async function recordFinish(db: D1Database, run: ParkourFinish, now = Dat
       INSERT INTO parkour_finishes (id, account_id, coins, created_at, elapsed_ms, course)
       SELECT ?1, id, ?2 + CASE WHEN balance + bonus <= ?5 THEN bonus ELSE 0 END, ?3, ?6, ?7
       FROM result WHERE true ON CONFLICT(id) DO NOTHING`)
-      .bind(run.id, coins, now, run.session, MAX_TOTAL - coins, run.elapsedMs, run.course ?? 'highwater',
-        Math.floor(run.elapsedMs / 10) * 10, ...PODIUM_BONUSES),
+      .bind(run.id, coins, now, run.session, MAX_TOTAL - coins, run.elapsedMs, course,
+        Math.floor(run.elapsedMs / 10) * 10, ...PODIUM_BONUSES, courseTargets[course] ?? null),
     db.prepare(`SELECT f.coins FROM parkour_finishes f JOIN sessions s ON s.account_id = f.account_id
       WHERE f.id = ? AND s.digest = ? AND s.expires_at > ?`).bind(run.id, run.session, now),
   ])
@@ -104,14 +112,21 @@ export async function recordFinish(db: D1Database, run: ParkourFinish, now = Dat
 }
 
 export async function parkourLeaderboard(db: D1Database, course: Course, session?: string): Promise<ParkourLeaderboard> {
-  const top = db.prepare(`SELECT a.username, b.best_ms AS bestMs, RANK() OVER (ORDER BY b.best_ms) AS rank
-    FROM (SELECT account_id, best_ms FROM parkour_bests WHERE course = ? ORDER BY best_ms, account_id LIMIT 10) b
-    JOIN accounts a ON a.id = b.account_id ORDER BY b.best_ms, a.username_key`).bind(course)
+  const target = courseTargets[course] ?? null
+  const top = db.prepare(`WITH candidates AS (
+      SELECT a.username, b.best_ms FROM (
+        SELECT account_id, best_ms FROM parkour_bests WHERE course = ?1 ORDER BY best_ms, account_id LIMIT 10
+      ) b JOIN accounts a ON a.id = b.account_id
+      UNION ALL SELECT 'Course target', ?2 WHERE ?2 IS NOT NULL
+    )
+    SELECT username, best_ms AS bestMs, RANK() OVER (ORDER BY best_ms) AS rank
+    FROM candidates ORDER BY best_ms, username COLLATE NOCASE LIMIT 10`).bind(course, target)
   if (!session) return { leaders: (await top.all<ParkourRecord>()).results }
   const mine = db.prepare(`SELECT a.username, b.best_ms AS bestMs,
-      1 + (SELECT COUNT(*) FROM parkour_bests WHERE course = b.course AND best_ms < b.best_ms) AS rank
+      1 + CASE WHEN ? < b.best_ms THEN 1 ELSE 0 END
+        + (SELECT COUNT(*) FROM parkour_bests WHERE course = b.course AND best_ms < b.best_ms) AS rank
     FROM sessions s JOIN accounts a ON a.id = s.account_id JOIN parkour_bests b ON b.account_id = a.id
-    WHERE b.course = ? AND s.digest = ? AND s.expires_at > ?`).bind(course, session, Date.now())
+    WHERE b.course = ? AND s.digest = ? AND s.expires_at > ?`).bind(target, course, session, Date.now())
   const [leaders, personal] = await db.batch<ParkourRecord>([top, mine])
   return { leaders: leaders.results, personal: personal.results[0] }
 }

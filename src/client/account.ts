@@ -1,4 +1,4 @@
-import { COINS_PER_KILL, PARKOUR_TIERS, MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type AccountState } from '../shared/account.ts'
+import { COINS_PER_KILL, PARKOUR_TIERS, PODIUM_BONUSES, MAX_PASSWORD, MIN_PASSWORD, USERNAME_HINT, type AccountState } from '../shared/account.ts'
 import { icon } from './icons.ts'
 import { cleanName } from '../shared/protocol.ts'
 import { adminPanel } from './admin.ts'
@@ -65,7 +65,7 @@ export function accountMenu(input: HTMLInputElement, onChange?: (state: AccountS
     <section id="career" hidden>
       <div class="accountWallet"><span>Account balance</span>${icon('coin')}<strong id="accountWallet"></strong></div>
       <dl id="careerStats"></dl>
-      <p>Earn <b>${PARKOUR_TIERS.at(-1)!.coins}–${coinsLabel(PARKOUR_TIERS[0].coins)}</b> based on your Parkour time, plus up to 10,000 for a new podium time, or <b>${coinsLabel(COINS_PER_KILL)}</b> per kill in standard online FPS rounds. Public and private rooms count.</p>
+      <p>Earn <b>${PARKOUR_TIERS.at(-1)!.coins}–${coinsLabel(PARKOUR_TIERS[0].coins)}</b> based on your Parkour time, plus up to ${count(PODIUM_BONUSES[0])} for a new podium time, or <b>${coinsLabel(COINS_PER_KILL)}</b> per kill in standard online FPS rounds. Public and private rooms count.</p>
       <div class="accountActions"><button id="changePassword">Change password</button><button id="signOut">Sign out</button></div>
     </section>
     <form id="accountForm" method="post">
